@@ -335,19 +335,18 @@ public class AutoLoginScript extends Script {
 
             boolean membersOnly = config.membersOnly();
 
-            if (config.usePreferredWorld() && config.world() > 0) {
-                targetWorld = config.world();
-                log.info("Using preferred world from config: {}", targetWorld);
+            if (config.usePreferredWorld()) {
+                targetWorld = accessiblePreferredWorld(config);
             }
 
             // use world selection mode if no preferred world or preferred world not accessible
             if (targetWorld == -1) {
                 switch (config.worldSelectionMode()) {
                     case CURRENT_PREFERRED_WORLD:
-                        if (config.world() > 0) {
-                            targetWorld = config.world();
-                            log.info("Using preferred world from config: {}", targetWorld);
-                        } else {
+                        if (!config.usePreferredWorld()) {
+                            targetWorld = accessiblePreferredWorld(config);
+                        }
+                        if (targetWorld == -1) {
                             ConfigProfile cpProfile = LoginManager.getActiveProfile();
                             if (cpProfile != null && cpProfile.getSelectedWorld() != null && cpProfile.getSelectedWorld() > 0) {
                                 targetWorld = cpProfile.getSelectedWorld();
@@ -431,6 +430,19 @@ public class AutoLoginScript extends Script {
             retryCount++;
             lastLoginAttemptTime = Instant.now(clock);
         }
+    }
+
+    private static int accessiblePreferredWorld(AutoLoginConfig config) {
+        int world = config.world();
+        if (world <= 0) {
+            return -1;
+        }
+        if (!Rs2WorldUtil.canAccessWorld(world)) {
+            log.info("Preferred world {} is not accessible for this account, choosing another world", world);
+            return -1;
+        }
+        log.info("Using preferred world from config: {}", world);
+        return world;
     }
 
     /**

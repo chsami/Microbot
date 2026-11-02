@@ -12,6 +12,7 @@ import net.runelite.api.GameState;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.util.security.LoginLockout;
 import net.runelite.client.plugins.microbot.util.security.LoginManager;
+import net.runelite.client.plugins.microbot.util.world.Rs2WorldUtil;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -32,6 +33,7 @@ public class AutoLoginRetryStateTest {
     private AutoLoginScript script;
     private MockedStatic<Microbot> microbot;
     private MockedStatic<LoginManager> loginManager;
+    private MockedStatic<Rs2WorldUtil> worldUtil;
 
     @Before public void setUp() {
         LoginLockout.getInstance().recordSuccessfulLogin();
@@ -57,11 +59,15 @@ public class AutoLoginRetryStateTest {
             return true;
         });
 
+        worldUtil = mockStatic(Rs2WorldUtil.class);
+        worldUtil.when(() -> Rs2WorldUtil.canAccessWorld(WORLD)).thenReturn(true);
+
         script = new AutoLoginScript();
         script.setClock(clock);
     }
 
     @After public void tearDown() {
+        worldUtil.close();
         loginManager.close();
         microbot.close();
         LoginLockout.getInstance().recordSuccessfulLogin();
