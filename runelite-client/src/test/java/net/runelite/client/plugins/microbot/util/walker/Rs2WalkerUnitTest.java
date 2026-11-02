@@ -2096,19 +2096,6 @@ public class Rs2WalkerUnitTest {
     }
 
     @Test
-    public void routeArrivalSatisfied_usesConfiguredDistanceWhenPathEndsOnGoal() {
-        WorldPoint goal = new WorldPoint(3304, 3336, 0);
-        List<WorldPoint> path = Arrays.asList(
-                new WorldPoint(3300, 3333, 0),
-                goal);
-
-        assertTrue(Rs2Walker.routeArrivalSatisfied(
-                new WorldPoint(3300, 3336, 0), goal, path, 4));
-        assertFalse(Rs2Walker.routeArrivalSatisfied(
-                new WorldPoint(3299, 3336, 0), goal, path, 4));
-    }
-
-    @Test
     public void walkStepPathReachesTarget_acceptsEndpointWithinArrivalDistance() {
         WorldPoint goal = new WorldPoint(3304, 3336, 0);
         List<WorldPoint> path = Arrays.asList(

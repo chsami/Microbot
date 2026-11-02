@@ -665,21 +665,41 @@ public class Rs2Walker {
 
 
     /**
-     * Caps configured finish distance when the route stops short of, but very close to, the marked goal.
+     * Caps configured finish distance when the route already ends very close to the marked goal.
      * Without this, a large "Finish distance" (e.g. 5) allows {@link WalkerState#ARRIVED} on the
-     * wrong side of a wall/door for small interiors. When {@code 0 < dLast < TIGHT_PATH_GOAL_GAP}, cap is {@code 1};
+     * wrong side of a wall/door for small interiors. When {@code dLast &lt; TIGHT_PATH_GOAL_GAP}, cap is {@code 1};
      * when {@code dLast == TIGHT_PATH_GOAL_GAP}, cap is {@code 2} (outdoor micro-walking relief at the gap radius).
-     * A route that ends on the goal keeps the configured distance.
      */
     static int tightFinishThreshold(WorldPoint goal, WorldPoint pathLastWalkable, int configuredChebyshev) {
         int cfg = Math.max(0, configuredChebyshev);
-        if (!pathStopsShortOfGoal(goal, pathLastWalkable)) {
+        if (goal == null || pathLastWalkable == null) {
             return cfg;
         }
-        if (pathLastWalkable.distanceTo2D(goal) < TIGHT_PATH_GOAL_GAP) {
-            return Math.min(cfg, 1);
+        if (goal.getPlane() != pathLastWalkable.getPlane()) {
+            return cfg;
         }
-        return Math.min(cfg, 2);
+        int dLast = pathLastWalkable.distanceTo2D(goal);
+        if (dLast <= TIGHT_PATH_GOAL_GAP) {
+            if (dLast < TIGHT_PATH_GOAL_GAP) {
+                return Math.min(cfg, 1);
+            }
+            return Math.min(cfg, 2);
+        }
+        return cfg;
+    }
+
+    static int reachableFinishThreshold(WorldPoint playerLoc, WorldPoint goal, WorldPoint pathLastWalkable,
+                                        int configuredChebyshev) {
+        int cfg = Math.max(0, configuredChebyshev);
+        int tight = tightFinishThreshold(goal, pathLastWalkable, cfg);
+        if (tight >= cfg || playerLoc == null || !goal.equals(pathLastWalkable)
+                || playerLoc.distanceTo(goal) > cfg) {
+            return tight;
+        }
+        if (playerLoc.equals(goal)) {
+            return cfg;
+        }
+        return Rs2Tile.getReachableTilesFromTile(playerLoc, cfg).containsKey(goal) ? cfg : tight;
     }
 
     static boolean pathStopsShortOfGoal(WorldPoint goal, WorldPoint pathLastWalkable) {
@@ -1779,7 +1799,7 @@ public class Rs2Walker {
         if (walkCancelledDiag(target, "processWalk:at-path-endpoint", processWalkTail)) {
             return WalkerState.EXIT;
         }
-        boolean arrived = playerLoc.distanceTo(target) <= tightFinishThreshold(target, endpoint, distance);
+        boolean arrived = playerLoc.distanceTo(target) <= reachableFinishThreshold(playerLoc, target, endpoint, distance);
         if (!arrived) {
             traceProcessWalkExit("path-endpoint-short-of-target", target, processWalkTail);
         }
@@ -3152,7 +3172,7 @@ public class Rs2Walker {
                 WorldPoint plAfterDoor = Rs2Player.getWorldLocation();
                 if (!path.isEmpty() && plAfterDoor != null && target != null) {
                     WorldPoint pathLastDoor = path.get(path.size() - 1);
-                    int finishAfterDoor = tightFinishThreshold(target, pathLastDoor, distance);
+                    int finishAfterDoor = reachableFinishThreshold(plAfterDoor, target, pathLastDoor, distance);
                     if (plAfterDoor.distanceTo(target) <= finishAfterDoor) {
                         setTarget(null, "rs2walker:processWalk:arrived-after-door-canvas-nudge");
                         return WalkerState.ARRIVED;
@@ -3183,7 +3203,8 @@ public class Rs2Walker {
                 }
                 if (!path.isEmpty()) {
                     WorldPoint pathLast = path.get(path.size() - 1);
-                    int finishTh = tightFinishThreshold(target, pathLast, distance);
+                    WorldPoint finalPlayerLoc = Rs2Player.getWorldLocation();
+                    int finishTh = reachableFinishThreshold(finalPlayerLoc, target, pathLast, distance);
                     WorldPoint finalTile = pathLast;
                     boolean pinGoal = pathStopsShortOfGoal(target, pathLast)
                             && Rs2Tile.isTileReachable(target);
@@ -3196,7 +3217,6 @@ public class Rs2Walker {
                         }
                     }
 
-                    WorldPoint finalPlayerLoc = Rs2Player.getWorldLocation();
                     if (finalPlayerLoc != null && Rs2Tile.isTileReachable(finalTile) && finalPlayerLoc.distanceTo(finalTile) >= finishTh) {
                         final WorldPoint canvasClickWp = finalTile;
                         boolean finalClick;
@@ -3224,9 +3244,9 @@ public class Rs2Walker {
                     && Rs2Player.isMoving()) {
                 exit = WalkExit.ROUTE_MOVE_IN_FLIGHT;
             }
-            int finishThreshold = tightFinishThreshold(target, path.get(path.size() - 1), distance);
             WorldPoint finishPlayerLoc = Rs2Player.getWorldLocation();
             if (finishPlayerLoc == null) { return WalkerState.MOVING; }
+            int finishThreshold = reachableFinishThreshold(finishPlayerLoc, target, path.get(path.size() - 1), distance);
             int finalDist = finishPlayerLoc.distanceTo(target);
             if (finalDist <= finishThreshold) {
                 setTarget(null, "rs2walker:processWalk:arrived-within-distance");
@@ -3909,7 +3929,7 @@ public class Rs2Walker {
             return false;
         }
         WorldPoint pathEnd = path.get(path.size() - 1);
-        int finishThreshold = tightFinishThreshold(target, pathEnd, configuredDistance);
+        int finishThreshold = reachableFinishThreshold(playerLoc, target, pathEnd, configuredDistance);
         return playerLoc.distanceTo2D(target) <= finishThreshold;
     }
 

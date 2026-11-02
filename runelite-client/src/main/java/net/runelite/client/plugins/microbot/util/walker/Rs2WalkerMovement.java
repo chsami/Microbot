@@ -1035,7 +1035,7 @@ final class Rs2WalkerMovement {
         }
 
         WorldPoint end = path.get(path.size() - 1);
-        int finishTh = tightFinishThreshold(target, end, distance);
+        int finishTh = reachableFinishThreshold(playerLoc, target, end, distance);
 
         int initialDist = playerLoc.distanceTo(target);
         if (initialDist <= finishTh) {

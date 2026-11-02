@@ -183,7 +183,7 @@ final class Rs2WalkerDoors {
             return false;
         }
         WorldPoint pathLast = path.get(path.size() - 1);
-        int finishTh = tightFinishThreshold(goal, pathLast, configuredDistance);
+        int finishTh = reachableFinishThreshold(p, goal, pathLast, configuredDistance);
         int dGoal = p.distanceTo2D(goal);
         if (dGoal <= finishTh) {
             return false;
