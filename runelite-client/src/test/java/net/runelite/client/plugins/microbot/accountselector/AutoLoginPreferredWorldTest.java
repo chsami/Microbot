@@ -1,5 +1,12 @@
 package net.runelite.client.plugins.microbot.accountselector;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.EnumSet;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.runelite.api.Client;
@@ -19,7 +26,10 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.MockedStatic;
+import org.slf4j.LoggerFactory;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -29,6 +39,10 @@ public class AutoLoginPreferredWorldTest {
     private static final int MEMBERS_WORLD = 360;
     private static final int F2P_WORLD = 301;
     private static final int TOTAL_LEVEL_WORLD = 361;
+    private static final long NOW = 1_800_000_000_000L;
+
+    private final Logger logger = (Logger) LoggerFactory.getLogger(AutoLoginScript.class);
+    private final ListAppender<ILoggingEvent> logs = new ListAppender<>();
 
     private final AtomicInteger worldLogins = new AtomicInteger();
     private final AtomicInteger lastWorld = new AtomicInteger(-1);
@@ -85,9 +99,13 @@ public class AutoLoginPreferredWorldTest {
         worldUtil = mockStatic(Rs2WorldUtil.class);
 
         script = new AutoLoginScript();
+
+        logs.start();
+        logger.addAppender(logs);
     }
 
     @After public void tearDown() {
+        logger.detachAppender(logs);
         worldUtil.close();
         loginManager.close();
         microbot.close();
@@ -182,6 +200,43 @@ public class AutoLoginPreferredWorldTest {
 
         assertEquals(0, worldLogins.get());
         assertEquals(1, profileLogins.get());
+    }
+
+    @Test public void unknownMembershipLogsOneTimeNoticeInsteadOfFreeToPlayWarning() {
+        when(profile.getSelectedWorld()).thenReturn(-2);
+
+        script.processAutoLoginStateMachine(config);
+
+        assertEquals(0, worldLogins.get());
+        assertTrue(hasLog(Level.INFO, "not known yet"));
+        assertFalse(hasLog(Level.WARN, "recorded as free-to-play"));
+    }
+
+    @Test public void recordedFreeProfileLogsMembersWorldWarning() {
+        script.setClock(Clock.fixed(Instant.ofEpochMilli(NOW), ZoneOffset.UTC));
+        when(profile.getMemberExpireDaysTimeStemp()).thenReturn(NOW);
+        when(profile.getSelectedWorld()).thenReturn(-2);
+
+        script.processAutoLoginStateMachine(config);
+
+        assertEquals(0, worldLogins.get());
+        assertTrue(hasLog(Level.WARN, "recorded as free-to-play"));
+        assertFalse(hasLog(Level.INFO, "not known yet"));
+        assertTrue(hasLog(Level.INFO, "could not be used for this login"));
+    }
+
+    @Test public void missingWorldListSaysAnotherWorldIsTried() {
+        when(worldService.getWorlds()).thenReturn(null);
+        when(profile.getSelectedWorld()).thenReturn(-2);
+
+        script.processAutoLoginStateMachine(config);
+
+        assertTrue(hasLog(Level.INFO, "Trying another world for this login."));
+        assertTrue(hasLog(Level.INFO, "could not be used for this login"));
+    }
+
+    private boolean hasLog(Level level, String text) {
+        return logs.list.stream().anyMatch(e -> e.getLevel() == level && e.getFormattedMessage().contains(text));
     }
 
     private static World world(int id, EnumSet<WorldType> types) {

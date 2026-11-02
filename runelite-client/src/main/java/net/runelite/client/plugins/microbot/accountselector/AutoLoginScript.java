@@ -14,6 +14,7 @@ import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.player.Rs2PlayerModel;
 import net.runelite.client.plugins.microbot.util.security.LoginLockout;
 import net.runelite.client.plugins.microbot.util.security.LoginManager;
+import net.runelite.client.plugins.microbot.util.security.MembershipRecorder;
 import net.runelite.client.plugins.microbot.util.world.Rs2WorldUtil;
 import net.runelite.client.plugins.microbot.util.world.WorldSelectionMode;
 import net.runelite.http.api.worlds.World;
@@ -362,7 +363,7 @@ public class AutoLoginScript extends Script {
                             log.info("Using preferred world from profile: {}", targetWorld);
                         } else if (preferredRejected) {
                             if (firstWorldNotice("profile-fallback:" + profileWorld)) {
-                                log.info("Preferred world not usable for this account; logging in with the profile's world setting ({})", describeProfileWorld(profileWorld));
+                                log.info("Preferred world could not be used for this login; logging in with the profile's world setting ({})", describeProfileWorld(profileWorld));
                             }
                         } else if (profileWorld == null || profileWorld == 0) {
                             if (firstWorldNotice("no-preferred-world")) {
@@ -457,7 +458,7 @@ public class AutoLoginScript extends Script {
             WorldResult worlds = worldService == null ? null : worldService.getWorlds();
             if (worlds == null) {
                 if (firstWorldNotice("no-world-list:" + world)) {
-                    log.info("Could not check whether world {} is available (world list not loaded yet). Using the world selection mode instead.", world);
+                    log.info("Could not check whether world {} is available (world list not loaded yet). Trying another world for this login.", world);
                 }
                 return -1;
             }
@@ -469,16 +470,25 @@ public class AutoLoginScript extends Script {
                 return -1;
             }
             if (info.getTypes() != null && info.getTypes().contains(WorldType.MEMBERS)) {
-                if (firstWorldNotice("members-world:" + world)) {
-                    log.warn("Preferred world {} is a members world, but the active profile is saved as free-to-play. Logging in to another world instead. "
-                            + "If this account has membership, mark the profile as Member or log in once so it is recorded. "
-                            + "Otherwise set World (Preferred) to a free-to-play world.", world);
+                if (isMembershipUnknown(LoginManager.getActiveProfile())) {
+                    if (firstWorldNotice("membership-unknown:" + world)) {
+                        log.info("Membership for this profile is not known yet (it is recorded on first login), so AutoLogin is not using members world {} this time. "
+                                + "Logging in to another world; after this login, world {} will be used if the account has membership.", world, world);
+                    }
+                } else if (firstWorldNotice("members-world:" + world)) {
+                    log.warn("Preferred world {} is a members world, but this profile's account is recorded as free-to-play, so AutoLogin is logging in to another world instead. "
+                            + "If the account has membership, it will be recorded the next time you log in with this profile. "
+                            + "Otherwise set World (Preferred) to a free-to-play world or turn off Use Preferred world.", world);
                 }
                 return -1;
             }
         }
         log.info("Using preferred world from config: {}", world);
         return world;
+    }
+
+    private boolean isMembershipUnknown(ConfigProfile profile) {
+        return profile != null && !profile.isMember() && MembershipRecorder.remainingDays(profile, clock.millis()) < 0;
     }
 
     private boolean firstWorldNotice(String key) {
