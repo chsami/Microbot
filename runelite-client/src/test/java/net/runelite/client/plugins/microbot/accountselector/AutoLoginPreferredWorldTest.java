@@ -1,15 +1,20 @@
 package net.runelite.client.plugins.microbot.accountselector;
 
+import java.util.EnumSet;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.client.config.ConfigProfile;
+import net.runelite.client.game.WorldService;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.util.security.LoginLockout;
 import net.runelite.client.plugins.microbot.util.security.LoginManager;
 import net.runelite.client.plugins.microbot.util.world.RegionPreference;
 import net.runelite.client.plugins.microbot.util.world.Rs2WorldUtil;
 import net.runelite.client.plugins.microbot.util.world.WorldSelectionMode;
+import net.runelite.http.api.worlds.World;
+import net.runelite.http.api.worlds.WorldResult;
+import net.runelite.http.api.worlds.WorldType;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -23,12 +28,14 @@ import static org.mockito.Mockito.*;
 public class AutoLoginPreferredWorldTest {
     private static final int MEMBERS_WORLD = 360;
     private static final int F2P_WORLD = 301;
+    private static final int TOTAL_LEVEL_WORLD = 361;
 
     private final AtomicInteger worldLogins = new AtomicInteger();
     private final AtomicInteger lastWorld = new AtomicInteger(-1);
     private final AtomicInteger profileLogins = new AtomicInteger();
     private AutoLoginConfig config;
     private ConfigProfile profile;
+    private WorldService worldService;
     private AutoLoginScript script;
     private MockedStatic<Microbot> microbot;
     private MockedStatic<LoginManager> loginManager;
@@ -51,9 +58,17 @@ public class AutoLoginPreferredWorldTest {
 
         profile = mock(ConfigProfile.class);
 
+        WorldResult worldResult = mock(WorldResult.class);
+        when(worldResult.findWorld(MEMBERS_WORLD)).thenReturn(world(MEMBERS_WORLD, EnumSet.of(WorldType.MEMBERS)));
+        when(worldResult.findWorld(F2P_WORLD)).thenReturn(world(F2P_WORLD, EnumSet.noneOf(WorldType.class)));
+        when(worldResult.findWorld(TOTAL_LEVEL_WORLD)).thenReturn(world(TOTAL_LEVEL_WORLD, EnumSet.of(WorldType.MEMBERS, WorldType.SKILL_TOTAL)));
+        worldService = mock(WorldService.class);
+        when(worldService.getWorlds()).thenReturn(worldResult);
+
         microbot = mockStatic(Microbot.class);
         microbot.when(Microbot::getClient).thenReturn(client);
         microbot.when(Microbot::isLoggedIn).thenReturn(false);
+        microbot.when(Microbot::getWorldService).thenReturn(worldService);
 
         loginManager = mockStatic(LoginManager.class, CALLS_REAL_METHODS);
         loginManager.when(LoginManager::getActiveProfile).thenReturn(profile);
@@ -80,7 +95,7 @@ public class AutoLoginPreferredWorldTest {
     }
 
     @Test public void memberAccountUsesPreferredWorld() {
-        worldUtil.when(() -> Rs2WorldUtil.canAccessWorld(MEMBERS_WORLD)).thenReturn(true);
+        worldUtil.when(Rs2WorldUtil::isMemberAccount).thenReturn(true);
 
         script.processAutoLoginStateMachine(config);
 
@@ -89,8 +104,38 @@ public class AutoLoginPreferredWorldTest {
         assertEquals(0, profileLogins.get());
     }
 
+    @Test public void memberAccountKeepsTotalLevelPreferredWorldInRandomMode() {
+        worldUtil.when(Rs2WorldUtil::isMemberAccount).thenReturn(true);
+        when(config.world()).thenReturn(TOTAL_LEVEL_WORLD);
+        when(config.worldSelectionMode()).thenReturn(WorldSelectionMode.RANDOM_WORLD);
+
+        script.processAutoLoginStateMachine(config);
+
+        assertEquals(1, worldLogins.get());
+        assertEquals(TOTAL_LEVEL_WORLD, lastWorld.get());
+        worldUtil.verify(() -> Rs2WorldUtil.getRandomAccessibleWorldFromRegion(any(), anyBoolean(), anyBoolean(), anyBoolean()), never());
+    }
+
+    @Test public void memberAccountKeepsPreferredWorldWhenWorldListIsMissing() {
+        worldUtil.when(Rs2WorldUtil::isMemberAccount).thenReturn(true);
+        when(worldService.getWorlds()).thenReturn(null);
+
+        script.processAutoLoginStateMachine(config);
+
+        assertEquals(1, worldLogins.get());
+        assertEquals(MEMBERS_WORLD, lastWorld.get());
+    }
+
+    @Test public void freeAccountKeepsFreePreferredWorld() {
+        when(config.world()).thenReturn(F2P_WORLD);
+
+        script.processAutoLoginStateMachine(config);
+
+        assertEquals(1, worldLogins.get());
+        assertEquals(F2P_WORLD, lastWorld.get());
+    }
+
     @Test public void freeAccountWithRandomF2pProfileSkipsMembersPreferredWorld() {
-        worldUtil.when(() -> Rs2WorldUtil.canAccessWorld(MEMBERS_WORLD)).thenReturn(false);
         when(profile.getSelectedWorld()).thenReturn(-2);
 
         script.processAutoLoginStateMachine(config);
@@ -100,7 +145,6 @@ public class AutoLoginPreferredWorldTest {
     }
 
     @Test public void freeAccountWithProfileWorldUsesProfileWorld() {
-        worldUtil.when(() -> Rs2WorldUtil.canAccessWorld(MEMBERS_WORLD)).thenReturn(false);
         when(profile.getSelectedWorld()).thenReturn(F2P_WORLD);
 
         script.processAutoLoginStateMachine(config);
@@ -110,7 +154,6 @@ public class AutoLoginPreferredWorldTest {
     }
 
     @Test public void freeAccountInRandomModeSkipsMembersPreferredWorld() {
-        worldUtil.when(() -> Rs2WorldUtil.canAccessWorld(MEMBERS_WORLD)).thenReturn(false);
         when(config.worldSelectionMode()).thenReturn(WorldSelectionMode.RANDOM_WORLD);
         worldUtil.when(() -> Rs2WorldUtil.getRandomAccessibleWorldFromRegion(any(), anyBoolean(), anyBoolean(), anyBoolean()))
                 .thenReturn(F2P_WORLD);
@@ -121,14 +164,27 @@ public class AutoLoginPreferredWorldTest {
         assertEquals(F2P_WORLD, lastWorld.get());
     }
 
-    @Test public void preferredModeWithoutPreferredToggleStillChecksAccess() {
-        when(config.usePreferredWorld()).thenReturn(false);
-        worldUtil.when(() -> Rs2WorldUtil.canAccessWorld(MEMBERS_WORLD)).thenReturn(false);
+    @Test public void freeAccountWithoutWorldListUsesSelectionMode() {
+        when(worldService.getWorlds()).thenReturn(null);
         when(profile.getSelectedWorld()).thenReturn(-2);
 
         script.processAutoLoginStateMachine(config);
 
         assertEquals(0, worldLogins.get());
         assertEquals(1, profileLogins.get());
+    }
+
+    @Test public void preferredModeWithoutPreferredToggleStillChecksMembership() {
+        when(config.usePreferredWorld()).thenReturn(false);
+        when(profile.getSelectedWorld()).thenReturn(-2);
+
+        script.processAutoLoginStateMachine(config);
+
+        assertEquals(0, worldLogins.get());
+        assertEquals(1, profileLogins.get());
+    }
+
+    private static World world(int id, EnumSet<WorldType> types) {
+        return World.builder().id(id).types(types).players(500).address("x").build();
     }
 }

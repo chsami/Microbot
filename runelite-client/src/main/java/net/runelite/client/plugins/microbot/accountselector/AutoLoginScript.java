@@ -3,6 +3,7 @@ package net.runelite.client.plugins.microbot.accountselector;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.GameState;
 import net.runelite.client.config.ConfigProfile;
+import net.runelite.client.game.WorldService;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.Script;
 import net.runelite.client.plugins.microbot.breakhandler.BreakHandlerScript;
@@ -14,10 +15,16 @@ import net.runelite.client.plugins.microbot.util.player.Rs2PlayerModel;
 import net.runelite.client.plugins.microbot.util.security.LoginLockout;
 import net.runelite.client.plugins.microbot.util.security.LoginManager;
 import net.runelite.client.plugins.microbot.util.world.Rs2WorldUtil;
+import net.runelite.client.plugins.microbot.util.world.WorldSelectionMode;
+import net.runelite.http.api.worlds.World;
+import net.runelite.http.api.worlds.WorldResult;
+import net.runelite.http.api.worlds.WorldType;
 
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 
@@ -74,6 +81,7 @@ public class AutoLoginScript extends Script {
     private long lastExtendedSleepLoggedMinute = -1;
     private boolean lockoutLogged = false;
     private final AutoLoginSuppression suppression = new AutoLoginSuppression();
+    private final Set<String> worldNotices = ConcurrentHashMap.newKeySet();
     private Clock clock = Clock.systemUTC();
 
     void setClock(Clock clock) {
@@ -112,6 +120,7 @@ public class AutoLoginScript extends Script {
 
     public boolean run(AutoLoginConfig autoLoginConfig) {
         log.info("Starting AutoLogin script with world selection");
+        worldNotices.clear();
 
         mainScheduledFuture = scheduledExecutorService.scheduleWithFixedDelay(() -> {
             try {
@@ -334,26 +343,33 @@ public class AutoLoginScript extends Script {
             int targetWorld = -1;
 
             boolean membersOnly = config.membersOnly();
+            WorldSelectionMode selectionMode = config.worldSelectionMode();
+            boolean preferredRejected = false;
 
-            if (config.usePreferredWorld()) {
-                targetWorld = accessiblePreferredWorld(config);
+            if (config.usePreferredWorld() || selectionMode == WorldSelectionMode.CURRENT_PREFERRED_WORLD) {
+                targetWorld = usablePreferredWorld(config.world());
+                preferredRejected = targetWorld == -1 && config.world() > 0;
             }
 
             // use world selection mode if no preferred world or preferred world not accessible
             if (targetWorld == -1) {
-                switch (config.worldSelectionMode()) {
+                switch (selectionMode) {
                     case CURRENT_PREFERRED_WORLD:
-                        if (!config.usePreferredWorld()) {
-                            targetWorld = accessiblePreferredWorld(config);
-                        }
-                        if (targetWorld == -1) {
-                            ConfigProfile cpProfile = LoginManager.getActiveProfile();
-                            if (cpProfile != null && cpProfile.getSelectedWorld() != null && cpProfile.getSelectedWorld() > 0) {
-                                targetWorld = cpProfile.getSelectedWorld();
-                                log.info("Using preferred world from profile: {}", targetWorld);
-                            } else {
-                                log.warn("No preferred world configured for CURRENT_PREFERRED_WORLD mode");
+                        ConfigProfile cpProfile = LoginManager.getActiveProfile();
+                        Integer profileWorld = cpProfile == null ? null : cpProfile.getSelectedWorld();
+                        if (profileWorld != null && profileWorld > 0) {
+                            targetWorld = profileWorld;
+                            log.info("Using preferred world from profile: {}", targetWorld);
+                        } else if (preferredRejected) {
+                            if (firstWorldNotice("profile-fallback:" + profileWorld)) {
+                                log.info("Preferred world not usable for this account; logging in with the profile's world setting ({})", describeProfileWorld(profileWorld));
                             }
+                        } else if (profileWorld == null || profileWorld == 0) {
+                            if (firstWorldNotice("no-preferred-world")) {
+                                log.warn("No preferred world set in AutoLogin or on the profile; logging in to the last used world.");
+                            }
+                        } else if (firstWorldNotice("profile-world:" + profileWorld)) {
+                            log.info("Logging in with the profile's world setting ({})", describeProfileWorld(profileWorld));
                         }
                         break;
 
@@ -432,17 +448,51 @@ public class AutoLoginScript extends Script {
         }
     }
 
-    private static int accessiblePreferredWorld(AutoLoginConfig config) {
-        int world = config.world();
+    private int usablePreferredWorld(int world) {
         if (world <= 0) {
             return -1;
         }
-        if (!Rs2WorldUtil.canAccessWorld(world)) {
-            log.info("Preferred world {} is not accessible for this account, choosing another world", world);
-            return -1;
+        if (!Rs2WorldUtil.isMemberAccount()) {
+            WorldService worldService = Microbot.getWorldService();
+            WorldResult worlds = worldService == null ? null : worldService.getWorlds();
+            if (worlds == null) {
+                if (firstWorldNotice("no-world-list:" + world)) {
+                    log.info("Could not check whether world {} is available (world list not loaded yet). Using the world selection mode instead.", world);
+                }
+                return -1;
+            }
+            World info = worlds.findWorld(world);
+            if (info == null) {
+                if (firstWorldNotice("unknown-world:" + world)) {
+                    log.warn("Preferred world {} is not in the world list. Using the world selection mode instead.", world);
+                }
+                return -1;
+            }
+            if (info.getTypes() != null && info.getTypes().contains(WorldType.MEMBERS)) {
+                if (firstWorldNotice("members-world:" + world)) {
+                    log.warn("Preferred world {} is a members world, but the active profile is saved as free-to-play. Logging in to another world instead. "
+                            + "If this account has membership, mark the profile as Member or log in once so it is recorded. "
+                            + "Otherwise set World (Preferred) to a free-to-play world.", world);
+                }
+                return -1;
+            }
         }
         log.info("Using preferred world from config: {}", world);
         return world;
+    }
+
+    private boolean firstWorldNotice(String key) {
+        return worldNotices.add(key);
+    }
+
+    private static String describeProfileWorld(Integer profileWorld) {
+        if (profileWorld != null && profileWorld == -1) {
+            return "Random members world";
+        }
+        if (profileWorld != null && profileWorld == -2) {
+            return "Random F2P world";
+        }
+        return "last used world";
     }
 
     /**

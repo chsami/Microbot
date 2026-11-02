@@ -40,7 +40,7 @@ public interface AutoLoginConfig extends Config {
     @ConfigItem(
             keyName = "usePreferredWorld",
             name = "Use Preferred world",
-            description = "When enabled, auto login will use the legacy numeric world defined below instead of the selection mode.",
+            description = "When enabled, auto login uses the world number below if this account can access it (members worlds need a members profile). Otherwise it uses the World selection mode.",
             position = 1,
             section = worldSelectionSection
     )
@@ -52,7 +52,7 @@ public interface AutoLoginConfig extends Config {
     @ConfigItem(
             keyName = "World Preferred",
             name = "World (Preferred)",
-            description = "Legacy world setting",
+            description = "World to log in to when Use Preferred world is on. Ignored if this account cannot access it.",
             position = 2,
             section = worldSelectionSection
     )

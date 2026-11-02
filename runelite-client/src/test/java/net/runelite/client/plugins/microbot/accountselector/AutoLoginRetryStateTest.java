@@ -60,7 +60,7 @@ public class AutoLoginRetryStateTest {
         });
 
         worldUtil = mockStatic(Rs2WorldUtil.class);
-        worldUtil.when(() -> Rs2WorldUtil.canAccessWorld(WORLD)).thenReturn(true);
+        worldUtil.when(Rs2WorldUtil::isMemberAccount).thenReturn(true);
 
         script = new AutoLoginScript();
         script.setClock(clock);
