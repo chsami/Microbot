@@ -2085,7 +2085,7 @@ public class Rs2WalkerUnitTest {
         WorldPoint goal = new WorldPoint(3304, 3336, 0);
         List<WorldPoint> path = Arrays.asList(
                 new WorldPoint(3300, 3333, 0),
-                goal);
+                new WorldPoint(3302, 3336, 0));
 
         assertTrue(Rs2Walker.routeArrivalSatisfied(
                 new WorldPoint(3303, 3336, 0), goal, path, 10));
@@ -2093,6 +2093,19 @@ public class Rs2WalkerUnitTest {
                 new WorldPoint(3302, 3336, 0), goal, path, 10));
         assertFalse(Rs2Walker.routeArrivalSatisfied(
                 new WorldPoint(3304, 3336, 1), goal, path, 10));
+    }
+
+    @Test
+    public void routeArrivalSatisfied_usesConfiguredDistanceWhenPathEndsOnGoal() {
+        WorldPoint goal = new WorldPoint(3304, 3336, 0);
+        List<WorldPoint> path = Arrays.asList(
+                new WorldPoint(3300, 3333, 0),
+                goal);
+
+        assertTrue(Rs2Walker.routeArrivalSatisfied(
+                new WorldPoint(3300, 3336, 0), goal, path, 4));
+        assertFalse(Rs2Walker.routeArrivalSatisfied(
+                new WorldPoint(3299, 3336, 0), goal, path, 4));
     }
 
     @Test

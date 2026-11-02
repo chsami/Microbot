@@ -665,27 +665,29 @@ public class Rs2Walker {
 
 
     /**
-     * Caps configured finish distance when the route already ends very close to the marked goal.
+     * Caps configured finish distance when the route stops short of, but very close to, the marked goal.
      * Without this, a large "Finish distance" (e.g. 5) allows {@link WalkerState#ARRIVED} on the
-     * wrong side of a wall/door for small interiors. When {@code dLast &lt; TIGHT_PATH_GOAL_GAP}, cap is {@code 1};
+     * wrong side of a wall/door for small interiors. When {@code 0 < dLast < TIGHT_PATH_GOAL_GAP}, cap is {@code 1};
      * when {@code dLast == TIGHT_PATH_GOAL_GAP}, cap is {@code 2} (outdoor micro-walking relief at the gap radius).
+     * A route that ends on the goal keeps the configured distance.
      */
     static int tightFinishThreshold(WorldPoint goal, WorldPoint pathLastWalkable, int configuredChebyshev) {
         int cfg = Math.max(0, configuredChebyshev);
-        if (goal == null || pathLastWalkable == null) {
+        if (!pathStopsShortOfGoal(goal, pathLastWalkable)) {
             return cfg;
         }
-        if (goal.getPlane() != pathLastWalkable.getPlane()) {
-            return cfg;
+        if (pathLastWalkable.distanceTo2D(goal) < TIGHT_PATH_GOAL_GAP) {
+            return Math.min(cfg, 1);
+        }
+        return Math.min(cfg, 2);
+    }
+
+    static boolean pathStopsShortOfGoal(WorldPoint goal, WorldPoint pathLastWalkable) {
+        if (goal == null || pathLastWalkable == null || goal.getPlane() != pathLastWalkable.getPlane()) {
+            return false;
         }
         int dLast = pathLastWalkable.distanceTo2D(goal);
-        if (dLast <= TIGHT_PATH_GOAL_GAP) {
-            if (dLast < TIGHT_PATH_GOAL_GAP) {
-                return Math.min(cfg, 1);
-            }
-            return Math.min(cfg, 2);
-        }
-        return cfg;
+        return dLast > 0 && dLast <= TIGHT_PATH_GOAL_GAP;
     }
 
 
@@ -3183,8 +3185,7 @@ public class Rs2Walker {
                     WorldPoint pathLast = path.get(path.size() - 1);
                     int finishTh = tightFinishThreshold(target, pathLast, distance);
                     WorldPoint finalTile = pathLast;
-                    boolean pinGoal = target != null && pathLast.getPlane() == target.getPlane()
-                            && pathLast.distanceTo2D(target) <= TIGHT_PATH_GOAL_GAP
+                    boolean pinGoal = pathStopsShortOfGoal(target, pathLast)
                             && Rs2Tile.isTileReachable(target);
                     if (pinGoal) {
                         finalTile = target;
