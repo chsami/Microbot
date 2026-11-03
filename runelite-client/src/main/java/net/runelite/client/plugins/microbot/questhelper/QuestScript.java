@@ -63,7 +63,7 @@ import org.slf4j.event.Level;
 import net.runelite.api.coords.WorldArea;
 
 public class QuestScript extends Script {
-    public static double version = 0.6;
+    public static double version = 0.7;
 
     private static final long MISSING_REQUIREMENT_NOTIFY_INTERVAL_MS = 10_000L;
     private static final Map<Integer, Long> lastMissingRequirementNotice = new HashMap<>();
@@ -109,8 +109,11 @@ public class QuestScript extends Script {
         this.config = config;
         this.mQuestPlugin = mQuestPlugin;
 
+        if (mainScheduledFuture != null) {
+            mainScheduledFuture.cancel(true);
+        }
 
-        mainScheduledFuture = scheduledExecutorService.scheduleWithFixedDelay(() -> {
+        mainScheduledFuture =scheduledExecutorService.scheduleWithFixedDelay(() -> {
             try {
                 if (!config.startStopQuestHelper()) return;
                 if (!Microbot.isLoggedIn()) return;

@@ -1237,7 +1237,7 @@ public class Rs2Walker {
             return WalkerState.EXIT;
         }
         if (!walkerLock.tryLock()) {
-            log.warn("[Walker] concurrent walk request detected, waiting for in-flight walk (held by {}); new target={}",
+            log.warn("[Walker] concurrent walk request detected, waiting for in-flight walk (waiting thread {}); new target={}",
                     Thread.currentThread().getName(), target);
             try {
                 walkerLock.lockInterruptibly();
@@ -7620,7 +7620,7 @@ public class Rs2Walker {
             return WalkerState.EXIT;
         }
         if (!walkerLock.tryLock()) {
-            log.warn("[Walker] concurrent banked-transport walk detected, waiting for in-flight walk (held by {}); new target={}",
+            log.warn("[Walker] concurrent banked-transport walk detected, waiting for in-flight walk (waiting thread {}); new target={}",
                     Thread.currentThread().getName(), target);
             try {
                 walkerLock.lockInterruptibly();
