@@ -741,6 +741,23 @@ public abstract class Rs2Tile implements Tile {
                 objectLocal.getSceneX(), objectLocal.getSceneY(), orientation);
     }
 
+    public static boolean isLocalTileInteractableFromReachableTile(LocalPoint target) {
+        return runClientReadBoolean(() -> isLocalTileInteractableFromReachableTileInternal(target));
+    }
+
+    private static boolean isLocalTileInteractableFromReachableTileInternal(LocalPoint target) {
+        if (target == null || !target.isInScene()) return false;
+
+        final WorldPoint playerLoc = Rs2Player.getWorldLocation();
+        if (playerLoc == null) return false;
+
+        final int[][] flags = getFlagsInternal();
+        if (flags == null) return false;
+
+        return canInteractFromReachableTile(flags, reachableFromPlayer(flags, playerLoc),
+                target.getSceneX(), target.getSceneY(), 0);
+    }
+
     static boolean canInteractFromReachableTile(int[][] flags, boolean[][] reachable, int x, int y, int wallOrientation) {
         if (!isWithinBounds(x, y)) return false;
         if (reachable[x][y]) return true;

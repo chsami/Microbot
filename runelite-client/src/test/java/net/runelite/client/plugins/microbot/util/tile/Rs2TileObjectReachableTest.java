@@ -126,6 +126,36 @@ public class Rs2TileObjectReachableTest {
         assertTrue(reach(flags, 45, 45, 50, 50, NO_WALL));
     }
 
+    private static void walledRoom(int[][] flags, int minX, int minY, int maxX, int maxY) {
+        for (int y = minY; y <= maxY; y++) {
+            flags[minX - 1][y] |= CollisionDataFlag.BLOCK_MOVEMENT_EAST;
+            flags[minX][y] |= CollisionDataFlag.BLOCK_MOVEMENT_WEST;
+            flags[maxX][y] |= CollisionDataFlag.BLOCK_MOVEMENT_EAST;
+            flags[maxX + 1][y] |= CollisionDataFlag.BLOCK_MOVEMENT_WEST;
+        }
+        for (int x = minX; x <= maxX; x++) {
+            flags[x][minY - 1] |= CollisionDataFlag.BLOCK_MOVEMENT_NORTH;
+            flags[x][minY] |= CollisionDataFlag.BLOCK_MOVEMENT_SOUTH;
+            flags[x][maxY] |= CollisionDataFlag.BLOCK_MOVEMENT_NORTH;
+            flags[x][maxY + 1] |= CollisionDataFlag.BLOCK_MOVEMENT_SOUTH;
+        }
+    }
+
+    @Test
+    public void itemOnTableInsideClosedRoomIsUnreachableUntilTheDoorOpens() {
+        int[][] flags = openField();
+        walledRoom(flags, 48, 48, 52, 52);
+        flags[50][50] |= CollisionDataFlag.BLOCK_MOVEMENT_FULL;
+
+        assertFalse("closed door", reach(flags, 40, 50, 50, 50, NO_WALL));
+        assertTrue("inside the room", reach(flags, 51, 51, 50, 50, NO_WALL));
+
+        flags[47][50] &= ~CollisionDataFlag.BLOCK_MOVEMENT_EAST;
+        flags[48][50] &= ~CollisionDataFlag.BLOCK_MOVEMENT_WEST;
+
+        assertTrue("open door", reach(flags, 40, 50, 50, 50, NO_WALL));
+    }
+
     @Test
     public void objectOnReachableTileIsReachable() {
         assertTrue(reach(openField(), 10, 10, 50, 50, NO_WALL));

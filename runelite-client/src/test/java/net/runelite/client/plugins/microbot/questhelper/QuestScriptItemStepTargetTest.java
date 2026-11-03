@@ -1,6 +1,8 @@
 package net.runelite.client.plugins.microbot.questhelper;
 
+import net.runelite.api.ItemID;
 import net.runelite.api.coords.WorldPoint;
+import net.runelite.client.plugins.microbot.questhelper.questinfo.QuestHelperQuest;
 import org.junit.Test;
 
 import java.util.Arrays;
@@ -8,9 +10,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
 
 public class QuestScriptItemStepTargetTest
 {
@@ -22,26 +22,68 @@ public class QuestScriptItemStepTargetTest
 	@Test
 	public void alreadySelectedItemIsNotUsedOnItself()
 	{
-		assertFalse(QuestScript.shouldClickStepItem("use", STRANGE_POTION, STRANGE_POTION));
-		assertFalse(QuestScript.shouldClickStepItem("Use", STRANGE_POTION, STRANGE_POTION));
+		assertEquals(QuestScript.StepItemClick.ALREADY_SELECTED, QuestScript.stepItemClick("use", STRANGE_POTION, STRANGE_POTION));
+		assertEquals(QuestScript.StepItemClick.ALREADY_SELECTED, QuestScript.stepItemClick("Use", STRANGE_POTION, STRANGE_POTION));
 	}
 
 	@Test
 	public void unselectedItemIsSelected()
 	{
-		assertTrue(QuestScript.shouldClickStepItem("use", STRANGE_POTION, -1));
+		assertEquals(QuestScript.StepItemClick.CLICK, QuestScript.stepItemClick("use", STRANGE_POTION, -1));
 	}
 
 	@Test
-	public void secondItemOfItemOnItemStepIsStillClicked()
+	public void secondItemOfItemOnItemStepIsUsedOnTheSelectedOne()
 	{
-		assertTrue(QuestScript.shouldClickStepItem("use", STRANGE_POTION, KNIFE));
+		assertEquals(QuestScript.StepItemClick.CLICK, QuestScript.stepItemClick("use", STRANGE_POTION, KNIFE));
 	}
 
 	@Test
-	public void nonUseActionIsAlwaysClicked()
+	public void nonUseActionWithNothingSelectedIsClicked()
 	{
-		assertTrue(QuestScript.shouldClickStepItem("Drink", STRANGE_POTION, STRANGE_POTION));
+		assertEquals(QuestScript.StepItemClick.CLICK, QuestScript.stepItemClick("Drink", STRANGE_POTION, -1));
+	}
+
+	@Test
+	public void nonUseActionWhileAnItemIsSelectedDeselectsFirst()
+	{
+		assertEquals(QuestScript.StepItemClick.DESELECT_THEN_CLICK, QuestScript.stepItemClick("Drink", STRANGE_POTION, STRANGE_POTION));
+		assertEquals(QuestScript.StepItemClick.DESELECT_THEN_CLICK, QuestScript.stepItemClick("Drink", STRANGE_POTION, KNIFE));
+	}
+
+	@Test
+	public void strangePotionStepTargetsTheCupOfTea()
+	{
+		assertEquals(ItemID.CUP_OF_TEA_4838, QuestScript.stepTargetGroundItemId(QuestHelperQuest.ZOGRE_FLESH_EATERS, STRANGE_POTION));
+	}
+
+	@Test
+	public void otherStepsHaveNoGroundItemTarget()
+	{
+		assertEquals(-1, QuestScript.stepTargetGroundItemId(QuestHelperQuest.ZOGRE_FLESH_EATERS, KNIFE));
+		assertEquals(-1, QuestScript.stepTargetGroundItemId(QuestHelperQuest.COOKS_ASSISTANT, STRANGE_POTION));
+		assertEquals(-1, QuestScript.stepTargetGroundItemId(null, STRANGE_POTION));
+	}
+
+	@Test
+	public void noticeNamesTheMissingTarget()
+	{
+		assertEquals("Quest helper: Strange potion is selected but no Cup of tea was found nearby - use it on the Cup of tea by hand",
+			QuestScript.selectedStepItemNotice("Strange potion", "Cup of tea", false));
+	}
+
+	@Test
+	public void noticeNamesTheTargetThatCouldNotBeClicked()
+	{
+		assertEquals("Quest helper: Strange potion is selected - use it on the Cup of tea by hand",
+			QuestScript.selectedStepItemNotice("Strange potion", "Cup of tea", true));
+	}
+
+	@Test
+	public void noticeFallsBackToTheHighlightedTarget()
+	{
+		assertEquals("Quest helper: Knife is selected - use it on the highlighted target by hand",
+			QuestScript.selectedStepItemNotice("Knife", null, false));
 	}
 
 	@Test

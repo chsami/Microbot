@@ -39,7 +39,6 @@ import net.runelite.client.plugins.microbot.util.widget.Rs2Widget;
 import net.runelite.client.plugins.microbot.api.npc.models.Rs2NpcModel;
 import net.runelite.client.plugins.microbot.api.tileobject.Rs2TileObjectQueryable;
 import net.runelite.client.plugins.microbot.api.tileobject.models.Rs2TileObjectModel;
-import net.runelite.client.plugins.microbot.api.tileitem.Rs2TileItemQueryable;
 import net.runelite.client.plugins.microbot.api.tileitem.models.Rs2TileItemModel;
 
 import java.awt.*;
@@ -68,6 +67,9 @@ public class QuestScript extends Script {
 
     private static final long MISSING_REQUIREMENT_NOTIFY_INTERVAL_MS = 10_000L;
     private static final Map<Integer, Long> lastMissingRequirementNotice = new HashMap<>();
+    static final String WALKING_TO_TARGET_STATUS = "Quest helper: walking next to the quest target";
+    static final String CANT_REACH_TARGET_STATUS = "Quest helper: can't reach the spot next to the quest target - open the door or walk there yourself";
+    private static volatile String lastItemStepNotice;
 
     public static List<ItemRequirement> itemRequirements = new ArrayList<>();
 
@@ -1311,16 +1313,37 @@ public class QuestScript extends Script {
 	}
 
 	private boolean lootGroundItem(int itemId, int radius) {
-		Rs2TileItemModel item = new Rs2TileItemQueryable()
-				.withId(itemId)
-				.within(radius)
-				.nearest();
+		Rs2TileItemModel item = findGroundItem(itemId, radius);
 
 		if (item == null) {
 			return false;
 		}
 
 		return item.click("");
+	}
+
+	private static Rs2TileItemModel findGroundItem(int itemId, int radius) {
+		return Microbot.getRs2TileItemCache().query()
+				.withId(itemId)
+				.within(radius)
+				.nearest();
+	}
+
+	private static boolean isGroundItemInReach(Rs2TileItemModel item) {
+		WorldPoint itemLocation = item.getWorldLocation();
+		WorldPoint playerLocation = Rs2Player.getWorldLocation();
+		return itemLocation != null && playerLocation != null
+				&& itemLocation.getPlane() == playerLocation.getPlane()
+				&& Rs2Tile.isLocalTileInteractableFromReachableTile(item.getLocalLocation());
+	}
+
+	private static void notifyItemStep(String message) {
+		Microbot.status = message;
+		if (message.equals(lastItemStepNotice)) {
+			return;
+		}
+		lastItemStepNotice = message;
+		Microbot.log(message, Level.WARN);
 	}
 
 	@Override
@@ -1335,6 +1358,7 @@ public class QuestScript extends Script {
         itemRequirements = new ArrayList<>();
         grandExchangeItems = new ArrayList<>();
         lastMissingRequirementNotice.clear();
+        lastItemStepNotice = null;
         valeTotemsPromptInFlight.set(false);
         valeTotemsSessionWoodType = null;
         obtainItemsPromptInFlight.set(false);
@@ -1411,7 +1435,7 @@ public class QuestScript extends Script {
 
             var itemId = step.getIconItemID();
             if (itemId != -1) {
-                Rs2Inventory.use(itemId);
+                selectStepItem(itemId);
                 npc.click("");
             } else {
                 npc.click(chooseCorrectNPCOption(step, npc));
@@ -1522,7 +1546,7 @@ public class QuestScript extends Script {
             if (itemId == -1)
                 object.click(chooseCorrectObjectOption(step, object));
             else {
-                Rs2Inventory.use(itemId);
+                selectStepItem(itemId);
                 object.click("");
             }
 
@@ -1652,8 +1676,43 @@ public class QuestScript extends Script {
 		return "use";
 	}
 
-	static boolean shouldClickStepItem(String action, int itemId, int selectedItemId) {
-		return !"use".equalsIgnoreCase(action) || selectedItemId != itemId;
+	enum StepItemClick {
+		CLICK,
+		ALREADY_SELECTED,
+		DESELECT_THEN_CLICK
+	}
+
+	static StepItemClick stepItemClick(String action, int itemId, int selectedItemId) {
+		if (selectedItemId == -1) {
+			return StepItemClick.CLICK;
+		}
+		if ("use".equalsIgnoreCase(action)) {
+			return selectedItemId == itemId ? StepItemClick.ALREADY_SELECTED : StepItemClick.CLICK;
+		}
+		return StepItemClick.DESELECT_THEN_CLICK;
+	}
+
+	static int stepTargetGroundItemId(QuestHelperQuest quest, int iconItemId) {
+		if (quest == QuestHelperQuest.ZOGRE_FLESH_EATERS && iconItemId == ItemID.STRANGE_POTION) {
+			return ItemID.CUP_OF_TEA_4838;
+		}
+		return -1;
+	}
+
+	static String selectedStepItemNotice(String itemName, String targetName, boolean targetFound) {
+		if (targetName == null) {
+			return "Quest helper: " + itemName + " is selected - use it on the highlighted target by hand";
+		}
+		if (!targetFound) {
+			return "Quest helper: " + itemName + " is selected but no " + targetName + " was found nearby - use it on the " + targetName + " by hand";
+		}
+		return "Quest helper: " + itemName + " is selected - use it on the " + targetName + " by hand";
+	}
+
+	private static void selectStepItem(int itemId) {
+		if (stepItemClick("use", itemId, Rs2Inventory.getSelectedItemId()) != StepItemClick.ALREADY_SELECTED) {
+			Rs2Inventory.use(itemId);
+		}
 	}
 
 	static WorldPoint nearestTileWithLineOfSight(WorldPoint target, WorldPoint player, Predicate<WorldPoint> walkable, Predicate<WorldPoint> lineOfSight) {
@@ -1696,18 +1755,43 @@ public class QuestScript extends Script {
 
         WorldPoint definedPoint = conditionalStep.getDefinedPoint() == null ? null : conditionalStep.getDefinedPoint().getWorldPoint();
 
-        if (conditionalStep.getIconItemID() != -1
+        int iconItemId = conditionalStep.getIconItemID();
+        QuestHelperQuest quest = conditionalStep.getQuestHelper() == null ? null : conditionalStep.getQuestHelper().getQuest();
+        int targetGroundItemId = stepTargetGroundItemId(quest, iconItemId);
+        String targetName = targetGroundItemId == ItemID.CUP_OF_TEA_4838 ? "Cup of tea" : null;
+        Rs2TileItemModel targetGroundItem = null;
+        boolean targetInReach = false;
+        boolean cantReachTarget = false;
+
+        if (targetGroundItemId != -1) {
+            targetGroundItem = findGroundItem(targetGroundItemId, 20);
+            targetInReach = targetGroundItem != null && isGroundItemInReach(targetGroundItem);
+            WorldPoint walkTarget = targetGroundItem != null ? targetGroundItem.getWorldLocation() : definedPoint;
+            if (!targetInReach && walkTarget != null
+                    && (targetGroundItem != null || Rs2Player.getWorldLocation().distanceTo(walkTarget) > 1)) {
+                Microbot.status = WALKING_TO_TARGET_STATUS;
+                boolean arrived = Rs2Walker.walkTo(walkTarget, 1);
+                if (arrived) {
+                    targetGroundItem = findGroundItem(targetGroundItemId, 20);
+                    targetInReach = targetGroundItem != null && isGroundItemInReach(targetGroundItem);
+                }
+                cantReachTarget = !arrived || targetGroundItem != null && !targetInReach;
+            }
+        } else if (iconItemId != -1
                 && definedPoint != null
                 && !definedPoint.toWorldArea().hasLineOfSightTo(Microbot.getClient().getTopLevelWorldView(), Rs2Player.getWorldLocation())) {
             WorldArea definedArea = definedPoint.toWorldArea();
             WorldPoint lineOfSightTile = nearestTileWithLineOfSight(definedPoint, Rs2Player.getWorldLocation(), Rs2Tile::isWalkable,
                     tile -> definedArea.hasLineOfSightTo(Microbot.getClient().getTopLevelWorldView(), tile));
             if (lineOfSightTile != null) {
-                return Rs2Walker.walkTo(lineOfSightTile, 0);
+                Microbot.status = WALKING_TO_TARGET_STATUS;
+                cantReachTarget = !Rs2Walker.walkTo(lineOfSightTile, 0);
             }
         }
 
         boolean usingItems = false;
+        boolean clickedStepItem = false;
+        String selectedStepItemName = null;
         for (Requirement requirement : conditionalStep.getRequirements()) {
             if (requirement instanceof ItemRequirement) {
                 ItemRequirement itemRequirement = (ItemRequirement) requirement;
@@ -1716,9 +1800,17 @@ public class QuestScript extends Script {
 						&& Rs2Inventory.contains(itemRequirement.getAllIds().stream().mapToInt(i -> i).toArray())) {
 					var itemId = itemRequirement.getAllIds().stream().filter(Rs2Inventory::contains).findFirst().orElse(-1);
 					var action = chooseCorrectItemOption(conditionalStep, itemId);
-					if (shouldClickStepItem(action, itemId, Rs2Inventory.getSelectedItemId())) {
+					StepItemClick click = stepItemClick(action, itemId, Rs2Inventory.getSelectedItemId());
+					if (click == StepItemClick.ALREADY_SELECTED) {
+						selectedStepItemName = itemRequirement.getName();
+					} else {
+						if (click == StepItemClick.DESELECT_THEN_CLICK) {
+							Rs2Inventory.deselect();
+							sleepUntil(() -> !Rs2Inventory.isItemSelected(), 1000);
+						}
 						Rs2Inventory.interact(itemId, action);
 						sleep(100, 200);
+						clickedStepItem = true;
 					}
 					usingItems = true;
 					continue;
@@ -1733,13 +1825,18 @@ public class QuestScript extends Script {
         if (!usingItems && definedPoint != null && !Rs2Walker.walkTo(definedPoint))
             return true;
 
-		if (conditionalStep.getIconItemID() != -1 && definedPoint != null
-				&& definedPoint.toWorldArea().hasLineOfSightTo(Microbot.getClient().getTopLevelWorldView(), Rs2Player.getWorldLocation())) {
-			if (conditionalStep.getQuestHelper().getQuest() == QuestHelperQuest.ZOGRE_FLESH_EATERS) {
-				if (conditionalStep.getIconItemID() == 4836) { // strange potion
-					lootGroundItem(ItemID.CUP_OF_TEA_4838, 20);
-				}
+		if (selectedStepItemName != null && !clickedStepItem) {
+			if (targetInReach && targetGroundItem.click("")) {
+				lastItemStepNotice = null;
+			} else if (cantReachTarget) {
+				notifyItemStep(CANT_REACH_TARGET_STATUS);
+			} else {
+				notifyItemStep(selectedStepItemNotice(selectedStepItemName, targetName, targetGroundItem != null));
 			}
+		} else if (cantReachTarget) {
+			notifyItemStep(CANT_REACH_TARGET_STATUS);
+		} else if (clickedStepItem) {
+			lastItemStepNotice = null;
 		}
 
 		return usingItems;
