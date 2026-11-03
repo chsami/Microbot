@@ -11,6 +11,7 @@ import org.mockito.Mockito;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
+import java.util.function.Predicate;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -75,6 +76,42 @@ public class Rs2WalkerTightFinishThresholdTest
 		WorldPoint sixTilesOut = new WorldPoint(3202, 3220, 2);
 		assertEquals(1, Rs2Walker.reachableFinishThreshold(sixTilesOut, GOAL, GOAL, 5));
 		assertFalse(Rs2Walker.routeArrivalSatisfied(sixTilesOut, GOAL, PATH_ENDING_ON_GOAL, 5));
+	}
+
+	@Test
+	public void pathEndingOnGoalArrivesTwoTilesOutWithLargeFinishDistance()
+	{
+		WorldPoint twoTilesOut = new WorldPoint(3206, 3220, 2);
+		HashMap<WorldPoint, Integer> reachable = new HashMap<>();
+		reachable.put(GOAL, 2);
+		tile.when(() -> Rs2Tile.getReachableTilesFromTile(any(WorldPoint.class), anyInt())).thenReturn(reachable);
+		assertTrue(Rs2Walker.routeArrivalSatisfied(twoTilesOut, GOAL, PATH_ENDING_ON_GOAL, 10));
+
+		reachable.remove(GOAL);
+		assertFalse(Rs2Walker.routeArrivalSatisfied(twoTilesOut, GOAL, PATH_ENDING_ON_GOAL, 10));
+	}
+
+	@Test
+	public void finishDistanceReachedFollowsThePlayerAsTheyMove()
+	{
+		reachableFromPlayer(true);
+		WorldPoint sixTilesOut = new WorldPoint(3202, 3220, 2);
+		Predicate<WorldPoint> reached = Rs2WalkerMovement.finishDistanceReached(GOAL, GOAL, 5);
+
+		assertFalse(reached.test(sixTilesOut));
+		assertTrue(reached.test(FOUR_TILES_OUT));
+		assertTrue(reached.test(GOAL));
+		assertFalse(reached.test(null));
+	}
+
+	@Test
+	public void finishDistanceReachedKeepsTightCapBehindAWall()
+	{
+		reachableFromPlayer(false);
+		Predicate<WorldPoint> reached = Rs2WalkerMovement.finishDistanceReached(GOAL, GOAL, 5);
+
+		assertFalse(reached.test(FOUR_TILES_OUT));
+		assertTrue(reached.test(new WorldPoint(3207, 3220, 2)));
 	}
 
 	@Test

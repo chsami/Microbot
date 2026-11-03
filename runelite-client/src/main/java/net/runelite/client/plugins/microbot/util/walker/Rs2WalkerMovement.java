@@ -172,39 +172,49 @@ final class Rs2WalkerMovement {
     }
 
     static void waitUntilIdleAfterSceneWalk(WorldPoint cancelGoal, int timeoutMs) {
-        waitUntilIdleAfterSceneWalk(cancelGoal, timeoutMs, null, 0);
+        waitUntilIdleAfterSceneWalk(cancelGoal, timeoutMs, pl -> false);
+    }
+
+    static Predicate<WorldPoint> finishDistanceReached(WorldPoint goal, WorldPoint pathLastWalkable,
+                                                       int configuredChebyshev) {
+        WorldPoint[] lastTile = new WorldPoint[1];
+        boolean[] lastReached = new boolean[1];
+        return playerLoc -> {
+            if (playerLoc == null || goal == null) {
+                return false;
+            }
+            if (playerLoc.equals(lastTile[0])) {
+                return lastReached[0];
+            }
+            boolean reached = playerLoc.distanceTo(goal)
+                    <= reachableFinishThreshold(playerLoc, goal, pathLastWalkable, configuredChebyshev);
+            lastTile[0] = playerLoc;
+            lastReached[0] = reached;
+            return reached;
+        };
     }
 
     /**
-     * Waits until idle, walk cancel, or player within {@code arrivalMaxChebyshev} Chebyshev steps of
-     * {@code arrivalGoal} (same plane; see {@link WorldPoint#distanceTo2D(WorldPoint)}) — avoids burning full
-     * timeout when {@code Rs2Player#isMoving()} lies during animations. Arrival uses an <em>inclusive</em> bound:
-     * {@code distanceTo2D(arrivalGoal) <= arrivalMaxChebyshev} (unlike {@link #OFFSET}-style guards that use
-     * {@code distanceTo2D &lt; OFFSET}). If arrival distance triggers while still
+     * Waits until idle, walk cancel, or {@code arrived} accepts the player's current tile (re-tested on every
+     * poll, so a finish zone that depends on the player's position stays current) — avoids burning full
+     * timeout when {@code Rs2Player#isMoving()} lies during animations. If arrival triggers while still
      * moving, runs a short second phase idle-only wait. Phase 2 does not run when phase 1 ends only due to the
-     * outer timeout while still far from {@code arrivalGoal} (by design).
+     * outer timeout while still outside the arrival zone (by design).
      */
-    static void waitUntilIdleAfterSceneWalk(WorldPoint cancelGoal, int timeoutMs,
-            WorldPoint arrivalGoal, int arrivalMaxChebyshev) {
+    static void waitUntilIdleAfterSceneWalk(WorldPoint cancelGoal, int timeoutMs, Predicate<WorldPoint> arrived) {
         assert cancelGoal != null;
         assert timeoutMs > 0;
         sleepUntil(() -> {
             if (isWalkCancelled(cancelGoal)) {
                 return true;
             }
-            WorldPoint pl = Rs2Player.getWorldLocation();
-            if (arrivalGoal != null && arrivalMaxChebyshev >= 0 && pl != null
-                    && arrivalGoal.getPlane() == pl.getPlane()
-                    && pl.distanceTo2D(arrivalGoal) <= arrivalMaxChebyshev) {
+            if (arrived.test(Rs2Player.getWorldLocation())) {
                 return true;
             }
             return !Rs2Player.isMoving();
         }, timeoutMs);
         // Sample player once after phase 1 — rare tick skew vs isMoving(); phase 2 only refines idle after arrival exit.
-        WorldPoint plAfter = Rs2Player.getWorldLocation();
-        boolean withinArrival = arrivalGoal != null && arrivalMaxChebyshev >= 0 && plAfter != null
-                && arrivalGoal.getPlane() == plAfter.getPlane()
-                && plAfter.distanceTo2D(arrivalGoal) <= arrivalMaxChebyshev;
+        boolean withinArrival = arrived.test(Rs2Player.getWorldLocation());
         if (withinArrival && Rs2Player.isMoving()) {
             sleepUntil(() -> isWalkCancelled(cancelGoal) || !Rs2Player.isMoving(),
                     POST_SCENE_WALK_IDLE_SECOND_PHASE_MS_MAX);
@@ -1035,10 +1045,10 @@ final class Rs2WalkerMovement {
         }
 
         WorldPoint end = path.get(path.size() - 1);
-        int finishTh = reachableFinishThreshold(playerLoc, target, end, distance);
+        Predicate<WorldPoint> arrived = finishDistanceReached(target, end, distance);
 
         int initialDist = playerLoc.distanceTo(target);
-        if (initialDist <= finishTh) {
+        if (arrived.test(playerLoc)) {
             setTarget(null, "rs2walker:tryDirectShortWalk:already-within-distance");
             return WalkerState.ARRIVED;
         }
@@ -1107,7 +1117,7 @@ final class Rs2WalkerMovement {
         long movementWaitStartedAtMs = System.currentTimeMillis();
         boolean moved = sleepUntil(() -> {
             WorldPoint now = Rs2Player.getWorldLocation();
-            return now != null && (now.distanceTo(target) <= finishTh || !now.equals(before) || Rs2Player.isMoving());
+            return now != null && (arrived.test(now) || !now.equals(before) || Rs2Player.isMoving());
         }, 800);
         if (firstClick) {
             WebWalkLog.tmark("direct_short_movement_wait",
@@ -1132,7 +1142,7 @@ final class Rs2WalkerMovement {
             long retryWaitStartedAtMs = System.currentTimeMillis();
             boolean retryMoved = sleepUntil(() -> {
                 WorldPoint now = Rs2Player.getWorldLocation();
-                return now != null && (now.distanceTo(target) <= finishTh || !now.equals(before) || Rs2Player.isMoving());
+                return now != null && (arrived.test(now) || !now.equals(before) || Rs2Player.isMoving());
             }, 800);
             if (firstClick) {
                 WebWalkLog.tmark("direct_short_retry_wait",
@@ -1144,7 +1154,7 @@ final class Rs2WalkerMovement {
         }
 
         WorldPoint afterClick = Rs2Player.getWorldLocation();
-        if (afterClick != null && afterClick.distanceTo(target) <= finishTh) {
+        if (arrived.test(afterClick)) {
             setTarget(null, "rs2walker:tryDirectShortWalk:arrived-after-click");
             return WalkerState.ARRIVED;
         }
@@ -1152,7 +1162,7 @@ final class Rs2WalkerMovement {
         long arrivalWaitStartedAtMs = System.currentTimeMillis();
         boolean arrivedOrStopped = sleepUntil(() -> {
             WorldPoint now = Rs2Player.getWorldLocation();
-            return now != null && (now.distanceTo(target) <= finishTh || !Rs2Player.isMoving());
+            return now != null && (arrived.test(now) || !Rs2Player.isMoving());
         }, 4000);
         if (firstClick) {
             WebWalkLog.tmark("direct_short_arrival_wait",
@@ -1163,7 +1173,7 @@ final class Rs2WalkerMovement {
         }
 
         WorldPoint afterWalk = Rs2Player.getWorldLocation();
-        if (afterWalk != null && afterWalk.distanceTo(target) <= finishTh) {
+        if (arrived.test(afterWalk)) {
             setTarget(null, "rs2walker:tryDirectShortWalk:arrived-after-walk");
             return WalkerState.ARRIVED;
         }

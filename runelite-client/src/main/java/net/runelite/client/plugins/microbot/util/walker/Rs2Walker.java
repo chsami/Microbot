@@ -3228,7 +3228,8 @@ public class Rs2Walker {
                             finalClick = walkFastCanvasWithAutoRun(canvasClickWp);
                         }
                         if (finalClick) {
-                            waitUntilIdleAfterSceneWalk(target, POST_SCENE_WALK_IDLE_WAIT_MS_MAX, target, finishTh);
+                            waitUntilIdleAfterSceneWalk(target, POST_SCENE_WALK_IDLE_WAIT_MS_MAX,
+                                    finishDistanceReached(target, pathLast, distance));
                             if (walkCancelledDiag(target, "processWalk:after-final-canvas-wait", processWalkTail)) {
                                 return WalkerState.EXIT;
                             }

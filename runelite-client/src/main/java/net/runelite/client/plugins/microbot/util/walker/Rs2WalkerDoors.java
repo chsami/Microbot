@@ -221,7 +221,8 @@ final class Rs2WalkerDoors {
         WorldPoint pick = candidates.get(Rs2Random.betweenInclusive(0, candidates.size() - 1));
         if (walkFastCanvasWithAutoRun(pick)) {
             log.debug("[Walker] door nudge: canvas -> {} (goal={} dGoal={})", pick, goal, dGoal);
-            waitUntilIdleAfterSceneWalk(goal, POST_SCENE_WALK_IDLE_WAIT_MS_MAX, goal, finishTh);
+            waitUntilIdleAfterSceneWalk(goal, POST_SCENE_WALK_IDLE_WAIT_MS_MAX,
+                    finishDistanceReached(goal, pathLast, configuredDistance));
             routeState.lastMovedTimeMs = System.currentTimeMillis();
             routeState.stuckCount = 0;
             return true;
