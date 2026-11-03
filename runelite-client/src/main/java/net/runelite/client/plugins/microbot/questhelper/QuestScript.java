@@ -55,6 +55,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import javax.swing.JOptionPane;
@@ -1651,6 +1652,21 @@ public class QuestScript extends Script {
 		return "use";
 	}
 
+	static boolean shouldClickStepItem(String action, int itemId, int selectedItemId) {
+		return !"use".equalsIgnoreCase(action) || selectedItemId != itemId;
+	}
+
+	static WorldPoint nearestTileWithLineOfSight(WorldPoint target, WorldPoint player, Predicate<WorldPoint> walkable, Predicate<WorldPoint> lineOfSight) {
+		if (target == null || player == null) {
+			return null;
+		}
+		return new WorldArea(target.getX() - 1, target.getY() - 1, 3, 3, target.getPlane()).toWorldPointList().stream()
+				.filter(walkable)
+				.filter(lineOfSight)
+				.min(Comparator.comparingInt(tile -> tile.distanceTo(player)))
+				.orElse(null);
+	}
+
 	private boolean hasLineOfSightToObject(Rs2TileObjectModel object) {
 		if (object == null || object.getWorldLocation() == null || Microbot.getClient().getLocalPlayer() == null) {
 			return false;
@@ -1683,11 +1699,11 @@ public class QuestScript extends Script {
         if (conditionalStep.getIconItemID() != -1
                 && definedPoint != null
                 && !definedPoint.toWorldArea().hasLineOfSightTo(Microbot.getClient().getTopLevelWorldView(), Rs2Player.getWorldLocation())) {
-            if (Rs2Tile.areSurroundingTilesWalkable(definedPoint, 1, 1)) {
-                WorldPoint nearestUnreachableWalkableTile = Rs2Tile.getNearestWalkableTileWithLineOfSight(definedPoint);
-                if (nearestUnreachableWalkableTile != null) {
-                    return Rs2Walker.walkTo(nearestUnreachableWalkableTile, 0);
-                }
+            WorldArea definedArea = definedPoint.toWorldArea();
+            WorldPoint lineOfSightTile = nearestTileWithLineOfSight(definedPoint, Rs2Player.getWorldLocation(), Rs2Tile::isWalkable,
+                    tile -> definedArea.hasLineOfSightTo(Microbot.getClient().getTopLevelWorldView(), tile));
+            if (lineOfSightTile != null) {
+                return Rs2Walker.walkTo(lineOfSightTile, 0);
             }
         }
 
@@ -1699,8 +1715,11 @@ public class QuestScript extends Script {
 				if (itemRequirement.shouldHighlightInInventory(Microbot.getClient())
 						&& Rs2Inventory.contains(itemRequirement.getAllIds().stream().mapToInt(i -> i).toArray())) {
 					var itemId = itemRequirement.getAllIds().stream().filter(Rs2Inventory::contains).findFirst().orElse(-1);
-					Rs2Inventory.interact(itemId, chooseCorrectItemOption(conditionalStep, itemId));
-					sleep(100, 200);
+					var action = chooseCorrectItemOption(conditionalStep, itemId);
+					if (shouldClickStepItem(action, itemId, Rs2Inventory.getSelectedItemId())) {
+						Rs2Inventory.interact(itemId, action);
+						sleep(100, 200);
+					}
 					usingItems = true;
 					continue;
 				}
