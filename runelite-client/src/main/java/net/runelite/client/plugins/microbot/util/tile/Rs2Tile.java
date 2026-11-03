@@ -758,6 +758,48 @@ public abstract class Rs2Tile implements Tile {
                 target.getSceneX(), target.getSceneY(), 0);
     }
 
+    public static WorldPoint getStandingTileBeside(WorldPoint target) {
+        return runClientRead(() -> getStandingTileBesideInternal(target), null);
+    }
+
+    private static WorldPoint getStandingTileBesideInternal(WorldPoint target) {
+        if (target == null) return null;
+
+        final WorldView wv = Microbot.getClient().getTopLevelWorldView();
+        final WorldPoint playerLoc = Rs2Player.getWorldLocation();
+        if (wv == null || playerLoc == null || target.getPlane() != wv.getPlane()) return null;
+
+        final LocalPoint targetLocal = LocalPoint.fromWorld(wv, target);
+        if (targetLocal == null || !targetLocal.isInScene()) return null;
+
+        final int[][] flags = getFlagsInternal();
+        if (flags == null) return null;
+
+        int[] offset = standingOffsetBeside(flags, targetLocal.getSceneX(), targetLocal.getSceneY(),
+                playerLoc.getX() - target.getX(), playerLoc.getY() - target.getY());
+        return offset == null ? null : target.dx(offset[0]).dy(offset[1]);
+    }
+
+    static int[] standingOffsetBeside(int[][] flags, int x, int y, int playerDx, int playerDy) {
+        if (!isWithinBounds(x, y)) return null;
+        if (isWalkable(flags, x, y)) return new int[]{0, 0};
+
+        int[] best = null;
+        int bestDistance = Integer.MAX_VALUE;
+        for (int[] side : CARDINAL_SIDES) {
+            int nx = x + side[0];
+            int ny = y + side[1];
+            if (!isWithinBounds(nx, ny) || !isWalkable(flags, nx, ny)) continue;
+            if ((flags[nx][ny] & side[2]) != 0 || (flags[x][y] & side[3]) != 0) continue;
+            int distance = Math.max(Math.abs(playerDx - side[0]), Math.abs(playerDy - side[1]));
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = new int[]{side[0], side[1]};
+            }
+        }
+        return best;
+    }
+
     static boolean canInteractFromReachableTile(int[][] flags, boolean[][] reachable, int x, int y, int wallOrientation) {
         if (!isWithinBounds(x, y)) return false;
         if (reachable[x][y]) return true;

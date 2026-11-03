@@ -67,9 +67,8 @@ public class QuestScript extends Script {
 
     private static final long MISSING_REQUIREMENT_NOTIFY_INTERVAL_MS = 10_000L;
     private static final Map<Integer, Long> lastMissingRequirementNotice = new HashMap<>();
-    static final String WALKING_TO_TARGET_STATUS = "Quest helper: walking next to the quest target";
-    static final String CANT_REACH_TARGET_STATUS = "Quest helper: can't reach the spot next to the quest target - open the door or walk there yourself";
     private static volatile String lastItemStepNotice;
+    private QuestStep lastActiveStep;
 
     public static List<ItemRequirement> itemRequirements = new ArrayList<>();
 
@@ -124,6 +123,10 @@ public class QuestScript extends Script {
                     Rs2Player.waitForAnimation();
 
                 QuestStep questStep = getQuestHelperPlugin().getSelectedQuest().getCurrentStep().getActiveStep();
+                if (questStep != lastActiveStep) {
+                    lastActiveStep = questStep;
+                    lastItemStepNotice = null;
+                }
 
                 if (Rs2Dialogue.isInDialogue() && dialogueStartedStep == null)
                     dialogueStartedStep = questStep;
@@ -1350,6 +1353,7 @@ public class QuestScript extends Script {
 	public void shutdown() {
 		super.shutdown();
 		multiNpcTarget.release();
+		lastActiveStep = null;
 		reset();
 	}
 
@@ -1701,12 +1705,49 @@ public class QuestScript extends Script {
 
 	static String selectedStepItemNotice(String itemName, String targetName, boolean targetFound) {
 		if (targetName == null) {
-			return "Quest helper: " + itemName + " is selected - use it on the highlighted target by hand";
+			return "Quest helper: " + itemName + " is selected - use it on the highlighted target yourself; the script continues once you do";
 		}
 		if (!targetFound) {
-			return "Quest helper: " + itemName + " is selected but no " + targetName + " was found nearby - use it on the " + targetName + " by hand";
+			return "Quest helper: couldn't find the " + targetName + " nearby - find it and use the " + itemName + " on it yourself";
 		}
-		return "Quest helper: " + itemName + " is selected - use it on the " + targetName + " by hand";
+		return "Quest helper: " + itemName + " is selected - use it on the " + targetName + " yourself; the script continues once you do";
+	}
+
+	static String walkingToTargetStatus(String targetName) {
+		if (targetName == null) {
+			return "Quest helper: walking next to the quest target";
+		}
+		return "Quest helper: walking to the " + targetName;
+	}
+
+	static String cantReachTargetNotice(String targetName, String itemName) {
+		if (targetName == null) {
+			return "Quest helper: can't get next to the quest target shown on the map - open the door or walk there yourself";
+		}
+		if (itemName == null) {
+			return "Quest helper: can't get to the " + targetName + " - open the door to its room or walk next to it";
+		}
+		return "Quest helper: can't get to the " + targetName + " - open the door to its room or walk next to it, then use the " + itemName + " on it";
+	}
+
+	static final class TargetWalk {
+		final WorldPoint destination;
+		final int distance;
+
+		TargetWalk(WorldPoint destination, int distance) {
+			this.destination = destination;
+			this.distance = distance;
+		}
+	}
+
+	static TargetWalk targetWalk(WorldPoint target, WorldPoint standingTile, WorldPoint player, boolean targetFound) {
+		if (target == null || player == null) {
+			return null;
+		}
+		if (standingTile != null) {
+			return standingTile.equals(player) ? null : new TargetWalk(standingTile, 0);
+		}
+		return targetFound || player.distanceTo(target) > 1 ? new TargetWalk(target, 1) : null;
 	}
 
 	private static void selectStepItem(int itemId) {
@@ -1767,10 +1808,11 @@ public class QuestScript extends Script {
             targetGroundItem = findGroundItem(targetGroundItemId, 20);
             targetInReach = targetGroundItem != null && isGroundItemInReach(targetGroundItem);
             WorldPoint walkTarget = targetGroundItem != null ? targetGroundItem.getWorldLocation() : definedPoint;
-            if (!targetInReach && walkTarget != null
-                    && (targetGroundItem != null || Rs2Player.getWorldLocation().distanceTo(walkTarget) > 1)) {
-                Microbot.status = WALKING_TO_TARGET_STATUS;
-                boolean arrived = Rs2Walker.walkTo(walkTarget, 1);
+            TargetWalk walk = targetInReach ? null
+                    : targetWalk(walkTarget, Rs2Tile.getStandingTileBeside(walkTarget), Rs2Player.getWorldLocation(), targetGroundItem != null);
+            if (walk != null) {
+                Microbot.status = walkingToTargetStatus(targetName);
+                boolean arrived = Rs2Walker.walkTo(walk.destination, walk.distance);
                 if (arrived) {
                     targetGroundItem = findGroundItem(targetGroundItemId, 20);
                     targetInReach = targetGroundItem != null && isGroundItemInReach(targetGroundItem);
@@ -1784,7 +1826,7 @@ public class QuestScript extends Script {
             WorldPoint lineOfSightTile = nearestTileWithLineOfSight(definedPoint, Rs2Player.getWorldLocation(), Rs2Tile::isWalkable,
                     tile -> definedArea.hasLineOfSightTo(Microbot.getClient().getTopLevelWorldView(), tile));
             if (lineOfSightTile != null) {
-                Microbot.status = WALKING_TO_TARGET_STATUS;
+                Microbot.status = walkingToTargetStatus(targetName);
                 cantReachTarget = !Rs2Walker.walkTo(lineOfSightTile, 0);
             }
         }
@@ -1792,12 +1834,14 @@ public class QuestScript extends Script {
         boolean usingItems = false;
         boolean clickedStepItem = false;
         String selectedStepItemName = null;
+        String stepItemName = null;
         for (Requirement requirement : conditionalStep.getRequirements()) {
             if (requirement instanceof ItemRequirement) {
                 ItemRequirement itemRequirement = (ItemRequirement) requirement;
 
 				if (itemRequirement.shouldHighlightInInventory(Microbot.getClient())
 						&& Rs2Inventory.contains(itemRequirement.getAllIds().stream().mapToInt(i -> i).toArray())) {
+					stepItemName = itemRequirement.getName();
 					var itemId = itemRequirement.getAllIds().stream().filter(Rs2Inventory::contains).findFirst().orElse(-1);
 					var action = chooseCorrectItemOption(conditionalStep, itemId);
 					StepItemClick click = stepItemClick(action, itemId, Rs2Inventory.getSelectedItemId());
@@ -1829,12 +1873,12 @@ public class QuestScript extends Script {
 			if (targetInReach && targetGroundItem.click("")) {
 				lastItemStepNotice = null;
 			} else if (cantReachTarget) {
-				notifyItemStep(CANT_REACH_TARGET_STATUS);
+				notifyItemStep(cantReachTargetNotice(targetName, selectedStepItemName));
 			} else {
 				notifyItemStep(selectedStepItemNotice(selectedStepItemName, targetName, targetGroundItem != null));
 			}
 		} else if (cantReachTarget) {
-			notifyItemStep(CANT_REACH_TARGET_STATUS);
+			notifyItemStep(cantReachTargetNotice(targetName, stepItemName));
 		} else if (clickedStepItem) {
 			lastItemStepNotice = null;
 		}

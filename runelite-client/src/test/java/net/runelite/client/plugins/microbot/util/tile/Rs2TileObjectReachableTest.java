@@ -3,7 +3,10 @@ package net.runelite.client.plugins.microbot.util.tile;
 import net.runelite.api.CollisionDataFlag;
 import org.junit.Test;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class Rs2TileObjectReachableTest {
@@ -154,6 +157,51 @@ public class Rs2TileObjectReachableTest {
         flags[48][50] &= ~CollisionDataFlag.BLOCK_MOVEMENT_WEST;
 
         assertTrue("open door", reach(flags, 40, 50, 50, 50, NO_WALL));
+    }
+
+    @Test
+    public void standingTileForItemOnTableIsInsideTheRoomNotAcrossTheWall() {
+        int[][] flags = openField();
+        walledRoom(flags, 48, 48, 52, 52);
+        flags[52][50] |= CollisionDataFlag.BLOCK_MOVEMENT_FULL;
+
+        int[] offset = Rs2Tile.standingOffsetBeside(flags, 52, 50, 1, 0);
+
+        assertNotNull(offset);
+        assertFalse("hallway tile across the wall", offset[0] == 1 && offset[1] == 0);
+        int standX = 52 + offset[0];
+        int standY = 50 + offset[1];
+        assertTrue("item usable from the standing tile", reach(flags, standX, standY, 52, 50, NO_WALL));
+    }
+
+    @Test
+    public void standingTileIsTheTargetWhenItIsWalkable() {
+        assertArrayEquals(new int[]{0, 0}, Rs2Tile.standingOffsetBeside(openField(), 50, 50, 5, 5));
+    }
+
+    @Test
+    public void standingTileIsTheSideNearestThePlayer() {
+        int[][] flags = openField();
+        flags[50][50] |= CollisionDataFlag.BLOCK_MOVEMENT_FULL;
+
+        assertArrayEquals(new int[]{0, 1}, Rs2Tile.standingOffsetBeside(flags, 50, 50, 0, 6));
+        assertArrayEquals(new int[]{-1, 0}, Rs2Tile.standingOffsetBeside(flags, 50, 50, -6, 0));
+    }
+
+    @Test
+    public void noStandingTileWhenEverySideIsWalledOrSolid() {
+        int[][] flags = openField();
+        flags[50][50] |= CollisionDataFlag.BLOCK_MOVEMENT_FULL
+                | CollisionDataFlag.BLOCK_MOVEMENT_WEST | CollisionDataFlag.BLOCK_MOVEMENT_EAST
+                | CollisionDataFlag.BLOCK_MOVEMENT_SOUTH;
+        flags[50][51] |= CollisionDataFlag.BLOCK_MOVEMENT_FULL;
+
+        assertNull(Rs2Tile.standingOffsetBeside(flags, 50, 50, 0, 6));
+    }
+
+    @Test
+    public void noStandingTileOutsideScene() {
+        assertNull(Rs2Tile.standingOffsetBeside(openField(), SIZE, 50, 0, 0));
     }
 
     @Test

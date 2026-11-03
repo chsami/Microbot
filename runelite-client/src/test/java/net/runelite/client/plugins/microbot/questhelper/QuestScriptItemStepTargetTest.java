@@ -18,6 +18,7 @@ public class QuestScriptItemStepTargetTest
 	private static final int KNIFE = 946;
 	private static final WorldPoint DRAWERS = new WorldPoint(2593, 3103, 1);
 	private static final WorldPoint LADDER_TOP = new WorldPoint(2597, 3106, 1);
+	private static final WorldPoint HALLWAY = new WorldPoint(2594, 3103, 1);
 
 	@Test
 	public void alreadySelectedItemIsNotUsedOnItself()
@@ -68,22 +69,88 @@ public class QuestScriptItemStepTargetTest
 	@Test
 	public void noticeNamesTheMissingTarget()
 	{
-		assertEquals("Quest helper: Strange potion is selected but no Cup of tea was found nearby - use it on the Cup of tea by hand",
+		assertEquals("Quest helper: couldn't find the Cup of tea nearby - find it and use the Strange potion on it yourself",
 			QuestScript.selectedStepItemNotice("Strange potion", "Cup of tea", false));
 	}
 
 	@Test
 	public void noticeNamesTheTargetThatCouldNotBeClicked()
 	{
-		assertEquals("Quest helper: Strange potion is selected - use it on the Cup of tea by hand",
+		assertEquals("Quest helper: Strange potion is selected - use it on the Cup of tea yourself; the script continues once you do",
 			QuestScript.selectedStepItemNotice("Strange potion", "Cup of tea", true));
 	}
 
 	@Test
 	public void noticeFallsBackToTheHighlightedTarget()
 	{
-		assertEquals("Quest helper: Knife is selected - use it on the highlighted target by hand",
+		assertEquals("Quest helper: Knife is selected - use it on the highlighted target yourself; the script continues once you do",
 			QuestScript.selectedStepItemNotice("Knife", null, false));
+	}
+
+	@Test
+	public void walkingStatusNamesTheTarget()
+	{
+		assertEquals("Quest helper: walking to the Cup of tea", QuestScript.walkingToTargetStatus("Cup of tea"));
+		assertEquals("Quest helper: walking next to the quest target", QuestScript.walkingToTargetStatus(null));
+	}
+
+	@Test
+	public void cantReachNoticeNamesTargetAndItem()
+	{
+		assertEquals("Quest helper: can't get to the Cup of tea - open the door to its room or walk next to it, then use the Strange potion on it",
+			QuestScript.cantReachTargetNotice("Cup of tea", "Strange potion"));
+		assertEquals("Quest helper: can't get to the Cup of tea - open the door to its room or walk next to it",
+			QuestScript.cantReachTargetNotice("Cup of tea", null));
+		assertEquals("Quest helper: can't get next to the quest target shown on the map - open the door or walk there yourself",
+			QuestScript.cantReachTargetNotice(null, "Knife"));
+	}
+
+	@Test
+	public void teaBehindWallIsApproachedOnTheStandingTileNotTheItemTile()
+	{
+		WorldPoint tea = DRAWERS;
+		WorldPoint insideRoom = new WorldPoint(2593, 3104, 1);
+
+		QuestScript.TargetWalk walk = QuestScript.targetWalk(tea, insideRoom, HALLWAY, true);
+
+		assertEquals(insideRoom, walk.destination);
+		assertEquals(0, walk.distance);
+	}
+
+	@Test
+	public void noWalkOnceStandingBesideTheTea()
+	{
+		WorldPoint insideRoom = new WorldPoint(2593, 3104, 1);
+
+		assertNull(QuestScript.targetWalk(DRAWERS, insideRoom, insideRoom, true));
+	}
+
+	@Test
+	public void walksToStepTileWhenNoTeaIsFound()
+	{
+		WorldPoint insideRoom = new WorldPoint(2593, 3104, 1);
+
+		QuestScript.TargetWalk walk = QuestScript.targetWalk(DRAWERS, insideRoom, HALLWAY, false);
+
+		assertEquals(insideRoom, walk.destination);
+		assertEquals(0, walk.distance);
+	}
+
+	@Test
+	public void fallsBackToTargetWithinOneTileWhenNoStandingTileIsKnown()
+	{
+		QuestScript.TargetWalk walk = QuestScript.targetWalk(DRAWERS, null, LADDER_TOP, true);
+
+		assertEquals(DRAWERS, walk.destination);
+		assertEquals(1, walk.distance);
+		assertNull(QuestScript.targetWalk(DRAWERS, null, HALLWAY, false));
+	}
+
+	@Test
+	public void noWalkWithoutTargetOrPlayer()
+	{
+		assertNull(QuestScript.targetWalk(null, null, HALLWAY, true));
+		assertNull(QuestScript.targetWalk(DRAWERS, DRAWERS, null, true));
 	}
 
 	@Test
