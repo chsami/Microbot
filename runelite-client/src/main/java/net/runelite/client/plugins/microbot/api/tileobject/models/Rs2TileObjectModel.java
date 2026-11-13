@@ -493,8 +493,9 @@ public class Rs2TileObjectModel implements TileObject, IEntity {
             if (distance < 0 || distance > CANT_REACH_RECOVERY_DISTANCE) {
                 return false;
             }
-            Microbot.log("[Interact] can't-reach recovery: walk to object " + getId()
-                    + " failed " + distance + " tiles from it, clicking it anyway (attempt " + attempt + ")");
+            Microbot.log("[Interact] can't-reach recovery: could not walk closer to object " + getId()
+                    + ", already " + distance + (distance == 1 ? " tile" : " tiles")
+                    + " away, clicking it anyway (attempt " + attempt + ")");
             Microbot.cantReachTarget = false;
             return true;
         }
