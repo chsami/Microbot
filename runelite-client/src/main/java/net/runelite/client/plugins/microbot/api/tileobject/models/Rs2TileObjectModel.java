@@ -79,6 +79,7 @@ public class Rs2TileObjectModel implements TileObject, IEntity {
     }
 
     static final int MAX_INTERACT_DISTANCE = 51;
+    static final int CANT_REACH_RECOVERY_DISTANCE = 2;
 
     @Getter
     private final TileObjectType tileObjectType;
@@ -487,8 +488,15 @@ public class Rs2TileObjectModel implements TileObject, IEntity {
         int attempt = CantReachTargetRecovery.countAttempt();
         Microbot.log("[Interact] can't-reach recovery: walking to object " + getId()
                 + " at " + objectLocation + " (attempt " + attempt + ")");
-        if (!CantReachTargetRecovery.walkTo(objectLocation, 2)) {
-            return false;
+        if (!CantReachTargetRecovery.walkTo(objectLocation, CANT_REACH_RECOVERY_DISTANCE)) {
+            int distance = distanceToPlayer();
+            if (distance < 0 || distance > CANT_REACH_RECOVERY_DISTANCE) {
+                return false;
+            }
+            Microbot.log("[Interact] can't-reach recovery: walk to object " + getId()
+                    + " failed " + distance + " tiles from it, clicking it anyway (attempt " + attempt + ")");
+            Microbot.cantReachTarget = false;
+            return true;
         }
         Microbot.pauseAllScripts.compareAndSet(true, false);
         CantReachTargetRecovery.reset();

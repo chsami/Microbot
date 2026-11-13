@@ -719,3 +719,13 @@ landed = settleHomeTeleport(transport, awaitHomeTeleportLanding(
 **Where this applies:** `Rs2WalkerTransports.awaitHomeTeleportLanding`, `settleHomeTeleport`, `PathfinderConfig.blockTeleportForWalk` and any wait that follows a spell or item click whose only success signal is the click itself.
 
 **Defensive check:** `Rs2WalkerTransportsCombatTest.refusedHomeTeleportCastDoesNotWaitForTheLanding`, `abortedWaitIsNotReportedAsARefusedCast`, `onlyAnAnimationAfterTheClickCountsAsACastStart`, `onlyARefusedCastBlocksTheHomeTeleportForTheWalk`, `refusedHomeTeleportIsNotPlannedAgainFromAnyStartTileUntilTheNextWalk` and `everySpellbookHomeTeleportSharesTheHomeTeleportWait`.
+
+## 37. A failed can't-reach recovery walk beside the object is not a reason to refuse the click
+
+The recovery walk asks the walker for a tile within 2 of the object. Some objects have no tile beside them that the walker accepts (a cave mouth set into a wall), so the walk returns `false` while the player already stands within 2 tiles. When that happens, clear `Microbot.cantReachTarget` and send the click. Keep the attempt count: if the game answers the click with can't-reach again, the next recovery counts one higher and the paused-scripts box still shows after 3 to 5 attempts. Only refuse the click when the walk failed and the player is further than 2 tiles away.
+
+**Why this matters:** Gem Crab Killer on 2.6.57 stood next to the burrowed crab instead of crawling through cave 57631 at (1279,3168). The walker logged `arrival_declined_unreachable ... within distance but no reachable tile beside it` with the player at (1277,3168), the click was refused, and the flag stayed set, so every later cave click was refused too.
+
+**Where this applies:** `Rs2TileObjectModel.click` (`recoverFromCantReach`).
+
+**Defensive check:** `Rs2TileObjectModelClickRecoveryTest.clicksWhenTheRecoveryWalkFailsBesideTheObject`, `doesNotClickWhenTheRecoveryWalkFailsAwayFromTheObject` and `stillPausesScriptsWhenClicksBesideTheObjectKeepFailing`.

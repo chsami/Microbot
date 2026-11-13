@@ -40,6 +40,8 @@ Scene walk clicks must not land under the side panel, chatbox or minimap: [movem
 
 Can't-reach recovery walks to the template tile, off the client thread: [movement gotcha 34](movement.md#34-walk-cant-reach-recovery-to-the-template-tile-off-the-client-thread).
 
+A failed can't-reach recovery walk within 2 tiles of the object still sends the click: [movement gotcha 37](movement.md#37-a-failed-cant-reach-recovery-walk-beside-the-object-is-not-a-reason-to-refuse-the-click).
+
 A door beside a refused edge owns it for one claim window, then the edge is learned for this walk: [movement gotcha 35](movement.md#35-a-door-next-to-a-walled-edge-does-not-always-own-that-edge).
 
 A clicked home teleport needs its cast animation before the landing wait: [movement gotcha 36](movement.md#36-a-clicked-home-teleport-is-not-a-cast-that-started).
