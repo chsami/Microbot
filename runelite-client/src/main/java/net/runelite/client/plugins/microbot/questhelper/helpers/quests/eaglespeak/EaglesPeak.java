@@ -286,7 +286,7 @@ public class EaglesPeak extends BasicQuestHelper
 		shoutAtNickolaus.addDialogStep("Well if you gave me a ferret I could take it back for you.");
 		shoutAtNickolaus.addDialogStep("Could I help at all?");
 
-		pickupFeathers = new ObjectStep(this, ObjectID.EAGLEPEAK_FEATHER_PILE, new WorldPoint(2005, 4972, 3), "Pick up 10 Eagle feathers from the piles in the main cavern.", tenEagleFeathers);
+		pickupFeathers = new ObjectStep(this, ObjectID.EAGLEPEAK_FEATHER_PILE, new WorldPoint(2005, 4972, 3), "Pick up 10 Eagle feathers from the piles in the main cavern.");
 
 		goToFancyStore = new NpcStep(this, NpcID.TAILORP, new WorldPoint(3281, 3398, 0), "Go speak to Asyff in south-east Varrock to have a disguise made.",
 			yellowDye, coins, tar, tenEagleFeathers);

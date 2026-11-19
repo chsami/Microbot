@@ -248,7 +248,7 @@ public class TheCorsairCurse extends BasicQuestHelper
 		talkToColin.addSubSteps(goUpToColin);
 
 		goDownFromArsen = new ObjectStep(this, ObjectID.DS2_CORSAIR_COVE_STAIRS_DOWN, new WorldPoint(2555, 2855, 1), "Talk to Gnocci in the north west hut.");
-		grabTinderbox = new ObjectStep(this, ObjectID.RAIDS_ICEDEMON_TINDERBOX, new WorldPoint(2543, 2862, 1), "Pick up the tinderbox next to Gnocci.", tinderbox);
+		grabTinderbox = new ObjectStep(this, ObjectID.RAIDS_ICEDEMON_TINDERBOX, new WorldPoint(2543, 2862, 1), "Pick up the tinderbox next to Gnocci.");
 		pickUpSpade = new ObjectStep(this, ObjectID.SAND_WITHSPADE, new WorldPoint(2552, 2846, 0), "Take the spade in the south of the Corsair Cove.");
 
 		talkToTockShip = new NpcStep(this, NpcID.CORSAIR_CAPTAIN_2OPS, new WorldPoint(2574, 2835, 1), "Talk to Captain Tock on the ship.");

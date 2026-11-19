@@ -517,7 +517,7 @@ public class RoyalTrouble extends BasicQuestHelper
 
 		useLift = new ObjectStep(this, ObjectID.ROYAL_LIFT_PLATFORM_MULTILOC, new WorldPoint(2508, 10288, 0), "Take the lift up.");
 
-		takeRope2 = new ObjectStep(this, ObjectID.ROYAL_CRATE_ROPE, new WorldPoint(2506, 10289, 0), "Take a rope from the crate in the lift room.", rope);
+		takeRope2 = new ObjectStep(this, ObjectID.ROYAL_CRATE_ROPE, new WorldPoint(2506, 10289, 0), "Take a rope from the crate in the lift room.");
 		takePlank = new ItemStep(this, "Pick up the plank.", plank);
 		enterTunnelFromPlankRoom = new ObjectStep(this, ObjectID.ROYAL_SMALL_CAVE, new WorldPoint(2511, 10287, 1), "Enter the tunnel.");
 
