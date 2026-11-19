@@ -27,6 +27,18 @@ public class EaglesPeakTest
 	}
 
 	@Test
+	public void collectingTheBirdseedDoesNotRequireAlreadyHoldingIt()
+	{
+		assertFalse(quest.collectFeed.getRequirements().contains(quest.birdFeed6));
+	}
+
+	@Test
+	public void theFeedersStillRequireBirdseed()
+	{
+		assertTrue(quest.fillFeeder1.getRequirements().contains(quest.birdFeed));
+	}
+
+	@Test
 	public void theDisguiseStepsStillRequireTheFeathers()
 	{
 		assertTrue(quest.goToFancyStore.getRequirements().contains(quest.tenEagleFeathers));

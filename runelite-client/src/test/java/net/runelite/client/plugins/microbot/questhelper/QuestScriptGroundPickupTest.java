@@ -68,6 +68,45 @@ public class QuestScriptGroundPickupTest
 	}
 
 	@Test
+	public void itemAnObjectStepHandsOutIsNotMissingWhenTheQuestDoesNotAskForIt()
+	{
+		ItemRequirement ropes4 = new ItemRequirement("Rope", ItemID.ROPE, 4);
+
+		assertTrue(QuestScript.withoutItemsTheQuestDoesNotAskFor(true,
+			Collections.singletonList(ropes4), Collections.singletonList(fishFood)).isEmpty());
+		assertTrue(QuestScript.withoutItemsTheQuestDoesNotAskFor(true,
+			Collections.singletonList(ropes4), Collections.emptyList()).isEmpty());
+	}
+
+	@Test
+	public void itemTheQuestAsksThePlayerToBringIsStillMissingOnAnObjectStep()
+	{
+		ItemRequirement ropes4 = new ItemRequirement("Rope", ItemID.ROPE, 4);
+		ItemRequirement questRope = new ItemRequirement("Rope", ItemID.ROPE);
+
+		assertEquals(Collections.singletonList(ropes4), QuestScript.withoutItemsTheQuestDoesNotAskFor(true,
+			Arrays.asList(ropes4, fishFood), Arrays.asList(questRope, poison)));
+	}
+
+	@Test
+	public void questItemListedUnderAnAlternateIdIsStillMissingOnAnObjectStep()
+	{
+		ItemRequirement anyFood = new ItemRequirement("Food", ItemID.POISON);
+		anyFood.addAlternates(ItemID.FISH_FOOD);
+
+		assertEquals(Collections.singletonList(fishFood), QuestScript.withoutItemsTheQuestDoesNotAskFor(true,
+			Collections.singletonList(fishFood), Collections.singletonList(anyFood)));
+	}
+
+	@Test
+	public void stepsThatDoNotTargetAnEntityKeepEveryMissingItem()
+	{
+		List<ItemRequirement> missing = Arrays.asList(fishFood, poison);
+
+		assertSame(missing, QuestScript.withoutItemsTheQuestDoesNotAskFor(false, missing, Collections.emptyList()));
+	}
+
+	@Test
 	public void stepWithoutATileIsNotAPickup()
 	{
 		List<Requirement> stepRequirements = Collections.singletonList(fishFood);

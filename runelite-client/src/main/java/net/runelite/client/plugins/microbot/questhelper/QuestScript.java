@@ -559,12 +559,14 @@ public class QuestScript extends Script {
 			return unnoteItemsViaBank(needsUnnoting);
 		}
 
+		boolean targetsEntity = questStep instanceof NpcStep || questStep instanceof ObjectStep || questStep instanceof DigStep;
+		missing = withoutItemsTheQuestDoesNotAskFor(targetsEntity, missing, questLevelItems());
+
 		if (missing.isEmpty()) {
 			clearBankUnreachable();
 			return false;
 		}
 
-		boolean targetsEntity = questStep instanceof NpcStep || questStep instanceof ObjectStep || questStep instanceof DigStep;
 		WorldPoint stepPoint = stepWorldPoint(questStep);
 		ItemRequirement groundPickup = stepGroundPickup(targetsEntity, stepPoint,
 				questStep.getRequirements(), missing, this::isOnGroundNear);
@@ -586,6 +588,37 @@ public class QuestScript extends Script {
 
 		return acquireMissingTradableItems(missing, stepGroundPickup(targetsEntity, stepPoint,
 				questStep.getRequirements(), missing, (itemRequirement, point) -> true));
+	}
+
+	private List<ItemRequirement> questLevelItems() {
+		List<ItemRequirement> questLevel = new ArrayList<>();
+		QuestHelper selectedQuest = getQuestHelperPlugin().getSelectedQuest();
+		if (selectedQuest == null) {
+			return questLevel;
+		}
+		if (selectedQuest.getItemRequirements() != null) {
+			questLevel.addAll(selectedQuest.getItemRequirements());
+		}
+		if (selectedQuest.getItemRecommended() != null) {
+			questLevel.addAll(selectedQuest.getItemRecommended());
+		}
+		return questLevel;
+	}
+
+	static List<ItemRequirement> withoutItemsTheQuestDoesNotAskFor(boolean targetsEntity,
+			List<ItemRequirement> missing, Collection<ItemRequirement> questLevelItems) {
+		if (!targetsEntity) {
+			return missing;
+		}
+		Set<Integer> questLevelIds = new HashSet<>();
+		for (ItemRequirement questLevelItem : questLevelItems) {
+			if (questLevelItem != null) {
+				questLevelIds.addAll(questLevelItem.getAllIds());
+			}
+		}
+		return missing.stream()
+				.filter(itemRequirement -> itemRequirement.getAllIds().stream().anyMatch(questLevelIds::contains))
+				.collect(Collectors.toList());
 	}
 
 	static ItemRequirement stepGroundPickup(boolean targetsEntity, WorldPoint stepPoint,

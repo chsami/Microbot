@@ -337,7 +337,7 @@ public class EaglesPeak extends BasicQuestHelper
 
 		enterGoldRoom = new ObjectStep(this, ObjectID.EAGLEPEAK_PUZZLE1_ENTRANCEMID, new WorldPoint(2023, 4982, 3), "Enter the tunnel in the north east of the main cavern.");
 
-		collectFeed = new ObjectStep(this, ObjectID.EAGLEPEAK_BIRDSEED_DISPENSER, new WorldPoint(1958, 4906, 2), "Collect 6 birdseed from the Birdseed holder.", birdFeed6);
+		collectFeed = new ObjectStep(this, ObjectID.EAGLEPEAK_BIRDSEED_DISPENSER, new WorldPoint(1958, 4906, 2), "Collect 6 birdseed from the Birdseed holder.");
 
 		pullLever1Down = new ObjectStep(this, ObjectID.EAGLEPEAK_PUZZLE1_LEVER3, new WorldPoint(1943, 4911, 2), "Pull the lever west of the entrance down.");
 
