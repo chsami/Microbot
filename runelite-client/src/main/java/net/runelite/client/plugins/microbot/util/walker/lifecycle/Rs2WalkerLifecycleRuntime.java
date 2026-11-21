@@ -1,5 +1,6 @@
 package net.runelite.client.plugins.microbot.util.walker.lifecycle;
 
+import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
 import net.runelite.api.Player;
@@ -16,9 +17,19 @@ import net.runelite.client.ui.overlay.worldmap.WorldMapPointManager;
 
 import java.util.Set;
 import java.util.Objects;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 
 @Slf4j
 public final class Rs2WalkerLifecycleRuntime {
+
+    private static final ThreadPoolExecutor ROUTE_REQUEST_EXECUTOR = new ThreadPoolExecutor(
+            1, 1, 0L, TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<>(1),
+            new ThreadFactoryBuilder().setDaemon(true).setNameFormat("microbot-walker-route-request-%d").build(),
+            new ThreadPoolExecutor.DiscardOldestPolicy());
 
     private Rs2WalkerLifecycleRuntime() {
     }
@@ -93,8 +104,22 @@ public final class Rs2WalkerLifecycleRuntime {
                 ? Rs2PathApi.getActiveRouteStart().orElse(start)
                 : start;
         Rs2PathApi.setLastLocation(effectiveStart);
-        Microbot.getClientThread().runOnSeperateThread(
-                () -> restartPathfinding(effectiveStart, Set.of(target), invocation));
+        submitRouteRequest(target, () -> !target.equals(Rs2Walker.getCurrentTarget())
+                || restartPathfinding(effectiveStart, Set.of(target), invocation));
+    }
+
+    static void submitRouteRequest(WorldPoint target, BooleanSupplier request) {
+        ROUTE_REQUEST_EXECUTOR.execute(() -> runRouteRequest(target, request));
+    }
+
+    private static void runRouteRequest(WorldPoint target, BooleanSupplier request) {
+        try {
+            if (!request.getAsBoolean()) {
+                log.warn("[Walker] route request to {} did not start a pathfinder", target);
+            }
+        } catch (RuntimeException e) {
+            log.warn("[Walker] route request to {} failed", target, e);
+        }
     }
 
     public static boolean restartPathfinding(WorldPoint start, WorldPoint end) {

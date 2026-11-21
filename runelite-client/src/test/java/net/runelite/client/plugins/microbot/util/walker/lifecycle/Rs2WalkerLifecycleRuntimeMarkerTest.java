@@ -21,6 +21,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 public class Rs2WalkerLifecycleRuntimeMarkerTest
@@ -30,6 +31,7 @@ public class Rs2WalkerLifecycleRuntimeMarkerTest
 	private MockedStatic<Microbot> microbot;
 	private MockedStatic<Rs2PathApi> pathApi;
 	private WorldMapPointManager wmm;
+	private ClientThread clientThread;
 
 	@Before
 	public void setUp()
@@ -38,7 +40,8 @@ public class Rs2WalkerLifecycleRuntimeMarkerTest
 		microbot = Mockito.mockStatic(Microbot.class);
 		microbot.when(Microbot::isLoggedIn).thenReturn(true);
 		microbot.when(Microbot::getClient).thenReturn(mock(Client.class));
-		microbot.when(Microbot::getClientThread).thenReturn(mock(ClientThread.class));
+		clientThread = mock(ClientThread.class);
+		microbot.when(Microbot::getClientThread).thenReturn(clientThread);
 		microbot.when(Microbot::getWorldMapPointManager).thenReturn(wmm);
 
 		pathApi = Mockito.mockStatic(Rs2PathApi.class, Mockito.CALLS_REAL_METHODS);
@@ -72,5 +75,13 @@ public class Rs2WalkerLifecycleRuntimeMarkerTest
 		assertEquals(TARGET, marker.getTarget());
 		assertEquals("Target", marker.getName());
 		assertTrue(marker.isJumpOnClick());
+	}
+
+	@Test
+	public void applyWalkerDestinationDoesNotUseTheSharedClientThreadFuture()
+	{
+		Rs2WalkerLifecycleRuntime.applyWalkerDestination(TARGET);
+
+		verify(clientThread, never()).runOnSeperateThread(any());
 	}
 }

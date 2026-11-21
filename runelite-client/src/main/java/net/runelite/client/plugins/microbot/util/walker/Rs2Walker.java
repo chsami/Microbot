@@ -287,6 +287,7 @@ public class Rs2Walker {
 	 * cost so recalculation stays a genuine failure path.
 	 */
 	private static final int PATHFINDER_NULL_WAIT_MS = 6_000;
+	private static final int MAX_PATHFINDER_NULL_PASSES = 3;
 	private static final long POST_TRANSPORT_OFFPATH_WAIT_BUDGET_MS = 2_500L;
     private static final int POST_TRANSPORT_OFFPATH_WAIT_SLICE_MS = 450;
     static final int TRANSPORT_DEST_MATCH_CHEBYSHEV = 1;
@@ -1867,6 +1868,7 @@ public class Rs2Walker {
         boolean lastAttemptedMinimapClickOk = false;
         long lastAttemptedMinimapClickAtMs = 0L;
         long pathfinderPendingSinceMs = 0L;
+        int pathfinderNullPasses = 0;
 
         Map<WorldPoint, Integer> reachableTilesCache = null;
         WorldPoint reachableTilesCacheOrigin = null;
@@ -1902,12 +1904,14 @@ public class Rs2Walker {
                     return WalkerState.EXIT;
                 }
                 if (!routeStatus.isPresent()) {
-                    if (currentTarget != null && currentTarget.equals(target)) {
+                    if (currentTarget != null && currentTarget.equals(target)
+                            && ++pathfinderNullPasses < MAX_PATHFINDER_NULL_PASSES) {
                         walkerDiag("pathfinder null but target still set; recalculating");
                         recalculatePath();
                         continue;
                     }
-                    traceProcessWalkExit("pathfinder-still-null", target, processWalkTail);
+                    traceProcessWalkExit(pathfinderNullPasses >= MAX_PATHFINDER_NULL_PASSES
+                            ? "pathfinder-null-limit" : "pathfinder-still-null", target, processWalkTail);
                     setTarget(null, "rs2walker:processWalk:pathfinder-still-null");
                     return WalkerState.EXIT;
                 }
@@ -1946,6 +1950,7 @@ public class Rs2Walker {
                 markStartupPhase("pf_ready", target, "source=pathfinder_done");
             }
             pathfinderPendingSinceMs = 0L;
+            pathfinderNullPasses = 0;
 			captureActiveRouteComparisonEligibility(routeStatus.getGeneration());
 
 			if (consumeRecoveryReplanForTest())
