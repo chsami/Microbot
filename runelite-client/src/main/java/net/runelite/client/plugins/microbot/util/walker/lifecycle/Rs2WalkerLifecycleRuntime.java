@@ -29,7 +29,7 @@ public final class Rs2WalkerLifecycleRuntime {
             1, 1, 0L, TimeUnit.MILLISECONDS,
             new ArrayBlockingQueue<>(1),
             new ThreadFactoryBuilder().setDaemon(true).setNameFormat("microbot-walker-route-request-%d").build(),
-            new ThreadPoolExecutor.DiscardOldestPolicy());
+            Rs2WalkerLifecycleRuntime::discardOldestRouteRequest);
     private static volatile RouteRequestRecord lastSubmittedRouteRequest;
     private static volatile RouteRequestRecord lastStartedRouteRequest;
     private static volatile WorldPoint lastWarnedRouteTarget;
@@ -107,13 +107,15 @@ public final class Rs2WalkerLifecycleRuntime {
                 ? Rs2PathApi.getActiveRouteStart().orElse(start)
                 : start;
         Rs2PathApi.setLastLocation(effectiveStart);
-        submitRouteRequest(target, () -> requestActiveRoute(effectiveStart, target, invocation));
+        long submittedRouteGeneration = Rs2PathApi.getActiveRouteGeneration();
+        submitRouteRequest(target, () -> requestActiveRoute(effectiveStart, target, invocation, submittedRouteGeneration));
     }
 
     private static RouteRequestOutcome requestActiveRoute(
             WorldPoint start,
             WorldPoint target,
-            Rs2PlannerShadowContext.Invocation invocation) {
+            Rs2PlannerShadowContext.Invocation invocation,
+            long submittedRouteGeneration) {
         if (start == null) {
             return RouteRequestOutcome.NO_START;
         }
@@ -121,7 +123,9 @@ public final class Rs2WalkerLifecycleRuntime {
         boolean inCave = Rs2Player.isInCave();
         int reachedDistance = reachedDistance();
         synchronized (Rs2PathApi.getPathfinderMutex()) {
-            if (!target.equals(Rs2Walker.getCurrentTarget())) {
+            if (!target.equals(Rs2Walker.getCurrentTarget())
+                    || isRoutePublishedSince(target, submittedRouteGeneration,
+                    Rs2PathApi.getActiveRouteGeneration(), Rs2PathApi.getActiveRouteTargets())) {
                 return RouteRequestOutcome.SKIPPED;
             }
             return restartActiveRoute(start, ends, inCave, reachedDistance, invocation)
@@ -130,10 +134,32 @@ public final class Rs2WalkerLifecycleRuntime {
         }
     }
 
-    static void submitRouteRequest(WorldPoint target, Supplier<RouteRequestOutcome> request) {
+    static boolean isRoutePublishedSince(
+            WorldPoint target,
+            long submittedRouteGeneration,
+            long activeRouteGeneration,
+            Set<WorldPoint> activeRouteTargets) {
+        return activeRouteGeneration != submittedRouteGeneration
+                && activeRouteTargets != null
+                && activeRouteTargets.contains(target);
+    }
+
+    static RouteRequestRecord submitRouteRequest(WorldPoint target, Supplier<RouteRequestOutcome> request) {
         RouteRequestRecord record = new RouteRequestRecord(target, System.currentTimeMillis());
         lastSubmittedRouteRequest = record;
-        ROUTE_REQUEST_EXECUTOR.execute(() -> runRouteRequest(record, request));
+        ROUTE_REQUEST_EXECUTOR.execute(new RouteRequestTask(record, request));
+        return record;
+    }
+
+    private static void discardOldestRouteRequest(Runnable task, ThreadPoolExecutor executor) {
+        if (executor.isShutdown()) {
+            return;
+        }
+        Runnable evicted = executor.getQueue().poll();
+        if (evicted instanceof RouteRequestTask) {
+            ((RouteRequestTask) evicted).record.finish(RouteRequestOutcome.DISCARDED, System.currentTimeMillis());
+        }
+        executor.execute(task);
     }
 
     private static void runRouteRequest(RouteRequestRecord record, Supplier<RouteRequestOutcome> request) {
@@ -144,11 +170,12 @@ public final class Rs2WalkerLifecycleRuntime {
             outcome = request.get();
         } catch (RuntimeException e) {
             record.finish(RouteRequestOutcome.FAILED, System.currentTimeMillis());
-            String reason = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
             if (shouldWarnRouteRequest(record.target)) {
-                log.warn("[Walker] Route planning to {} failed: {}", formatPoint(record.target), reason, e);
+                log.warn("[Walker] Route planning to {} failed because of an internal error. The walk will retry. "
+                        + "If this keeps happening, please report it with your client log.", formatPoint(record.target));
+                log.info("[Walker] Route planning to {} failed: {}", formatPoint(record.target), e.getMessage(), e);
             } else {
-                log.debug("[Walker] Route planning to {} failed: {}", formatPoint(record.target), reason, e);
+                log.debug("[Walker] Route planning to {} failed: {}", formatPoint(record.target), e.getMessage(), e);
             }
             return;
         }
@@ -160,7 +187,9 @@ public final class Rs2WalkerLifecycleRuntime {
         if (outcome != RouteRequestOutcome.NOT_READY && outcome != RouteRequestOutcome.NO_START) {
             return;
         }
-        String reason = outcome == RouteRequestOutcome.NO_START ? "player location unknown" : "Shortest Path not ready";
+        String reason = outcome == RouteRequestOutcome.NO_START
+                ? "player location unknown - are you logged in?"
+                : "Shortest Path plugin not ready - make sure it is enabled";
         if (shouldWarnRouteRequest(record.target)) {
             log.warn("[Walker] Could not start route planning to {} ({})", formatPoint(record.target), reason);
         } else {
@@ -238,10 +267,26 @@ public final class Rs2WalkerLifecycleRuntime {
         STARTED,
         NO_START,
         NOT_READY,
-        FAILED
+        FAILED,
+        DISCARDED
     }
 
-    private static final class RouteRequestRecord {
+    private static final class RouteRequestTask implements Runnable {
+        private final RouteRequestRecord record;
+        private final Supplier<RouteRequestOutcome> request;
+
+        private RouteRequestTask(RouteRequestRecord record, Supplier<RouteRequestOutcome> request) {
+            this.record = record;
+            this.request = request;
+        }
+
+        @Override
+        public void run() {
+            runRouteRequest(record, request);
+        }
+    }
+
+    static final class RouteRequestRecord {
         private final WorldPoint target;
         private final long submittedAtMs;
         private volatile long startedAtMs;
@@ -251,6 +296,10 @@ public final class Rs2WalkerLifecycleRuntime {
         private RouteRequestRecord(WorldPoint target, long submittedAtMs) {
             this.target = target;
             this.submittedAtMs = submittedAtMs;
+        }
+
+        RouteRequestOutcome outcome() {
+            return outcome;
         }
 
         private void start(long nowMs) {

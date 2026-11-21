@@ -1,19 +1,29 @@
 package net.runelite.client.plugins.microbot.util.walker.lifecycle;
 
 import net.runelite.api.coords.WorldPoint;
+import org.junit.Before;
 import org.junit.Test;
 
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class Rs2WalkerLifecycleRuntimeRouteRequestTest
 {
 	private static final WorldPoint TARGET = new WorldPoint(3689, 3897, 0);
+
+	@Before
+	public void waitForEarlierRouteRequests() throws InterruptedException
+	{
+		String idle = "active=0 queued=0 ";
+		assertTrue(awaitDescriptionStartingWith(idle).startsWith(idle));
+	}
 
 	@Test
 	public void failingRouteRequestDoesNotBlockTheNextOne() throws InterruptedException
@@ -49,7 +59,7 @@ public class Rs2WalkerLifecycleRuntimeRouteRequestTest
 		});
 		assertTrue(started.await(5, TimeUnit.SECONDS));
 
-		Rs2WalkerLifecycleRuntime.submitRouteRequest(TARGET, () ->
+		Rs2WalkerLifecycleRuntime.RouteRequestRecord older = Rs2WalkerLifecycleRuntime.submitRouteRequest(TARGET, () ->
 		{
 			ran.add("older");
 			return Rs2WalkerLifecycleRuntime.RouteRequestOutcome.STARTED;
@@ -60,10 +70,31 @@ public class Rs2WalkerLifecycleRuntimeRouteRequestTest
 			newestRan.countDown();
 			return Rs2WalkerLifecycleRuntime.RouteRequestOutcome.STARTED;
 		});
+		assertEquals(Rs2WalkerLifecycleRuntime.RouteRequestOutcome.DISCARDED, older.outcome());
 		release.countDown();
 
 		assertTrue(newestRan.await(5, TimeUnit.SECONDS));
 		assertEquals(List.of("newest"), ran);
+	}
+
+	@Test
+	public void requestIsSkippedWhenARouteToTheSameTargetWasPublishedAfterItWasSubmitted()
+	{
+		assertTrue(Rs2WalkerLifecycleRuntime.isRoutePublishedSince(TARGET, 4L, 6L, Set.of(TARGET)));
+	}
+
+	@Test
+	public void requestRunsWhenTheRouteIsUnchangedSinceItWasSubmitted()
+	{
+		assertFalse(Rs2WalkerLifecycleRuntime.isRoutePublishedSince(TARGET, 6L, 6L, Set.of(TARGET)));
+	}
+
+	@Test
+	public void requestRunsWhenTheNewerRouteIsClearedOrForAnotherTarget()
+	{
+		assertFalse(Rs2WalkerLifecycleRuntime.isRoutePublishedSince(TARGET, 4L, 6L, Set.of()));
+		assertFalse(Rs2WalkerLifecycleRuntime.isRoutePublishedSince(
+			TARGET, 4L, 6L, Set.of(new WorldPoint(3664, 3875, 0))));
 	}
 
 	@Test
@@ -112,6 +143,18 @@ public class Rs2WalkerLifecycleRuntimeRouteRequestTest
 	public void formatPointReadsAsPlainCoordinates()
 	{
 		assertEquals("3689, 3897, 0", Rs2WalkerLifecycleRuntime.formatPoint(TARGET));
+	}
+
+	private static String awaitDescriptionStartingWith(String text) throws InterruptedException
+	{
+		long deadline = System.currentTimeMillis() + 5_000L;
+		String description = Rs2WalkerLifecycleRuntime.describeRouteRequests();
+		while (!description.startsWith(text) && System.currentTimeMillis() < deadline)
+		{
+			Thread.sleep(10);
+			description = Rs2WalkerLifecycleRuntime.describeRouteRequests();
+		}
+		return description;
 	}
 
 	private static String awaitDescriptionContaining(String text) throws InterruptedException

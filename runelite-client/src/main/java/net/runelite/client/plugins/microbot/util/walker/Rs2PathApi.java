@@ -293,6 +293,11 @@ public final class Rs2PathApi
 		return getActiveRouteStatus().getTargets();
 	}
 
+	public static long getActiveRouteGeneration()
+	{
+		return activeRouteGeneration.get();
+	}
+
 	/**
 	 * Capture a coherent immutable view of the currently published route.
 	 *

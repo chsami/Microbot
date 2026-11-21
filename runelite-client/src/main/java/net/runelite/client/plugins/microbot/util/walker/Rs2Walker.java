@@ -803,11 +803,19 @@ public class Rs2Walker {
     private static void exitWithoutRoute(WorldPoint target, int processWalkTail, boolean passLimitReached) {
         String reason = passLimitReached ? "pathfinder-null-limit" : "pathfinder-still-null";
         if (passLimitReached) {
-            log.warn("[Walker] Could not plan a route to {} after {} tries (about {} s). Walk cancelled so the script can retry.",
-                    Rs2WalkerLifecycleRuntime.formatPoint(target),
-                    MAX_PATHFINDER_NULL_PASSES,
-                    MAX_PATHFINDER_NULL_PASSES * PATHFINDER_NULL_WAIT_MS / 1000);
-            log.info("[WebWalk] route_request | {}", Rs2WalkerLifecycleRuntime.describeRouteRequests());
+            String message = "[Walker] Could not plan a route to {} after {} tries (about {} s). Walk cancelled so the script can retry. "
+                    + "If this repeats, check that the Shortest Path plugin is enabled or restart the script.";
+            String point = Rs2WalkerLifecycleRuntime.formatPoint(target);
+            int waitedSeconds = MAX_PATHFINDER_NULL_PASSES * PATHFINDER_NULL_WAIT_MS / 1000;
+            String routeRequests = Rs2WalkerLifecycleRuntime.describeRouteRequests();
+            if (!Objects.equals(lastNullRouteWarnedTarget, target)) {
+                lastNullRouteWarnedTarget = target;
+                log.warn(message, point, MAX_PATHFINDER_NULL_PASSES, waitedSeconds);
+                log.info("[WebWalk] route_request | {}", routeRequests);
+            } else {
+                log.debug(message, point, MAX_PATHFINDER_NULL_PASSES, waitedSeconds);
+                log.debug("[WebWalk] route_request | {}", routeRequests);
+            }
         }
         traceProcessWalkExit(reason, target, processWalkTail);
         setTarget(null, "rs2walker:processWalk:" + reason);
@@ -945,6 +953,7 @@ public class Rs2Walker {
         SEASONAL_HANDLER_MISS_LOGGED.clear();
         SEASONAL_HANDLER_MISS_LOGGED_COUNT.set(0);
         WORLD_MAP_REMOVE_NULL_LOGGED.set(false);
+        lastNullRouteWarnedTarget = null;
         testRecoveryReplanRequests.set(0);
         recentCurrentTileTransportByEdge.clear();
         TERMINAL_TRAVEL_ATTEMPTED_EDGES.clear();
@@ -1657,6 +1666,7 @@ public class Rs2Walker {
 
     /** Player tile at the last tail-exempt iteration; a change means the run was making progress. */
     private static volatile WorldPoint lastExemptRunLocation = null;
+    private static volatile WorldPoint lastNullRouteWarnedTarget = null;
 
     /**
      * Counts consecutive tail-exempt iterations THAT DID NOT MOVE THE PLAYER.
@@ -1962,6 +1972,7 @@ public class Rs2Walker {
             }
             pathfinderPendingSinceMs = 0L;
             pathfinderNullPasses = 0;
+            lastNullRouteWarnedTarget = null;
 			captureActiveRouteComparisonEligibility(routeStatus.getGeneration());
 
 			if (consumeRecoveryReplanForTest())

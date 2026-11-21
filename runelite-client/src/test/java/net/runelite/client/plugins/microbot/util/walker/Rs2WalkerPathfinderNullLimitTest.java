@@ -1,5 +1,9 @@
 package net.runelite.client.plugins.microbot.util.walker;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import net.runelite.api.Client;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.callback.ClientThread;
@@ -14,6 +18,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
+import org.slf4j.LoggerFactory;
 
 import java.util.function.BooleanSupplier;
 
@@ -102,5 +107,31 @@ public class Rs2WalkerPathfinderNullLimitTest
 		awaits.verify(() -> Rs2WalkerRuntimeAwaits.awaitCondition(any(BooleanSupplier.class), anyInt(), anyInt()),
 			times(3));
 		lifecycle.verify(Rs2WalkerLifecycleRuntime::describeRouteRequests);
+	}
+
+	@Test
+	public void repeatedNullRouteExitForTheSameTargetWarnsOnlyOnce()
+	{
+		Logger logger = (Logger) LoggerFactory.getLogger(Rs2Walker.class);
+		ListAppender<ILoggingEvent> appender = new ListAppender<>();
+		appender.start();
+		logger.addAppender(appender);
+		try
+		{
+			Rs2Walker.processWalkForTesting(TARGET, 0);
+			Rs2Walker.currentTarget = TARGET;
+			Rs2Walker.processWalkForTesting(TARGET, 0);
+		}
+		finally
+		{
+			logger.detachAppender(appender);
+		}
+
+		long warnings = appender.list.stream()
+			.filter(event -> event.getLevel() == Level.WARN)
+			.filter(event -> event.getMessage().startsWith("[Walker] Could not plan a route"))
+			.count();
+		assertEquals(1L, warnings);
+		assertEquals("rs2walker:processWalk:pathfinder-null-limit", Rs2Walker.getLastRouteClearReason());
 	}
 }
