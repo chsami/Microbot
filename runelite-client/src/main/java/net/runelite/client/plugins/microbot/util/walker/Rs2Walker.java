@@ -800,6 +800,19 @@ public class Rs2Walker {
                 Rs2Player.getWorldLocation());
     }
 
+    private static void exitWithoutRoute(WorldPoint target, int processWalkTail, boolean passLimitReached) {
+        String reason = passLimitReached ? "pathfinder-null-limit" : "pathfinder-still-null";
+        if (passLimitReached) {
+            log.warn("[Walker] Could not plan a route to {} after {} tries (about {} s). Walk cancelled so the script can retry.",
+                    Rs2WalkerLifecycleRuntime.formatPoint(target),
+                    MAX_PATHFINDER_NULL_PASSES,
+                    MAX_PATHFINDER_NULL_PASSES * PATHFINDER_NULL_WAIT_MS / 1000);
+            log.info("[WebWalk] route_request | {}", Rs2WalkerLifecycleRuntime.describeRouteRequests());
+        }
+        traceProcessWalkExit(reason, target, processWalkTail);
+        setTarget(null, "rs2walker:processWalk:" + reason);
+    }
+
     private static boolean walkCancelledDiag(WorldPoint target, String where, int processWalkTail) {
         if (!isWalkCancelled(target)) {
             return false;
@@ -1910,9 +1923,7 @@ public class Rs2Walker {
                         recalculatePath();
                         continue;
                     }
-                    traceProcessWalkExit(pathfinderNullPasses >= MAX_PATHFINDER_NULL_PASSES
-                            ? "pathfinder-null-limit" : "pathfinder-still-null", target, processWalkTail);
-                    setTarget(null, "rs2walker:processWalk:pathfinder-still-null");
+                    exitWithoutRoute(target, processWalkTail, pathfinderNullPasses >= MAX_PATHFINDER_NULL_PASSES);
                     return WalkerState.EXIT;
                 }
                 markStartupPhase("pf_ready", target, "source=pathfinder_not_null");
@@ -7271,22 +7282,6 @@ public class Rs2Walker {
         }
 
         return routeState.lastMovedTimeMs > 0 && System.currentTimeMillis() - routeState.lastMovedTimeMs > stallThresholdMs();
-    }
-
-    /**
-     * @param start
-     */
-    public void setStart(WorldPoint start) {
-        Set<WorldPoint> targets = Rs2PathApi.getActiveRouteTargets();
-        if (targets.isEmpty()) {
-            return;
-        }
-        Rs2PathApi.setStartPointSet(true);
-        if (isClientThread()) {
-            Microbot.getClientThread().runOnSeperateThread(() -> restartPathfinding(start, targets));
-        } else {
-            restartPathfinding(start, targets);
-        }
     }
 
     /**

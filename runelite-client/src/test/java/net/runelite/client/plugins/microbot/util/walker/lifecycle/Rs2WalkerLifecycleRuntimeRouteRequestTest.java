@@ -27,7 +27,7 @@ public class Rs2WalkerLifecycleRuntimeRouteRequestTest
 		Rs2WalkerLifecycleRuntime.submitRouteRequest(TARGET, () ->
 		{
 			next.countDown();
-			return true;
+			return Rs2WalkerLifecycleRuntime.RouteRequestOutcome.STARTED;
 		});
 
 		assertTrue(next.await(5, TimeUnit.SECONDS));
@@ -44,28 +44,97 @@ public class Rs2WalkerLifecycleRuntimeRouteRequestTest
 		Rs2WalkerLifecycleRuntime.submitRouteRequest(TARGET, () ->
 		{
 			started.countDown();
-			try
-			{
-				return release.await(5, TimeUnit.SECONDS);
-			}
-			catch (InterruptedException e)
-			{
-				Thread.currentThread().interrupt();
-				return false;
-			}
+			awaitQuietly(release);
+			return Rs2WalkerLifecycleRuntime.RouteRequestOutcome.STARTED;
 		});
 		assertTrue(started.await(5, TimeUnit.SECONDS));
 
-		Rs2WalkerLifecycleRuntime.submitRouteRequest(TARGET, () -> ran.add("older"));
+		Rs2WalkerLifecycleRuntime.submitRouteRequest(TARGET, () ->
+		{
+			ran.add("older");
+			return Rs2WalkerLifecycleRuntime.RouteRequestOutcome.STARTED;
+		});
 		Rs2WalkerLifecycleRuntime.submitRouteRequest(TARGET, () ->
 		{
 			ran.add("newest");
 			newestRan.countDown();
-			return true;
+			return Rs2WalkerLifecycleRuntime.RouteRequestOutcome.STARTED;
 		});
 		release.countDown();
 
 		assertTrue(newestRan.await(5, TimeUnit.SECONDS));
 		assertEquals(List.of("newest"), ran);
+	}
+
+	@Test
+	public void describeRouteRequestsShowsAStuckRequestAndTheQueuedOneBehindIt() throws InterruptedException
+	{
+		CountDownLatch started = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		WorldPoint queuedTarget = new WorldPoint(3664, 3875, 0);
+
+		Rs2WalkerLifecycleRuntime.submitRouteRequest(TARGET, () ->
+		{
+			started.countDown();
+			awaitQuietly(release);
+			return Rs2WalkerLifecycleRuntime.RouteRequestOutcome.STARTED;
+		});
+		assertTrue(started.await(5, TimeUnit.SECONDS));
+		Rs2WalkerLifecycleRuntime.submitRouteRequest(queuedTarget,
+			() -> Rs2WalkerLifecycleRuntime.RouteRequestOutcome.SKIPPED);
+
+		String description = Rs2WalkerLifecycleRuntime.describeRouteRequests();
+		release.countDown();
+
+		assertTrue(description, description.startsWith("active=1 queued=1 "));
+		assertTrue(description, description.contains("lastSubmitted={target=" + queuedTarget + " outcome=QUEUED"));
+		assertTrue(description, description.contains("lastStarted={target=" + TARGET + " outcome=RUNNING"));
+	}
+
+	@Test
+	public void describeRouteRequestsShowsTheOutcomeOfTheLastRequest() throws InterruptedException
+	{
+		CountDownLatch finished = new CountDownLatch(1);
+
+		Rs2WalkerLifecycleRuntime.submitRouteRequest(TARGET, () ->
+		{
+			finished.countDown();
+			return Rs2WalkerLifecycleRuntime.RouteRequestOutcome.SKIPPED;
+		});
+		assertTrue(finished.await(5, TimeUnit.SECONDS));
+
+		String description = awaitDescriptionContaining("outcome=SKIPPED");
+
+		assertTrue(description, description.contains("lastSubmitted={target=" + TARGET + " outcome=SKIPPED"));
+	}
+
+	@Test
+	public void formatPointReadsAsPlainCoordinates()
+	{
+		assertEquals("3689, 3897, 0", Rs2WalkerLifecycleRuntime.formatPoint(TARGET));
+	}
+
+	private static String awaitDescriptionContaining(String text) throws InterruptedException
+	{
+		long deadline = System.currentTimeMillis() + 5_000L;
+		String description = Rs2WalkerLifecycleRuntime.describeRouteRequests();
+		while (!description.contains(text) && System.currentTimeMillis() < deadline)
+		{
+			Thread.sleep(10);
+			description = Rs2WalkerLifecycleRuntime.describeRouteRequests();
+		}
+		return description;
+	}
+
+	private static void awaitQuietly(CountDownLatch latch)
+	{
+		try
+		{
+			latch.await(5, TimeUnit.SECONDS);
+		}
+		catch (InterruptedException e)
+		{
+			Thread.currentThread().interrupt();
+		}
 	}
 }

@@ -20,7 +20,7 @@ import java.util.Objects;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
-import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 @Slf4j
 public final class Rs2WalkerLifecycleRuntime {
@@ -30,6 +30,9 @@ public final class Rs2WalkerLifecycleRuntime {
             new ArrayBlockingQueue<>(1),
             new ThreadFactoryBuilder().setDaemon(true).setNameFormat("microbot-walker-route-request-%d").build(),
             new ThreadPoolExecutor.DiscardOldestPolicy());
+    private static volatile RouteRequestRecord lastSubmittedRouteRequest;
+    private static volatile RouteRequestRecord lastStartedRouteRequest;
+    private static volatile WorldPoint lastWarnedRouteTarget;
 
     private Rs2WalkerLifecycleRuntime() {
     }
@@ -104,22 +107,90 @@ public final class Rs2WalkerLifecycleRuntime {
                 ? Rs2PathApi.getActiveRouteStart().orElse(start)
                 : start;
         Rs2PathApi.setLastLocation(effectiveStart);
-        submitRouteRequest(target, () -> !target.equals(Rs2Walker.getCurrentTarget())
-                || restartPathfinding(effectiveStart, Set.of(target), invocation));
+        submitRouteRequest(target, () -> requestActiveRoute(effectiveStart, target, invocation));
     }
 
-    static void submitRouteRequest(WorldPoint target, BooleanSupplier request) {
-        ROUTE_REQUEST_EXECUTOR.execute(() -> runRouteRequest(target, request));
-    }
-
-    private static void runRouteRequest(WorldPoint target, BooleanSupplier request) {
-        try {
-            if (!request.getAsBoolean()) {
-                log.warn("[Walker] route request to {} did not start a pathfinder", target);
-            }
-        } catch (RuntimeException e) {
-            log.warn("[Walker] route request to {} failed", target, e);
+    private static RouteRequestOutcome requestActiveRoute(
+            WorldPoint start,
+            WorldPoint target,
+            Rs2PlannerShadowContext.Invocation invocation) {
+        if (start == null) {
+            return RouteRequestOutcome.NO_START;
         }
+        Set<WorldPoint> ends = Set.of(target);
+        boolean inCave = Rs2Player.isInCave();
+        int reachedDistance = reachedDistance();
+        synchronized (Rs2PathApi.getPathfinderMutex()) {
+            if (!target.equals(Rs2Walker.getCurrentTarget())) {
+                return RouteRequestOutcome.SKIPPED;
+            }
+            return restartActiveRoute(start, ends, inCave, reachedDistance, invocation)
+                    ? RouteRequestOutcome.STARTED
+                    : RouteRequestOutcome.NOT_READY;
+        }
+    }
+
+    static void submitRouteRequest(WorldPoint target, Supplier<RouteRequestOutcome> request) {
+        RouteRequestRecord record = new RouteRequestRecord(target, System.currentTimeMillis());
+        lastSubmittedRouteRequest = record;
+        ROUTE_REQUEST_EXECUTOR.execute(() -> runRouteRequest(record, request));
+    }
+
+    private static void runRouteRequest(RouteRequestRecord record, Supplier<RouteRequestOutcome> request) {
+        lastStartedRouteRequest = record;
+        record.start(System.currentTimeMillis());
+        RouteRequestOutcome outcome;
+        try {
+            outcome = request.get();
+        } catch (RuntimeException e) {
+            record.finish(RouteRequestOutcome.FAILED, System.currentTimeMillis());
+            String reason = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+            if (shouldWarnRouteRequest(record.target)) {
+                log.warn("[Walker] Route planning to {} failed: {}", formatPoint(record.target), reason, e);
+            } else {
+                log.debug("[Walker] Route planning to {} failed: {}", formatPoint(record.target), reason, e);
+            }
+            return;
+        }
+        record.finish(outcome, System.currentTimeMillis());
+        if (outcome == RouteRequestOutcome.STARTED) {
+            lastWarnedRouteTarget = null;
+            return;
+        }
+        if (outcome != RouteRequestOutcome.NOT_READY && outcome != RouteRequestOutcome.NO_START) {
+            return;
+        }
+        String reason = outcome == RouteRequestOutcome.NO_START ? "player location unknown" : "Shortest Path not ready";
+        if (shouldWarnRouteRequest(record.target)) {
+            log.warn("[Walker] Could not start route planning to {} ({})", formatPoint(record.target), reason);
+        } else {
+            log.debug("[Walker] Could not start route planning to {} ({})", formatPoint(record.target), reason);
+        }
+    }
+
+    private static boolean shouldWarnRouteRequest(WorldPoint target) {
+        if (Objects.equals(lastWarnedRouteTarget, target)) {
+            return false;
+        }
+        lastWarnedRouteTarget = target;
+        return true;
+    }
+
+    public static String describeRouteRequests() {
+        long now = System.currentTimeMillis();
+        RouteRequestRecord submitted = lastSubmittedRouteRequest;
+        RouteRequestRecord started = lastStartedRouteRequest;
+        String description = "active=" + ROUTE_REQUEST_EXECUTOR.getActiveCount()
+                + " queued=" + ROUTE_REQUEST_EXECUTOR.getQueue().size()
+                + " lastSubmitted={" + (submitted == null ? "none" : submitted.describe(now)) + "}";
+        if (started != null && started != submitted) {
+            description += " lastStarted={" + started.describe(now) + "}";
+        }
+        return description;
+    }
+
+    public static String formatPoint(WorldPoint point) {
+        return point == null ? "unknown" : point.getX() + ", " + point.getY() + ", " + point.getPlane();
     }
 
     public static boolean restartPathfinding(WorldPoint start, WorldPoint end) {
@@ -138,14 +209,70 @@ public final class Rs2WalkerLifecycleRuntime {
         if (start == null || ends == null || ends.isEmpty()) {
             return false;
         }
-        WorldPoint refreshTarget = ends != null && !ends.isEmpty() ? ends.iterator().next() : null;
-        int reachedDistance = Rs2Walker.config != null ? Rs2Walker.config.reachedDistance() : 10;
+        return restartActiveRoute(start, ends, Rs2Player.isInCave(), reachedDistance(), invocation);
+    }
+
+    private static boolean restartActiveRoute(
+            WorldPoint start,
+            Set<WorldPoint> ends,
+            boolean inCave,
+            int reachedDistance,
+            Rs2PlannerShadowContext.Invocation invocation) {
         return Rs2PathApi.restartActiveRoute(
                 Rs2RouteRequest.toAny(start, ends)
-                        .withRefreshTarget(refreshTarget)
+                        .withRefreshTarget(ends.iterator().next())
                         .withRefreshPolicy(Rs2RouteRequest.RefreshPolicy.ALWAYS),
-                Rs2Player.isInCave(),
+                inCave,
                 reachedDistance,
                 invocation);
+    }
+
+    private static int reachedDistance() {
+        return Rs2Walker.config != null ? Rs2Walker.config.reachedDistance() : 10;
+    }
+
+    enum RouteRequestOutcome {
+        QUEUED,
+        RUNNING,
+        SKIPPED,
+        STARTED,
+        NO_START,
+        NOT_READY,
+        FAILED
+    }
+
+    private static final class RouteRequestRecord {
+        private final WorldPoint target;
+        private final long submittedAtMs;
+        private volatile long startedAtMs;
+        private volatile long finishedAtMs;
+        private volatile RouteRequestOutcome outcome = RouteRequestOutcome.QUEUED;
+
+        private RouteRequestRecord(WorldPoint target, long submittedAtMs) {
+            this.target = target;
+            this.submittedAtMs = submittedAtMs;
+        }
+
+        private void start(long nowMs) {
+            startedAtMs = nowMs;
+            outcome = RouteRequestOutcome.RUNNING;
+        }
+
+        private void finish(RouteRequestOutcome result, long nowMs) {
+            finishedAtMs = nowMs;
+            outcome = result;
+        }
+
+        private String describe(long nowMs) {
+            return "target=" + target
+                    + " outcome=" + outcome
+                    + " submittedAgoMs=" + (nowMs - submittedAtMs)
+                    + " startedAgoMs=" + agoMs(startedAtMs, nowMs)
+                    + " finishedAgoMs=" + agoMs(finishedAtMs, nowMs);
+        }
+
+        private static String agoMs(long atMs, long nowMs) {
+            return atMs == 0L ? "-" : String.valueOf(nowMs - atMs);
+        }
     }
 }
