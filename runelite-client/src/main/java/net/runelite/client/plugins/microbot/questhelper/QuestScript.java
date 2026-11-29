@@ -1414,20 +1414,19 @@ public class QuestScript extends Script {
 		return combined;
 	}
 
-	private void updateEverHeldItemTracking(QuestHelper selectedQuest) {
+	void updateEverHeldItemTracking(QuestHelper selectedQuest) {
 		if (selectedQuest == null || selectedQuest.getQuest() == null) {
 			return;
 		}
 
 		int questId = selectedQuest.getQuest().getId();
 		if (questId != heldTrackingQuestId) {
-			heldTrackingQuestId = questId;
 			everHeldItemRequirementIds.clear();
 
-			QuestState state = null;
-			try {
-				state = selectedQuest.getQuest().getState(Microbot.getClient());
-			} catch (Exception ignored) {
+			QuestState state = Microbot.getClientThread().runOnClientThreadOptional(
+					() -> selectedQuest.getQuest().getState(Microbot.getClient())).orElse(null);
+			if (state != null) {
+				heldTrackingQuestId = questId;
 			}
 
 			if (state == QuestState.IN_PROGRESS) {
