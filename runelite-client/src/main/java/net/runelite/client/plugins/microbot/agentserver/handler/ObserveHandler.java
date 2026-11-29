@@ -156,10 +156,11 @@ public class ObserveHandler extends AgentHandler {
 		return sorted;
 	}
 
-	private static List<Map<String, Object>> nearbyObjects(int distance, int limit) {
+	static List<Map<String, Object>> nearbyObjects(int distance, int limit) {
 		WorldPoint player = Microbot.getRs2PlayerStateCache().getLocalPlayerPosition();
-		return Microbot.getRs2TileObjectCache().query().within(distance).toListOnClientThread().stream()
-				.sorted(Comparator.comparingInt((Rs2TileObjectModel o) -> distanceFrom(player, o.getWorldLocation())))
+		List<Rs2TileObjectModel> objects = Microbot.getClientThread().invoke(() ->
+				nearestFirst(Microbot.getRs2TileObjectCache().query().within(distance).toList(), o -> distanceFrom(player, o.getWorldLocation())));
+		return objects.stream()
 				.limit(limit)
 				.map(ObjectHandler::serializeObject)
 				.collect(Collectors.toList());
