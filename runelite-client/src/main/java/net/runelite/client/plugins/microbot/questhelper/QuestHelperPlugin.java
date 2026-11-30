@@ -82,7 +82,7 @@ import java.util.stream.Collectors;
 	name = "Quest Helper",
 	description = "Helps you with questing",
 	tags = { "quest", "helper", "overlay" },
-	version = "1.0.4"
+	version = "1.0.5"
 )
 @Slf4j
 public class QuestHelperPlugin extends Plugin

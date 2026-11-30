@@ -103,6 +103,7 @@ public class QuestScript extends Script {
     private final Set<Integer> everHeldItemRequirementIds = new HashSet<>();
 
     private static final int GROUND_PICKUP_RADIUS = 8;
+    private static final int SAFE_SPOT_CANVAS_WALK_DISTANCE = 12;
     private static final Pattern USE_ON = Pattern.compile("\\buse\\b.*?\\bon\\b", Pattern.CASE_INSENSITIVE);
     private static final int BANK_UNREACHABLE_LIMIT = 3;
     static final long BANK_UNREACHABLE_MIN_SPAN_MS = 15_000;
@@ -2020,6 +2021,10 @@ public class QuestScript extends Script {
             clearManualStepStatus(null);
         }
 
+        if (npc != null && !step.getSafeSpots().isEmpty() && attacksNpc(step.getText(), step.getIconItemID(), npc.getName())) {
+            return attackFromSafeSpot(step, npc);
+        }
+
         // canReach() pathfinds through closed doors (the walker opens them en route), so canReach==true
         // doesn't mean a direct click will succeed. Require line-of-sight too, or we walk instead.
         if (npc != null && npc.getLocalLocation() != null && Rs2Camera.isTileOnScreen(npc.getLocalLocation())
@@ -2101,6 +2106,39 @@ public class QuestScript extends Script {
         return iconItemId == -1 || !usesItemOn(stepText, npcName);
     }
 
+    private boolean attackFromSafeSpot(NpcStep step, Rs2NpcModel npc) {
+        WorldPoint playerLocation = Rs2Player.getWorldLocation();
+        WorldPoint safeSpot = nearestSafeSpot(step.getSafeSpots(), playerLocation);
+        if (safeSpot == null) {
+            return false;
+        }
+        if (!safeSpot.equals(playerLocation)) {
+            if (playerLocation.distanceTo2D(safeSpot) > SAFE_SPOT_CANVAS_WALK_DISTANCE || !Rs2Walker.walkFastCanvas(safeSpot)) {
+                Rs2Walker.walkTo(safeSpot, 0);
+            }
+            return false;
+        }
+        if (isIterationCancelled()) {
+            return false;
+        }
+        Rs2Walker.clearWalkingRoute("quest-helper:npc-step-safe-spot-attack");
+        if (!Rs2Combat.inCombat() && npc.hasLineOfSight() && !npc.click("Attack")) {
+            npc.click("Fight");
+        }
+        return true;
+    }
+
+    static WorldPoint nearestSafeSpot(List<WorldPoint> safeSpots, WorldPoint playerLocation) {
+        if (safeSpots == null || playerLocation == null) {
+            return null;
+        }
+        return safeSpots.stream()
+                .filter(Objects::nonNull)
+                .filter(spot -> spot.getPlane() == playerLocation.getPlane())
+                .min(Comparator.comparingInt(spot -> spot.distanceTo2D(playerLocation)))
+                .orElse(null);
+    }
+
 
     public boolean applyObjectStep(ObjectStep step) {
         Rs2TileObjectModel object = step.getObjects().stream()
@@ -2162,10 +2200,11 @@ public class QuestScript extends Script {
         // with it. The object's own tile is never the question (a boat on water or a door in a wall is never
         // walkable), and a closed door or a wall between us still makes it unreachable, so the walker gets us
         // to the right side before we interact.
-        if (step.getDefinedPoint().getWorldPoint() != null && Rs2Player.getWorldLocation().distanceTo2D(step.getDefinedPoint().getWorldPoint()) > 1
+        WorldPoint stepPoint = stepWorldPoint(step);
+        if (stepPoint != null && Rs2Player.getWorldLocation().distanceTo2D(stepPoint) > 1
                 && (object == null || !isInteractableFromReachableTile(step, object))) {
             WorldPoint targetTile = null;
-            WorldPoint stepLocation = object == null ? step.getDefinedPoint().getWorldPoint() : currentStepObjectLocation(step, object);
+            WorldPoint stepLocation = object == null ? stepPoint : currentStepObjectLocation(step, object);
             if (stepLocation == null)
                 return false;
             int radius = 0;
@@ -2188,7 +2227,7 @@ public class QuestScript extends Script {
             if (activeRoute.isPresent()) {
                 var endpoint = activeRoute.getEndpoint();
                 if (endpoint.isPresent()
-                        && endpoint.get().distanceTo(step.getDefinedPoint().getWorldPoint()) <= 1)
+                        && endpoint.get().distanceTo(stepPoint) <= 1)
                     return false;
             } else if (walkState == WalkerState.ARRIVED || mainScheduledFuture.isCancelled() || !hasLineOfSightToObject(object))
                 return false;
