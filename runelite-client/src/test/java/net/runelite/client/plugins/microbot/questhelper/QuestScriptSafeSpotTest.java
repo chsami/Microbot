@@ -4,6 +4,7 @@ import net.runelite.api.NPC;
 import net.runelite.api.TileObject;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.NpcID;
+import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.questhelper.questhelpers.QuestHelper;
 import net.runelite.client.plugins.microbot.questhelper.steps.DetailedQuestStep;
 import net.runelite.client.plugins.microbot.questhelper.steps.NpcStep;
@@ -142,11 +143,94 @@ public class QuestScriptSafeSpotTest
 	public void safeSpotStatusesNameTheMonster()
 	{
 		assertEquals("Quest helper: moving to the safe spot to fight Black demon", QuestScript.safeSpotWalkStatus("Black demon"));
-		assertEquals("Quest helper: this step has a safe spot, but it needs a ranged or magic attack. Fighting Ogre in melee instead.",
+		assertEquals("Quest helper: Ogre has a safe spot, but you are using melee, so fighting it in melee. To use the safe spot, equip a bow or crossbow, or set an autocast spell. The bot will switch on its own.",
 			QuestScript.safeSpotMeleeStatus("Ogre"));
 		assertTrue(QuestScript.safeSpotWaitStatus("Ogre").startsWith("Quest helper: waiting on the safe spot until Ogre is in range."));
-		assertTrue(QuestScript.safeSpotUnreachableStatus("Black demon").contains("can't reach the safe spot for Black demon"));
+		assertEquals("Quest helper: can't reach the safe spot for Black demon. Pause the script, walk to the tile marked with the combat icon, then resume.",
+			QuestScript.safeSpotUnreachableStatus("Black demon"));
 		assertTrue(QuestScript.safeSpotOtherFloorStatus(null).contains("the monster"));
+	}
+
+	@Test
+	public void safeSpotStatusStaysWhileItsStepIsActive()
+	{
+		String previous = Microbot.status;
+		try
+		{
+			QuestScript script = new QuestScript();
+			NpcStep killBlackDemon = mock(NpcStep.class);
+			String waiting = QuestScript.safeSpotWaitStatus("Black demon");
+
+			script.showSafeSpotStatus(killBlackDemon, waiting);
+			script.clearSafeSpotStatus(killBlackDemon);
+
+			assertEquals(waiting, Microbot.status);
+		}
+		finally
+		{
+			Microbot.status = previous;
+		}
+	}
+
+	@Test
+	public void safeSpotStatusResetsWhenTheStepChanges()
+	{
+		String previous = Microbot.status;
+		try
+		{
+			QuestScript script = new QuestScript();
+			NpcStep killBlackDemon = mock(NpcStep.class);
+			NpcStep talkToNarnode = mock(NpcStep.class);
+
+			script.showSafeSpotStatus(killBlackDemon, QuestScript.safeSpotWaitStatus("Black demon"));
+			script.clearSafeSpotStatus(talkToNarnode);
+
+			assertEquals("Quest helper: continuing", Microbot.status);
+		}
+		finally
+		{
+			Microbot.status = previous;
+		}
+	}
+
+	@Test
+	public void safeSpotStatusResetsWhenTheStepIsNoLongerASafeSpotAttack()
+	{
+		String previous = Microbot.status;
+		try
+		{
+			QuestScript script = new QuestScript();
+			NpcStep fightDad = mock(NpcStep.class);
+
+			script.showSafeSpotStatus(fightDad, QuestScript.safeSpotMeleeStatus("Dad"));
+			script.clearSafeSpotStatus(null);
+
+			assertEquals("Quest helper: continuing", Microbot.status);
+		}
+		finally
+		{
+			Microbot.status = previous;
+		}
+	}
+
+	@Test
+	public void safeSpotClearLeavesOtherStatusesAlone()
+	{
+		String previous = Microbot.status;
+		try
+		{
+			QuestScript script = new QuestScript();
+			script.showSafeSpotStatus(mock(NpcStep.class), QuestScript.safeSpotWalkStatus("Black demon"));
+			Microbot.status = "Walking to King Narnode";
+
+			script.clearSafeSpotStatus(null);
+
+			assertEquals("Walking to King Narnode", Microbot.status);
+		}
+		finally
+		{
+			Microbot.status = previous;
+		}
 	}
 
 	@Test
