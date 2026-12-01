@@ -31,6 +31,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -42,6 +43,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.LongSupplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static net.runelite.client.plugins.microbot.util.Global.sleep;
@@ -65,6 +68,13 @@ public final class LoginManager {
 	private static final Set<Integer> LOGGED_UNKNOWN_INDEXES = ConcurrentHashMap.newKeySet();
 	// The one login in progress, from its claim until the game answers. Guarded by LOGIN_LOCK.
 	private static Turn turn;
+	// Token of the last turn that ended in a login. Guarded by LOGIN_LOCK.
+	private static long lastLoggedInToken;
+	// The last started turn to end, and when: Jagex's 401 can arrive just after the login screen answered. Guarded by LOGIN_LOCK.
+	private static Turn lastEnded;
+	private static long lastEndedAt;
+	static final long LATE_AUTH_ERROR_MS = 5_000;
+	private static final Pattern AUTH_ERROR = Pattern.compile("Login authentication error\\. Response code: (\\d+)");
 	private static final AtomicBoolean SAVED_PASSWORD_WARNED = new AtomicBoolean(false);
 	private static final AtomicBoolean LAUNCH_CREDENTIALS_WARNED = new AtomicBoolean(false);
 	private static final AtomicReference<Instant> LAST_LOGIN_ATTEMPT = new AtomicReference<>(null);
@@ -73,6 +83,8 @@ public final class LoginManager {
 	@com.google.common.annotations.VisibleForTesting
 	static LongSupplier nowMillis = System::currentTimeMillis;
 	private static final AtomicReference<GameState> LAST_KNOWN_GAME_STATE = new AtomicReference<>(GameState.UNKNOWN);
+	// Set when the game connects from the login screen, cleared on LOGGED_IN or back on the login screen: hops and reconnects never set it.
+	private static volatile boolean loggingInFromLoginScreen;
 
 	private static final AtomicReference<Instant> lastLoginTimestamp = new AtomicReference<>(null);
 
@@ -92,7 +104,12 @@ public final class LoginManager {
 	}
 
 	public static void setLastKnownGameState(GameState gameState) {
-		LAST_KNOWN_GAME_STATE.set(gameState);
+		GameState previous = LAST_KNOWN_GAME_STATE.getAndSet(gameState);
+		if (gameState == GameState.LOGGING_IN) {
+			loggingInFromLoginScreen = previous == GameState.LOGIN_SCREEN || previous == GameState.LOGIN_SCREEN_AUTHENTICATOR;
+		} else if (gameState == GameState.LOGGED_IN || gameState == GameState.LOGIN_SCREEN) {
+			loggingInFromLoginScreen = false;
+		}
 	}
 
 	private LoginManager() {
@@ -100,19 +117,21 @@ public final class LoginManager {
 	}
 
 	/** Why {@link #login(String, String, int)} returned false. */
-	public enum Refusal { BUSY, INPUT_HELD, THROTTLED, LOCKED_OUT, NOT_SUBMITTED }
+	public enum Refusal { BUSY, INPUT_HELD, THROTTLED, LOCKED_OUT, NOT_SUBMITTED, LATCHED }
 
 	private static final ThreadLocal<Refusal> LAST_REFUSAL = new ThreadLocal<>();
 
 	/** One login attempt. Only the holder of its token can end it before Enter; after Enter the game's answer does. */
 	private static final class Turn {
 		final long token;
+		final String account;
 		long startedAt; // the first Enter, which can already start a Jagex "Play Now" login
 		long submittedAt;
 		ScheduledFuture<?> watch;
 
-		Turn(long token) {
+		Turn(long token, String account) {
 			this.token = token;
+			this.account = account;
 		}
 	}
 
@@ -165,6 +184,10 @@ public final class LoginManager {
         if (turn != null && turn.watch != null) {
             turn.watch.cancel(false);
         }
+        if (turn != null && turn.startedAt != 0) {
+            lastEnded = turn;
+            lastEndedAt = nowMillis.getAsLong();
+        }
         turn = null;
     }
 
@@ -174,7 +197,15 @@ public final class LoginManager {
 	public static void markLoggedIn() {
 		// Only set timestamp if client reports logged in.
 		if (isLoggedIn()) {
+			ConfigProfile profile = Microbot.getConfigManager() != null ? getActiveProfile() : null;
 			synchronized (LOGIN_LOCK) {
+				if (turn != null) {
+					lastLoggedInToken = turn.token;
+					LoginLatch.clear(turn.account);
+				} else if (profile != null && loggingInFromLoginScreen) {
+					// A login by hand (no turn held) shows the profile's account works again; a hop or reconnect does not.
+					clearLatch(profile.getName());
+				}
 				endTurn();
 			}
 			lastLoginTimestamp.set(Instant.now());
@@ -262,6 +293,7 @@ public final class LoginManager {
 
     /**
      * The single place a game answer ends a turn. An answer for a turn that has already ended is ignored.
+     * An answer only a person can fix (wrong password, authenticator, ban) latches the turn's account.
      * The answer poll calls this on the client thread, so nothing added here may block.
      */
     static void onAnswer(long token, LoginIndex index) {
@@ -270,8 +302,65 @@ public final class LoginManager {
                 return;
             }
             log.debug("Login answered: {}", index);
+            if (index.isAnswer() && index.outcome().needsPerson()) {
+                LoginLatch.set(turn.account, index.outcome());
+            }
             endTurn();
         }
+    }
+
+    /**
+     * Reads the client's error reports for Jagex auth failures. A 401 means the Jagex session is gone, so the
+     * login holding the turn ends and its account is latched. Only errors after the first Enter, or just after a turn ended, count.
+     */
+    public static void onClientError(String message) {
+        if (message == null) {
+            return;
+        }
+        Matcher matcher = AUTH_ERROR.matcher(message);
+        if (!matcher.find()) {
+            return;
+        }
+        String code = matcher.group(1);
+        if (!code.equals("401")) {
+            // Only 401 means the session expired; a 403 is a refusal a retry can get past.
+            log.info("Jagex login error {} - not stopping automatic logins", code);
+            return;
+        }
+        synchronized (LOGIN_LOCK) {
+            boolean previousMayOwnIt = lastEnded != null && lastEnded.token != lastLoggedInToken
+                    && nowMillis.getAsLong() - lastEndedAt <= LATE_AUTH_ERROR_MS;
+            if (turn != null && turn.startedAt != 0) {
+                // The error carries no turn id, so with two candidate accounts latch neither.
+                if (previousMayOwnIt && !lastEnded.account.equalsIgnoreCase(turn.account)) {
+                    log.info("Jagex login error could belong to the previous attempt - not stopping automatic logins");
+                    return;
+                }
+                LoginLatch.set(turn.account, LoginOutcome.SESSION_EXPIRED);
+                endTurn();
+            } else if (previousMayOwnIt) {
+                LoginLatch.set(lastEnded.account, LoginOutcome.SESSION_EXPIRED);
+            }
+        }
+    }
+
+    /**
+     * A person asked to log {@code account} in again: clear its latch, and forget its last attempt so a late 401
+     * from that attempt cannot latch it again.
+     */
+    public static void clearLatch(String account) {
+        synchronized (LOGIN_LOCK) {
+            LoginLatch.clear(account);
+            if (lastEnded != null && lastEnded.account.equalsIgnoreCase(account)) {
+                lastEnded = null;
+            }
+        }
+    }
+
+    /** Why automatic logins are stopped for the active profile's account, if they are. */
+    public static Optional<LoginOutcome> latchedForActiveProfile() {
+        ConfigProfile profile = Microbot.getConfigManager() != null ? getActiveProfile() : null;
+        return profile == null ? Optional.empty() : LoginLatch.get(profile.getName());
     }
 
     /** Ends a submitted turn the game has not answered in {@link #STALE_TURN_MS}, once the client rests on the login screen. */
@@ -392,6 +481,10 @@ public final class LoginManager {
         if (isLoggedIn()) {
             return true;
         }
+        if (LoginLatch.get(username).isPresent()) {
+            log.debug("Login skipped - automatic logins are stopped for this profile");
+            return refuse(Refusal.LATCHED);
+        }
         if (inputHeld()) {
             if (!INPUT_HELD_LOGGED.getAndSet(true)) {
                 log.info("Login waits: scripts paused or mouse/keyboard in use");
@@ -426,9 +519,13 @@ public final class LoginManager {
                 log.debug("Login throttled - last attempt {}ms ago", Duration.between(lastAttempt, now).toMillis());
                 return refuse(Refusal.THROTTLED);
             }
+            // Checked again under the lock: an answer or a 401 may have latched the account since the check above.
+            if (LoginLatch.get(username).isPresent()) {
+                return refuse(Refusal.LATCHED);
+            }
             LAST_LOGIN_ATTEMPT.set(now);
             token = TURN_TOKENS.incrementAndGet();
-            turn = new Turn(token);
+            turn = new Turn(token, username);
         }
 
         try {
@@ -707,7 +804,13 @@ public final class LoginManager {
     static void resetForTest() {
         synchronized (LOGIN_LOCK) {
             endTurn();
+            lastLoggedInToken = 0;
+            lastEnded = null;
+            lastEndedAt = 0;
         }
+        LAST_KNOWN_GAME_STATE.set(GameState.UNKNOWN);
+        loggingInFromLoginScreen = false;
+        LoginLatch.clearAll();
         LOGGED_UNKNOWN_INDEXES.clear();
         LAST_LOGIN_ATTEMPT.set(null);
         INPUT_HELD_LOGGED.set(false);

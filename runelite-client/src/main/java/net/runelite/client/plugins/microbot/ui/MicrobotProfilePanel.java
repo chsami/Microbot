@@ -435,14 +435,21 @@ public class MicrobotProfilePanel extends MicrobotPluginPanel {
     }
 
     private void initiateLogin() {
-        executor.submit(() -> loginWhenInputFree(executor, LoginManager::inputHeld, () -> {
-            try {
-                return !LoginManager.login() && LoginManager.lastRefusal() == LoginManager.Refusal.INPUT_HELD;
-            } catch (Exception ex) {
-                log.error("Unable to login with active profile", ex);
-                return false;
+        executor.submit(() -> {
+            // Pressing Load profile is the person asking, so a stopped profile may try again
+            ConfigProfile profile = LoginManager.getActiveProfile();
+            if (profile != null) {
+                LoginManager.clearLatch(profile.getName());
             }
-        }, System.currentTimeMillis() + LOGIN_INPUT_WAIT_MS));
+            loginWhenInputFree(executor, LoginManager::inputHeld, () -> {
+                try {
+                    return !LoginManager.login() && LoginManager.lastRefusal() == LoginManager.Refusal.INPUT_HELD;
+                } catch (Exception ex) {
+                    log.error("Unable to login with active profile", ex);
+                    return false;
+                }
+            }, System.currentTimeMillis() + LOGIN_INPUT_WAIT_MS);
+        });
     }
 
     /**

@@ -1,22 +1,30 @@
 package net.runelite.client.plugins.microbot.accountselector;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import java.lang.reflect.Field;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.client.plugins.microbot.Microbot;
+import net.runelite.client.plugins.microbot.util.discord.Rs2Discord;
 import net.runelite.client.plugins.microbot.util.security.LoginLockout;
 import net.runelite.client.plugins.microbot.util.security.LoginManager;
+import net.runelite.client.plugins.microbot.util.security.LoginOutcome;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.MockedStatic;
+import org.slf4j.LoggerFactory;
 import static org.junit.Assert.*;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.*;
@@ -170,12 +178,12 @@ public class AutoLoginRetryStateTest {
     @Test public void loginRefusedForABusyTurnOrHeldInputIsNotCountedAsARetry() {
         // the turn or the input changes between AutoLogin's check and LoginManager's
         loginRefused.set(true);
-        for (LoginManager.Refusal refusal : new LoginManager.Refusal[] {LoginManager.Refusal.BUSY, LoginManager.Refusal.INPUT_HELD}) {
+        for (LoginManager.Refusal refusal : new LoginManager.Refusal[] {LoginManager.Refusal.BUSY, LoginManager.Refusal.INPUT_HELD, LoginManager.Refusal.LATCHED}) {
             loginManager.when(LoginManager::lastRefusal).thenReturn(refusal);
             tick();
             advance(Duration.ofSeconds(30));
         }
-        assertEquals(2, loginCalls());
+        assertEquals(3, loginCalls());
         assertEquals(0, script.getRetryCount());
 
         loginManager.when(LoginManager::lastRefusal).thenReturn(LoginManager.Refusal.NOT_SUBMITTED);
@@ -200,6 +208,47 @@ public class AutoLoginRetryStateTest {
         assertEquals(1, loginCalls());
         assertTrue(LoginLockout.getInstance().isActive());
         assertEquals("ATTEMPTING_LOGIN", script.getLoginStateName());
+    }
+
+    @Test public void latchedAccountIsReportedOnceWithoutThePlayerName() throws Exception {
+        loginManager.when(LoginManager::latchedForActiveProfile).thenReturn(Optional.of(LoginOutcome.SESSION_EXPIRED));
+        Field name = AutoLoginScript.class.getDeclaredField("lastKnownPlayerName");
+        name.setAccessible(true);
+        name.set(null, "zz_player_name");
+        Logger logger = (Logger) LoggerFactory.getLogger(AutoLoginScript.class);
+        ListAppender<ILoggingEvent> logs = new ListAppender<>();
+        logs.start();
+        logger.addAppender(logs);
+        try (MockedStatic<Rs2Discord> discord = mockStatic(Rs2Discord.class)) {
+            for (int i = 0; i < 3; i++) {
+                tick();
+            }
+
+            discord.verify(() -> Rs2Discord.sendAlert(any(), any(), anyInt(), any(), any()), times(1));
+        } finally {
+            logger.detachAppender(logs);
+            name.set(null, "");
+        }
+
+        microbot.verify(() -> Microbot.stopPlugin(AutoLoginPlugin.class), times(1));
+        assertEquals(0, loginCalls());
+        assertTrue(logs.list.stream().anyMatch(e -> e.getFormattedMessage()
+                .endsWith("- fix the account, then press Load profile in the Microbot profile panel")));
+        assertTrue(logs.list.stream().noneMatch(e -> e.getFormattedMessage().contains("zz_player_name")));
+    }
+
+    @Test public void latchIsReportedAgainAfterItClearsAndReturns() {
+        Optional<LoginOutcome> latched = Optional.of(LoginOutcome.SESSION_EXPIRED);
+        try (MockedStatic<Rs2Discord> discord = mockStatic(Rs2Discord.class)) {
+            loginManager.when(LoginManager::latchedForActiveProfile).thenReturn(latched);
+            tick();
+            loginManager.when(LoginManager::latchedForActiveProfile).thenReturn(Optional.empty());
+            tick();
+            loginManager.when(LoginManager::latchedForActiveProfile).thenReturn(latched);
+            tick();
+
+            discord.verify(() -> Rs2Discord.sendAlert(any(), any(), anyInt(), any(), any()), times(2));
+        }
     }
 
     private void tick() {

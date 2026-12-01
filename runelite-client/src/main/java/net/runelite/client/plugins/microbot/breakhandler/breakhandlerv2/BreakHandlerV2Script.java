@@ -14,6 +14,7 @@ import net.runelite.client.plugins.microbot.util.discord.Rs2Discord;
 import net.runelite.client.plugins.microbot.util.math.Rs2Random;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.security.LoginLockout;
+import net.runelite.client.plugins.microbot.util.security.LoginLatch;
 import net.runelite.client.plugins.microbot.util.security.LoginManager;
 import net.runelite.client.plugins.microbot.util.world.Rs2WorldUtil;
 import net.runelite.client.ui.ClientUI;
@@ -65,6 +66,7 @@ public class BreakHandlerV2Script extends Script {
 
     // State tracking
     private int loginRetryCount = 0;
+    private boolean loginLatchLogged = false;
     private int safetyCheckAttempts = 0;
     private int preBreakWorld = -1;
     private ConfigProfile activeProfile;
@@ -549,6 +551,14 @@ public class BreakHandlerV2Script extends Script {
         }
 
         // Skips the world selection while LoginManager would refuse anyway.
+        if (LoginLatch.get(activeProfile.getName()).isPresent()) {
+            if (!loginLatchLogged) {
+                log.info("[BreakHandlerV2] Automatic logins are stopped for this profile - fix the account, then press Load profile in the Microbot profile panel");
+                loginLatchLogged = true;
+            }
+            return;
+        }
+        loginLatchLogged = false;
         if (LoginManager.inputHeld() || LoginManager.isLoginAttemptActive()) {
             return;
         }
@@ -577,8 +587,9 @@ public class BreakHandlerV2Script extends Script {
             loginRetryCount++;
             loginAttemptTime = Instant.now();
             transitionToState(BreakHandlerV2State.LOGGING_IN);
-        } else if (refusal != LoginManager.Refusal.BUSY && refusal != LoginManager.Refusal.INPUT_HELD) {
-            // waiting for another login or for the user is not a failed attempt
+        } else if (refusal != LoginManager.Refusal.BUSY && refusal != LoginManager.Refusal.INPUT_HELD
+                && refusal != LoginManager.Refusal.LATCHED) {
+            // waiting for another login or for the user is not a failed attempt; a stop is logged on the next tick
             log.error("[BreakHandlerV2] Failed to initiate login");
             recordFailedLoginAttempt();
         }

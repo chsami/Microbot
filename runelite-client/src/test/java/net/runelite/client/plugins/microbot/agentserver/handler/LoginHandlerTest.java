@@ -139,7 +139,7 @@ public class LoginHandlerTest {
 
 		Response resp = get("/login");
 		assertEquals(200, resp.code);
-		assertEquals("Invalid credentials", resp.body.get("loginError"));
+		assertEquals("Authenticator code needed", resp.body.get("loginError"));
 	}
 
 	@Test
@@ -322,11 +322,11 @@ public class LoginHandlerTest {
 
 		when(mockClient.getLoginIndex()).thenReturn(4);
 		Response invalidCreds = get("/login");
-		assertEquals("Invalid credentials", invalidCreds.body.get("loginError"));
+		assertEquals("Authenticator code needed", invalidCreds.body.get("loginError"));
 
 		when(mockClient.getLoginIndex()).thenReturn(3);
 		Response authFail = get("/login");
-		assertEquals("Authentication failed - invalid credentials", authFail.body.get("loginError"));
+		assertEquals("Wrong username or password", authFail.body.get("loginError"));
 
 		when(mockClient.getLoginIndex()).thenReturn(24);
 		Response disconnected = get("/login");

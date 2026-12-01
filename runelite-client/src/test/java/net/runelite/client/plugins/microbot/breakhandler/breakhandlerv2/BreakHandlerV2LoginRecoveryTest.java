@@ -14,7 +14,9 @@ import net.runelite.client.plugins.microbot.accountselector.TerminalLogoutHold;
 import net.runelite.client.plugins.microbot.breakhandler.BreakPreparation;
 import net.runelite.client.plugins.microbot.util.antiban.enums.PlaySchedule;
 import net.runelite.client.plugins.microbot.util.discord.Rs2Discord;
+import net.runelite.client.plugins.microbot.util.security.LoginLatch;
 import net.runelite.client.plugins.microbot.util.security.LoginManager;
+import net.runelite.client.plugins.microbot.util.security.LoginOutcome;
 import net.runelite.client.plugins.microbot.util.world.RegionPreference;
 import net.runelite.client.plugins.microbot.util.world.Rs2WorldUtil;
 import net.runelite.client.plugins.microbot.util.world.WorldSelectionMode;
@@ -214,6 +216,31 @@ public class BreakHandlerV2LoginRecoveryTest {
         }
 
         loginManager.verify(() -> LoginManager.login(anyString(), anyString(), anyInt()), Mockito.times(2));
+        assertEquals(0, getField("loginRetryCount"));
+        assertNull(getField("nextLoginAttemptAt"));
+        assertEquals(BreakHandlerV2State.LOGIN_REQUESTED, BreakHandlerV2State.getCurrentState());
+    }
+
+    @Test
+    public void latchedProfileIsNotRetriedOrCounted() throws Exception {
+        setField("activeProfile", profile());
+        when(client.getWorld()).thenReturn(308);
+        BreakHandlerV2State.setState(BreakHandlerV2State.LOGIN_REQUESTED);
+        try {
+            LoginLatch.set("player", LoginOutcome.BAD_CREDENTIALS);
+            invoke("handleLoginRequested");
+            invoke("handleLoginRequested");
+            loginManager.verify(() -> LoginManager.login(anyString(), anyString(), anyInt()), never());
+
+            // the latch is set between Break Handler's check and LoginManager's
+            LoginLatch.clear("player");
+            loginManager.when(() -> LoginManager.login(anyString(), anyString(), anyInt())).thenReturn(false);
+            loginManager.when(LoginManager::lastRefusal).thenReturn(LoginManager.Refusal.LATCHED);
+            invoke("handleLoginRequested");
+        } finally {
+            LoginLatch.clear("player");
+        }
+
         assertEquals(0, getField("loginRetryCount"));
         assertNull(getField("nextLoginAttemptAt"));
         assertEquals(BreakHandlerV2State.LOGIN_REQUESTED, BreakHandlerV2State.getCurrentState());

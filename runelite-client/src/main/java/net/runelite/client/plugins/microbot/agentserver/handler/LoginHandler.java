@@ -10,10 +10,13 @@ import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.util.security.HopBudget;
 import net.runelite.client.plugins.microbot.util.security.LoginLockout;
 import net.runelite.client.plugins.microbot.util.security.LoginManager;
+import net.runelite.client.plugins.microbot.util.security.LoginOutcome;
 
 import java.io.IOException;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 @Slf4j
@@ -154,6 +157,12 @@ public class LoginHandler extends AgentHandler {
 			}
 		}
 
+		Optional<LoginOutcome> latched = LoginManager.latchedForActiveProfile();
+		if (latched.isPresent()) {
+			sendLatched(exchange, latched.get());
+			return;
+		}
+
 		boolean loginInitiated;
 		try {
 			if (targetWorld > 0) {
@@ -174,6 +183,11 @@ public class LoginHandler extends AgentHandler {
 		}
 		if (refusal == LoginManager.Refusal.INPUT_HELD) {
 			sendJson(exchange, 409, errorResponse("Scripts are paused or the mouse/keyboard is in use - login waits until they are free"));
+			return;
+		}
+		latched = LoginManager.latchedForActiveProfile();
+		if (refusal == LoginManager.Refusal.LATCHED && latched.isPresent()) {
+			sendLatched(exchange, latched.get());
 			return;
 		}
 
@@ -202,6 +216,11 @@ public class LoginHandler extends AgentHandler {
 		}
 
 		LoginResult loginResult = waitForLoginResult(timeoutSeconds);
+		latched = LoginManager.latchedForActiveProfile();
+		if (!loginResult.success && latched.isPresent()) {
+			sendLatched(exchange, latched.get());
+			return;
+		}
 
 		if (!loginResult.success && LoginLockout.isLockoutLoginIndex(loginResult.loginIndex)) {
 			LoginManager.checkLoginLockout();
@@ -225,6 +244,24 @@ public class LoginHandler extends AgentHandler {
 		sendJson(exchange, loginResult.success ? 200 : 401, result);
 	}
 
+	private void sendLatched(HttpExchange exchange, LoginOutcome outcome) throws IOException {
+		Map<String, Object> result = new LinkedHashMap<>();
+		result.put("success", false);
+		result.put("outcome", outcome.name());
+		result.put("message", "Automatic logins stopped for this profile: "
+			+ outcome.name().toLowerCase(Locale.ROOT).replace('_', ' ')
+			+ " - fix the account, then press Load profile in the Microbot profile panel");
+		if (client.getGameState() == GameState.LOGIN_SCREEN) {
+			int loginIndex = client.getLoginIndex();
+			result.put("loginIndex", loginIndex);
+			String loginError = describeLoginIndex(loginIndex);
+			if (loginError != null) {
+				result.put("loginError", loginError);
+			}
+		}
+		sendJson(exchange, 401, result);
+	}
+
 	private void sendLoginCooldown(HttpExchange exchange) throws IOException {
 		Map<String, Object> result = new LinkedHashMap<>();
 		result.put("success", false);
@@ -238,6 +275,9 @@ public class LoginHandler extends AgentHandler {
 		long deadline = System.currentTimeMillis() + (timeoutSeconds * 1000L);
 
 		while (System.currentTimeMillis() < deadline) {
+			if (LoginManager.latchedForActiveProfile().isPresent()) {
+				return LoginResult.fail("Automatic logins stopped for this profile", 0);
+			}
 			if (Microbot.isLoggedIn()) {
 				LoginResult stable = waitForStableLogin();
 				if (stable != null) {
@@ -296,9 +336,9 @@ public class LoginHandler extends AgentHandler {
 	private static String describeLoginIndex(int loginIndex) {
 		switch (loginIndex) {
 			case LOGIN_INDEX_AUTH_FAILURE:
-				return "Authentication failed - invalid credentials";
+				return "Wrong username or password";
 			case LOGIN_INDEX_INVALID_CREDENTIALS:
-				return "Invalid credentials";
+				return "Authenticator code needed";
 			case LOGIN_INDEX_BANNED:
 				return "Account is banned";
 			case LOGIN_INDEX_DISCONNECTED:

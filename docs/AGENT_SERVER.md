@@ -769,13 +769,13 @@ curl -X POST -H 'Content-Type: application/json' \
 |--------|---------|
 | 200 | Login successful (or already logged in) |
 | 400 | Login rejected (no profile, not on login screen) |
-| 401 | Login failed (auth failure, banned, non-member, or timeout) |
+| 401 | Login failed (auth failure, banned, non-member, or timeout), or automatic logins are stopped for this profile |
 | 409 | Login attempt already in progress, or scripts are paused / the mouse or keyboard is in use |
 | 500 | Internal error (LoginManager not available) |
 
 The response always includes `success` (boolean) and `message` (string). On auth-related failures, `loginIndex` and `loginError` identify the specific issue so the caller can decide whether to retry with a different world or abort.
 
-**Paused:** while the user has paused scripts or is using the mouse or keyboard, `POST /login` answers 409 without touching the client; try again when they are free.
+**Paused or stopped:** while the user has paused scripts or is using the mouse or keyboard, `POST /login` answers 409 without touching the client; try again when they are free. After a login failure only a person can fix (expired session, wrong password, authenticator, ban), automatic logins stop for that profile and `POST /login` answers 401 with `"outcome"` (e.g. `"BAD_CREDENTIALS"`) until the account is fixed and Load profile is pressed in the Microbot profile panel.
 
 **Auto-dismiss on retry:** When a login fails (e.g., non-member on members world), the game shows an error dialog that blocks further attempts. On the next `POST /login` call, `LoginManager` automatically dismisses the error dialog before submitting the new credentials — no manual intervention needed. This means you can immediately retry with a different world:
 
