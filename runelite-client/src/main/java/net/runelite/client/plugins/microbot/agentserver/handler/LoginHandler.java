@@ -167,6 +167,16 @@ public class LoginHandler extends AgentHandler {
 			return;
 		}
 
+		LoginManager.Refusal refusal = loginInitiated ? null : LoginManager.lastRefusal();
+		if (refusal == LoginManager.Refusal.BUSY) {
+			sendJson(exchange, 409, errorResponse("Login attempt already in progress"));
+			return;
+		}
+		if (refusal == LoginManager.Refusal.INPUT_HELD) {
+			sendJson(exchange, 409, errorResponse("Scripts are paused or the mouse/keyboard is in use - login waits until they are free"));
+			return;
+		}
+
 		if (!loginInitiated && LoginLockout.getInstance().isActive()) {
 			sendLoginCooldown(exchange);
 			return;

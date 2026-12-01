@@ -15,6 +15,7 @@ import net.runelite.client.events.ProfileChanged;
 import net.runelite.client.events.RuneScapeProfileChanged;
 import net.runelite.client.events.SessionClose;
 import net.runelite.client.events.SessionOpen;
+import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.util.bank.Rs2Bank;
 import net.runelite.client.plugins.microbot.util.security.Encryption;
 import net.runelite.client.plugins.microbot.util.security.JagexCredentials;
@@ -50,10 +51,13 @@ import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.*;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 
 @Slf4j
 public class MicrobotProfilePanel extends MicrobotPluginPanel {
     final int MAX_PROFILES = 100;
+    private static final long LOGIN_INPUT_WAIT_MS = 10_000;
     private static final Color CARD_BACKGROUND = ClientTheme.classicOr(new Color(40, 40, 40), ColorScheme.DARKER_GRAY_COLOR);
     private static final Color CARD_HOVER = ClientTheme.classicOr(new Color(50, 50, 50), ColorScheme.DARKER_GRAY_HOVER_COLOR);
     private static final Color ACCENT_COLOR = ClientTheme.classicOr(new Color(255, 140, 0), ColorScheme.BRAND_ORANGE);
@@ -431,13 +435,33 @@ public class MicrobotProfilePanel extends MicrobotPluginPanel {
     }
 
     private void initiateLogin() {
-        executor.submit(() -> {
+        executor.submit(() -> loginWhenInputFree(executor, LoginManager::inputHeld, () -> {
             try {
-                LoginManager.login();
+                return !LoginManager.login() && LoginManager.lastRefusal() == LoginManager.Refusal.INPUT_HELD;
             } catch (Exception ex) {
                 log.error("Unable to login with active profile", ex);
+                return false;
             }
-        });
+        }, System.currentTimeMillis() + LOGIN_INPUT_WAIT_MS));
+    }
+
+    /**
+     * Moving the mouse from the game to this panel counts as human input for a moment, which holds logins,
+     * so check again every 200 ms (without blocking the shared executor) until it passes, then logs in.
+     * A login refused for held input (the mouse came back after the check) waits the same way.
+     * Input still held at {@code deadline} means scripts are paused or the mouse/keyboard is still in use.
+     */
+    static void loginWhenInputFree(ScheduledExecutorService scheduler, BooleanSupplier inputHeld, BooleanSupplier loginRefusedForInput, long deadline) {
+        // inputHeld first: login() picks and logs a world before LoginManager looks at input.
+        if (!inputHeld.getAsBoolean() && !loginRefusedForInput.getAsBoolean()) {
+            return;
+        }
+        if (System.currentTimeMillis() >= deadline) {
+            Microbot.status = "Login waits while scripts are paused or you're using the mouse/keyboard - press Load profile again when free";
+            log.info("Login not started: scripts are paused or the mouse/keyboard is in use");
+        } else {
+            scheduler.schedule(() -> loginWhenInputFree(scheduler, inputHeld, loginRefusedForInput, deadline), 200, TimeUnit.MILLISECONDS);
+        }
     }
 
     private void setRsProfileDefaultProfile(long id) {

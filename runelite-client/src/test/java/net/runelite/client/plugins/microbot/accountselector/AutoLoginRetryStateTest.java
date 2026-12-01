@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import net.runelite.api.Client;
@@ -26,6 +27,8 @@ public class AutoLoginRetryStateTest {
     private final AtomicReference<GameState> gameState = new AtomicReference<>(GameState.LOGIN_SCREEN);
     private final AtomicInteger loginIndex = new AtomicInteger(2);
     private final AtomicInteger loginCalls = new AtomicInteger();
+    private final AtomicBoolean turnHeld = new AtomicBoolean();
+    private final AtomicBoolean loginRefused = new AtomicBoolean();
     private final MutableClock clock = new MutableClock();
     private Client client;
     private AutoLoginConfig config;
@@ -53,9 +56,13 @@ public class AutoLoginRetryStateTest {
         loginManager = mockStatic(LoginManager.class, CALLS_REAL_METHODS);
         loginManager.when(() -> LoginManager.login(anyInt())).thenAnswer(call -> {
             loginCalls.incrementAndGet();
+            if (loginRefused.get()) {
+                return false;
+            }
             gameState.set(GameState.LOGGING_IN);
             return true;
         });
+        loginManager.when(LoginManager::isLoginAttemptActive).thenAnswer(call -> turnHeld.get());
 
         script = new AutoLoginScript();
         script.setClock(clock);
@@ -139,6 +146,41 @@ public class AutoLoginRetryStateTest {
         advance(Duration.ofMillis(600));
         tick();
         assertEquals(2, loginCalls());
+        assertEquals(1, script.getRetryCount());
+    }
+
+    @Test public void heldLoginTurnIsNotCountedAsARetry() {
+        turnHeld.set(true);
+        tick();
+        assertEquals(0, loginCalls());
+
+        turnHeld.set(false);
+        tick();
+        gameState.set(GameState.LOGIN_SCREEN);
+        turnHeld.set(true);
+        for (int i = 0; i < 10; i++) {
+            advance(Duration.ofSeconds(30));
+            tick();
+        }
+
+        assertEquals(1, loginCalls());
+        assertEquals(1, script.getRetryCount());
+    }
+
+    @Test public void loginRefusedForABusyTurnOrHeldInputIsNotCountedAsARetry() {
+        // the turn or the input changes between AutoLogin's check and LoginManager's
+        loginRefused.set(true);
+        for (LoginManager.Refusal refusal : new LoginManager.Refusal[] {LoginManager.Refusal.BUSY, LoginManager.Refusal.INPUT_HELD}) {
+            loginManager.when(LoginManager::lastRefusal).thenReturn(refusal);
+            tick();
+            advance(Duration.ofSeconds(30));
+        }
+        assertEquals(2, loginCalls());
+        assertEquals(0, script.getRetryCount());
+
+        loginManager.when(LoginManager::lastRefusal).thenReturn(LoginManager.Refusal.NOT_SUBMITTED);
+        tick();
+
         assertEquals(1, script.getRetryCount());
     }
 

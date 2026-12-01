@@ -184,6 +184,11 @@ public class AutoLoginScript extends Script {
             return;
         }
 
+        // Skips the world selection while a login waits for the game's answer.
+        if (LoginManager.isLoginAttemptActive()) {
+            return;
+        }
+
         log.info("Login screen detected, initiating login");
         initiateLogin(config);
         transitionToState(LoginState.ATTEMPTING_LOGIN);
@@ -218,7 +223,7 @@ public class AutoLoginScript extends Script {
             }
         }
 
-        if (LoginManager.getGameState() != GameState.LOGIN_SCREEN) {
+        if (LoginManager.getGameState() != GameState.LOGIN_SCREEN || LoginManager.isLoginAttemptActive()) {
             return;
         }
 
@@ -425,6 +430,10 @@ public class AutoLoginScript extends Script {
                 loginInitiated = !suppression.isSuppressed() && LoginManager.login();
             }
 
+            LoginManager.Refusal refusal = loginInitiated ? null : LoginManager.lastRefusal();
+            if (refusal == LoginManager.Refusal.BUSY || refusal == LoginManager.Refusal.INPUT_HELD) {
+                retryCount--; // waiting for another login or the user is not a failed attempt
+            }
             if (!loginInitiated) {
                 log.debug("AutoLogin detected rejected attempt (gameState: {}, attemptActive: {})",
                         LoginManager.getGameState(), LoginManager.isLoginAttemptActive());

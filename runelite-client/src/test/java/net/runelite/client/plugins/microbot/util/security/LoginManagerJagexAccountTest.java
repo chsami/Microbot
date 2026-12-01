@@ -13,7 +13,6 @@ import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
@@ -92,6 +91,7 @@ public class LoginManagerJagexAccountTest {
     }
 
     @After public void tearDown() {
+        LoginManager.resetForTest();
         logger.detachAppender(logs);
         microbot.close();
     }
@@ -326,9 +326,7 @@ public class LoginManagerJagexAccountTest {
     }
 
     private static void resetLastLoginAttempt() throws Exception {
-        var lastAttempt = LoginManager.class.getDeclaredField("LAST_LOGIN_ATTEMPT");
-        lastAttempt.setAccessible(true);
-        ((AtomicReference<?>) lastAttempt.get(null)).set(null);
+        LoginManager.resetForTest();
     }
 
     private ConfigProfile startupProfile(String name, String password) {

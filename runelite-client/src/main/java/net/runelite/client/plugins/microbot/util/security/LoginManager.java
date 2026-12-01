@@ -12,6 +12,8 @@ import net.runelite.client.config.ConfigProfile;
 import net.runelite.client.config.ProfileManager;
 import net.runelite.client.config.RuneScapeProfileType;
 import net.runelite.client.plugins.microbot.Microbot;
+import net.runelite.client.plugins.microbot.ScriptPauseController;
+import net.runelite.client.plugins.microbot.util.input.InputArbiter;
 import net.runelite.client.plugins.microbot.util.keyboard.Rs2Keyboard;
 import net.runelite.client.plugins.microbot.util.world.Rs2WorldUtil;
 import net.runelite.client.rs.auth.Account;
@@ -30,9 +32,16 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Locale;
 import java.util.Random;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.LongSupplier;
 import java.util.stream.Collectors;
 
 import static net.runelite.client.plugins.microbot.util.Global.sleep;
@@ -49,10 +58,20 @@ public final class LoginManager {
 	private static final int MAX_PLAYER_COUNT = 1950;
 	private static final int WORLD_CHANGE_TIMEOUT_MS = 3000;
 	private static final Object LOGIN_LOCK = new Object();
-	private static final AtomicBoolean LOGIN_ATTEMPT_ACTIVE = new AtomicBoolean(false);
+	static final long STALE_TURN_MS = 20_000;
+	static final long ANSWER_WAIT_MS = 5_000;
+	private static final long ANSWER_POLL_MS = 300;
+	private static final AtomicLong TURN_TOKENS = new AtomicLong();
+	private static final Set<Integer> LOGGED_UNKNOWN_INDEXES = ConcurrentHashMap.newKeySet();
+	// The one login in progress, from its claim until the game answers. Guarded by LOGIN_LOCK.
+	private static Turn turn;
 	private static final AtomicBoolean SAVED_PASSWORD_WARNED = new AtomicBoolean(false);
 	private static final AtomicBoolean LAUNCH_CREDENTIALS_WARNED = new AtomicBoolean(false);
 	private static final AtomicReference<Instant> LAST_LOGIN_ATTEMPT = new AtomicReference<>(null);
+	private static final AtomicBoolean INPUT_HELD_LOGGED = new AtomicBoolean(false);
+	// The clock the login throttle reads; tests replace it to skip the wait.
+	@com.google.common.annotations.VisibleForTesting
+	static LongSupplier nowMillis = System::currentTimeMillis;
 	private static final AtomicReference<GameState> LAST_KNOWN_GAME_STATE = new AtomicReference<>(GameState.UNKNOWN);
 
 	private static final AtomicReference<Instant> lastLoginTimestamp = new AtomicReference<>(null);
@@ -80,6 +99,23 @@ public final class LoginManager {
 		throw new IllegalStateException("Unable to instantiate utility class");
 	}
 
+	/** Why {@link #login(String, String, int)} returned false. */
+	public enum Refusal { BUSY, INPUT_HELD, THROTTLED, LOCKED_OUT, NOT_SUBMITTED }
+
+	private static final ThreadLocal<Refusal> LAST_REFUSAL = new ThreadLocal<>();
+
+	/** One login attempt. Only the holder of its token can end it before Enter; after Enter the game's answer does. */
+	private static final class Turn {
+		final long token;
+		long startedAt; // the first Enter, which can already start a Jagex "Play Now" login
+		long submittedAt;
+		ScheduledFuture<?> watch;
+
+		Turn(long token) {
+			this.token = token;
+		}
+	}
+
     /**
      * Returns the current RuneLite client GameState or UNKNOWN if client not available.
      */
@@ -100,7 +136,36 @@ public final class LoginManager {
      * Returns true if a login attempt is currently being processed.
      */
     public static boolean isLoginAttemptActive() {
-        return LOGIN_ATTEMPT_ACTIVE.get();
+        // Every reader frees a turn the game never answered, so callers that only check (e.g. /login) cannot wait forever.
+        releaseStaleTurn();
+        return currentTurnToken() != 0;
+    }
+
+    /** The token of the login in progress, or 0 when no login holds the turn. */
+    static long currentTurnToken() {
+        synchronized (LOGIN_LOCK) {
+            return turn == null ? 0 : turn.token;
+        }
+    }
+
+    /** True once the login holding the turn has pressed Enter. */
+    static boolean isSubmitted() {
+        synchronized (LOGIN_LOCK) {
+            return turn != null && turn.submittedAt != 0;
+        }
+    }
+
+    // Caller holds LOGIN_LOCK.
+    private static boolean owns(long token) {
+        return turn != null && turn.token == token;
+    }
+
+    // Caller holds LOGIN_LOCK.
+    private static void endTurn() {
+        if (turn != null && turn.watch != null) {
+            turn.watch.cancel(false);
+        }
+        turn = null;
     }
 
 	/**
@@ -109,7 +174,9 @@ public final class LoginManager {
 	public static void markLoggedIn() {
 		// Only set timestamp if client reports logged in.
 		if (isLoggedIn()) {
-			LOGIN_ATTEMPT_ACTIVE.set(false);
+			synchronized (LOGIN_LOCK) {
+				endTurn();
+			}
 			lastLoginTimestamp.set(Instant.now());
 			LoginLockout.getInstance().recordSuccessfulLogin();
 		}
@@ -119,7 +186,112 @@ public final class LoginManager {
      * Marks the client as logged out. Should be triggered whenever the game enters the login screen.
      */
     public static void markLoggedOut() {
-        LOGIN_ATTEMPT_ACTIVE.set(false);
+        markLoggedOut(getGameState(), null);
+    }
+
+    /**
+     * Marks the client as logged out on entering {@code state}. A login that has not pressed Enter yet keeps its
+     * turn, since its own world change and account switch pass through the login screen. After Enter, the login
+     * screen means the game may be answering, so {@code watcher} polls for the answer; the authenticator screen
+     * is an answer; hopping or a lost connection ends the turn.
+     */
+    public static void markLoggedOut(GameState state, ScheduledExecutorService watcher) {
+        synchronized (LOGIN_LOCK) {
+            if (turn == null || turn.startedAt == 0) {
+                return;
+            }
+            // The first Enter can already start a Jagex "Play Now" login, so the authenticator answers from then on.
+            if (state == GameState.LOGIN_SCREEN_AUTHENTICATOR) {
+                onAnswer(turn.token, LoginIndex.AUTHENTICATOR);
+                return;
+            }
+            if (turn.submittedAt == 0) {
+                return;
+            }
+            if (state != GameState.LOGIN_SCREEN) {
+                endTurn();
+                return;
+            }
+            if (watcher != null) {
+                if (turn.watch != null) {
+                    turn.watch.cancel(false);
+                }
+                watchForAnswer(watcher, turn, (int) (ANSWER_WAIT_MS / ANSWER_POLL_MS));
+            }
+        }
+    }
+
+    // Caller holds LOGIN_LOCK and owner is the current turn.
+    private static void watchForAnswer(ScheduledExecutorService watcher, Turn owner, int pollsLeft) {
+        long token = owner.token;
+        try {
+            owner.watch = watcher.schedule(() -> pollForAnswer(watcher, token, pollsLeft), ANSWER_POLL_MS, TimeUnit.MILLISECONDS);
+        } catch (RejectedExecutionException ex) {
+            endTurn(); // the client is shutting down
+        }
+    }
+
+    private static void pollForAnswer(ScheduledExecutorService watcher, long token, int pollsLeft) {
+        if (currentTurnToken() != token) {
+            return;
+        }
+        // invoke, not runOnClientThread: the watcher is RuneLite's shared executor and must not wait.
+        Microbot.getClientThread().invoke(() -> checkAnswer(watcher, token, pollsLeft));
+    }
+
+    // Runs on the client thread.
+    private static void checkAnswer(ScheduledExecutorService watcher, long token, int pollsLeft) {
+        int rawIndex = Microbot.getClient().getLoginIndex();
+        LoginIndex index = LoginIndex.of(rawIndex);
+        if (index.isAnswer()) {
+            onAnswer(token, index);
+            return;
+        }
+        if (index == LoginIndex.UNKNOWN && LOGGED_UNKNOWN_INDEXES.add(rawIndex)) {
+            log.info("Login screen {} is not a known answer (world {})", rawIndex, Microbot.getClient().getWorld());
+        }
+        if (pollsLeft <= 1) {
+            return; // no answer: the turn ends as stale on a later read
+        }
+        synchronized (LOGIN_LOCK) {
+            if (owns(token)) {
+                watchForAnswer(watcher, turn, pollsLeft - 1);
+            }
+        }
+    }
+
+    /**
+     * The single place a game answer ends a turn. An answer for a turn that has already ended is ignored.
+     * The answer poll calls this on the client thread, so nothing added here may block.
+     */
+    static void onAnswer(long token, LoginIndex index) {
+        synchronized (LOGIN_LOCK) {
+            if (!owns(token)) {
+                return;
+            }
+            log.debug("Login answered: {}", index);
+            endTurn();
+        }
+    }
+
+    /** Ends a submitted turn the game has not answered in {@link #STALE_TURN_MS}, once the client rests on the login screen. */
+    static void releaseStaleTurn() {
+        if (!onLoginScreen()) {
+            return;
+        }
+        synchronized (LOGIN_LOCK) {
+            // Game state read again under the lock: the game may have started connecting since the check above.
+            if (turn != null && turn.submittedAt != 0 && nowMillis.getAsLong() - turn.submittedAt > STALE_TURN_MS
+                    && onLoginScreen()) {
+                log.info("Login got no answer in {}s - letting the next attempt try", STALE_TURN_MS / 1000);
+                endTurn();
+            }
+        }
+    }
+
+    private static boolean onLoginScreen() {
+        GameState state = getGameState();
+        return state == GameState.LOGIN_SCREEN || state == GameState.LOGIN_SCREEN_AUTHENTICATOR;
     }
 
 	/**
@@ -138,12 +310,12 @@ public final class LoginManager {
     public static boolean login() {
         if (getActiveProfile() == null) {
             log.warn("No active profile available for login");
-            return false;
+            return refuse(Refusal.NOT_SUBMITTED);
         }
         Client client = Microbot.getClient();
         if (client == null) {
             log.warn("Cannot login - client is not initialised");
-            return false;
+            return refuse(Refusal.NOT_SUBMITTED);
         }
 
         // Get the selected world from profile
@@ -184,67 +356,143 @@ public final class LoginManager {
     public static boolean login(int worldId) {
         if (getActiveProfile() == null) {
             log.warn("No active profile available for world specific login");
-            return false;
+            return refuse(Refusal.NOT_SUBMITTED);
         }
         return login(getActiveProfile().getName(), getActiveProfile().getPassword(), worldId);
+    }
+
+    /** Why the last login call on this thread returned false, or null if it did not. */
+    public static Refusal lastRefusal() {
+        return LAST_REFUSAL.get();
+    }
+
+    private static boolean refuse(Refusal why) {
+        LAST_REFUSAL.set(why);
+        return false;
+    }
+
+    /**
+     * True while the user has paused scripts or is using the mouse or keyboard: no login clicks or keys then.
+     * Not {@code Microbot.pauseAllScripts}: Break Handler sets that during a break and logs in while it is set.
+     */
+    public static boolean inputHeld() {
+        return ScriptPauseController.isPaused() || InputArbiter.isHuman();
     }
 
     /**
      * Attempts a login with explicit credentials and world target.
      */
     public static boolean login(String username, String encryptedPassword, int worldId) {
+        LAST_REFUSAL.remove();
         if (username == null || username.isBlank()) {
             log.warn("Cannot login without username");
-            return false;
+            return refuse(Refusal.NOT_SUBMITTED);
         }
+        releaseStaleTurn();
         if (isLoggedIn()) {
             return true;
         }
-        if (LOGIN_ATTEMPT_ACTIVE.get()) {
+        if (inputHeld()) {
+            if (!INPUT_HELD_LOGGED.getAndSet(true)) {
+                log.info("Login waits: scripts paused or mouse/keyboard in use");
+            }
+            return refuse(Refusal.INPUT_HELD);
+        }
+        INPUT_HELD_LOGGED.set(false);
+        if (isLoginAttemptActive()) {
             log.debug("Login attempt already active - skipping duplicate request");
-            return false;
+            return refuse(Refusal.BUSY);
         }
         final Client client = Microbot.getClient();
         if (client == null) {
             log.warn("Cannot login - client is not initialised");
-            return false;
+            return refuse(Refusal.NOT_SUBMITTED);
         }
         if (checkLoginLockout()) {
             log.debug("Login skipped - login lockout cooldown active ({}s remaining)",
                     TimeUnit.MILLISECONDS.toSeconds(LoginLockout.getInstance().remainingMillis()));
-            return false;
+            return refuse(Refusal.LOCKED_OUT);
         }
+        final long token;
         synchronized (LOGIN_LOCK) {
+            // Checked again under the lock: two callers can both pass the check above.
+            if (turn != null) {
+                log.debug("Login attempt already active - skipping duplicate request");
+                return refuse(Refusal.BUSY);
+            }
             Instant lastAttempt = LAST_LOGIN_ATTEMPT.get();
-            Instant now = Instant.now();
+            Instant now = Instant.ofEpochMilli(nowMillis.getAsLong());
             if (lastAttempt != null && Duration.between(lastAttempt, now).toMillis() < 1500) {
                 log.debug("Login throttled - last attempt {}ms ago", Duration.between(lastAttempt, now).toMillis());
-                return false;
+                return refuse(Refusal.THROTTLED);
             }
             LAST_LOGIN_ATTEMPT.set(now);
-            LOGIN_ATTEMPT_ACTIVE.set(true);
+            token = TURN_TOKENS.incrementAndGet();
+            turn = new Turn(token);
         }
 
         try {
+            // Input is checked again before every click and key: the user can take the mouse at any point.
+            if (inputHeld()) {
+                return refuse(Refusal.INPUT_HELD);
+            }
             handleDisconnectDialogs(client);
             if (!trySetWorld(client, worldId)) {
                 log.warn("Login aborted - could not select world {}", worldId);
-                return false;
+                return refuse(Refusal.NOT_SUBMITTED);
             }
             boolean jagexAccount = selectAccount(client, username, encryptedPassword);
+            synchronized (LOGIN_LOCK) {
+                if (inputHeld()) {
+                    return refuse(Refusal.INPUT_HELD);
+                }
+                if (owns(token)) {
+                    turn.startedAt = nowMillis.getAsLong();
+                }
+            }
             triggerLoginScreen();
             if (!jagexAccount) {
                 setCredentials(client, username, encryptedPassword);
             }
+            synchronized (LOGIN_LOCK) {
+                // Only a login (markLoggedIn) or the authenticator can take the turn before Enter; nothing left to submit then.
+                if (!owns(token)) {
+                    return isLoggedIn() || refuse(Refusal.NOT_SUBMITTED);
+                }
+                // Rs2Keyboard drops keys while input is held, so Enter would never reach the game.
+                if (inputHeld()) {
+                    // A Jagex "Play Now" screen may have started the login on the first Enter: the game owns the turn now.
+                    if (getGameState() != GameState.LOGIN_SCREEN) {
+                        turn.submittedAt = nowMillis.getAsLong();
+                        return true;
+                    }
+                    log.debug("Login stopped before Enter - scripts paused or mouse/keyboard in use");
+                    return refuse(Refusal.INPUT_HELD);
+                }
+                turn.submittedAt = nowMillis.getAsLong();
+            }
+            // A key dropped between here and the game (input taken mid-press) is recovered by the stale-turn release.
             submitLogin();
             handleBlockingDialogs(client);
+            // The first Enter may already have been answered, and no game state change will report that.
+            // Checked only now, so the answer cannot end the turn while this call is still pressing Enter.
+            GameState state = getGameState();
+            if (state == GameState.LOGIN_SCREEN_AUTHENTICATOR) {
+                onAnswer(token, LoginIndex.AUTHENTICATOR);
+            } else if (state == GameState.LOGIN_SCREEN) {
+                Microbot.getClientThread().invoke(() -> checkAnswer(null, token, 1));
+            }
             return true;
         } catch (Exception ex) {
             log.error("Error during login attempt", ex);
-            return false;
+            return refuse(Refusal.NOT_SUBMITTED);
         } finally {
-            // Keep attempt active until either logged in state observed or logout recorded externally
-            LOGIN_ATTEMPT_ACTIVE.set(false);
+            synchronized (LOGIN_LOCK) {
+                // Before Enter only this call gives the turn back; after Enter the game's answer does.
+                if (owns(token) && turn.submittedAt == 0) {
+                    endTurn();
+                }
+            }
         }
     }
 
@@ -453,6 +701,17 @@ public final class LoginManager {
         Rs2Keyboard.keyPress(KeyEvent.VK_ENTER);
         sleep(300);
         Rs2Keyboard.keyPress(KeyEvent.VK_ENTER);
+    }
+
+    @com.google.common.annotations.VisibleForTesting
+    static void resetForTest() {
+        synchronized (LOGIN_LOCK) {
+            endTurn();
+        }
+        LOGGED_UNKNOWN_INDEXES.clear();
+        LAST_LOGIN_ATTEMPT.set(null);
+        INPUT_HELD_LOGGED.set(false);
+        nowMillis = System::currentTimeMillis;
     }
 
     @com.google.common.annotations.VisibleForTesting

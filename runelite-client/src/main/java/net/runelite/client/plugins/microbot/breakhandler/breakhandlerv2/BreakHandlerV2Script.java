@@ -548,6 +548,11 @@ public class BreakHandlerV2Script extends Script {
             return;
         }
 
+        // Skips the world selection while LoginManager would refuse anyway.
+        if (LoginManager.inputHeld() || LoginManager.isLoginAttemptActive()) {
+            return;
+        }
+
         // Select world based on configuration
         int targetWorld = selectWorld();
 
@@ -567,11 +572,13 @@ public class BreakHandlerV2Script extends Script {
             targetWorld
         );
 
+        LoginManager.Refusal refusal = loginInitiated ? null : LoginManager.lastRefusal();
         if (loginInitiated) {
             loginRetryCount++;
             loginAttemptTime = Instant.now();
             transitionToState(BreakHandlerV2State.LOGGING_IN);
-        } else {
+        } else if (refusal != LoginManager.Refusal.BUSY && refusal != LoginManager.Refusal.INPUT_HELD) {
+            // waiting for another login or for the user is not a failed attempt
             log.error("[BreakHandlerV2] Failed to initiate login");
             recordFailedLoginAttempt();
         }
