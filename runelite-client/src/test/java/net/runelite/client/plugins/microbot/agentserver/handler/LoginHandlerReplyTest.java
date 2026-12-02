@@ -133,6 +133,9 @@ public class LoginHandlerReplyTest {
 		String body = post("{}");
 		assertEquals(Integer.valueOf(429), status.get());
 		assertTrue(body, body.contains("loginCooldownMs"));
+		assertTrue(body, body.contains("\"outcome\":\"LOCKED_OUT\""));
+		assertTrue(body, body.contains("\"retryable\":true"));
+		assertTrue(body, body.contains("\"elapsedMs\":1234"));
 		loginManager.verify(LoginManager::checkLoginLockout);
 	}
 

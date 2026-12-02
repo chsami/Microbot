@@ -225,6 +225,40 @@ public class LoginManagerUntilReadyTest extends LoginManagerTestBase {
         assertEquals(LoginOutcome.READY, s.getOutcome());
     }
 
+    @Test public void startedLoggedInThenSwitchedIsProfileChanged() {
+        // nothing submitted by this call, so a switch while logged in is not the login's default-profile switch
+        loggedIn();
+        beforeRead = n -> {
+            if (n == 2) {
+                active.set(other);
+            }
+        };
+
+        LoginStatus s = LoginManager.loginUntilReady(0, Duration.ofSeconds(10));
+
+        assertEquals(LoginOutcome.ERROR, s.getOutcome());
+        assertEquals(LoginManager.PROFILE_CHANGED, s.getMessage());
+    }
+
+    @Test public void latchOfTheDefaultProfileAfterLoginIsReturned() {
+        loggedOut();
+        onEnter = () -> {
+            if (enterPresses.get() == 3) {
+                loggedIn();
+                active.set(other); // RuneLite switches to the profile linked to this account
+            }
+        };
+        beforeRead = n -> {
+            if (active.get() == other) {
+                LoginLatch.set("other", LoginOutcome.BANNED);
+            }
+        };
+
+        LoginStatus s = LoginManager.loginUntilReady(0, Duration.ofSeconds(10));
+
+        assertEquals(LoginOutcome.BANNED, s.getOutcome());
+    }
+
     @Test public void pausedWholeTimeIsPaused() {
         loggedOut();
         paused.set(true);

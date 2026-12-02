@@ -489,7 +489,7 @@ public final class LoginManager {
         }
         long lastRenewal = start;
         long deadline = start + timeout.toMillis();
-        long expectedProfileId = profile.getId();
+        ConfigProfile expected = profile;
         long readySince = -1;
         boolean submitted = false;
         boolean heldEveryRead = true;
@@ -505,13 +505,13 @@ public final class LoginManager {
             last = s;
             ConfigProfile active = Microbot.getConfigManager() != null ? getActiveProfile() : null;
             long activeId = active == null ? -1 : active.getId();
-            if (isLoggedIn()) {
-                expectedProfileId = activeId; // logging in can switch to the account's default profile
-            } else if (activeId != expectedProfileId) {
+            if (submitted && active != null && isLoggedIn()) {
+                expected = active; // this call's login can switch to the account's default profile
+            } else if (activeId != expected.getId()) {
                 log.info("Login stopped waiting - the active profile changed");
                 return result(LoginOutcome.ERROR, PROFILE_CHANGED, s, start);
             }
-            latched = LoginLatch.get(profile.getName());
+            latched = LoginLatch.get(expected.getName());
             if (latched.isPresent()) {
                 return latchedResult(latched.get(), s, start);
             }

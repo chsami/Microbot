@@ -202,7 +202,7 @@ public class LoginHandler extends AgentHandler {
 		}
 
 		if (!loginInitiated && LoginLockout.getInstance().isActive()) {
-			sendLoginCooldown(exchange);
+			sendLoginCooldown(exchange, null);
 			return;
 		}
 
@@ -232,7 +232,7 @@ public class LoginHandler extends AgentHandler {
 		}
 		if (outcome == LoginOutcome.LOCKED_OUT) {
 			LoginManager.checkLoginLockout();
-			sendLoginCooldown(exchange);
+			sendLoginCooldown(exchange, status);
 			return;
 		}
 		if (outcome == LoginOutcome.ERROR && LoginManager.PROFILE_CHANGED.equals(status.getMessage())) {
@@ -298,10 +298,17 @@ public class LoginHandler extends AgentHandler {
 		sendJson(exchange, 409, errorResponse("The active profile changed while the login was waiting"));
 	}
 
-	private void sendLoginCooldown(HttpExchange exchange) throws IOException {
+	// status: the waited login's result, for its typed fields; null for wait:false.
+	private void sendLoginCooldown(HttpExchange exchange, LoginStatus status) throws IOException {
 		Map<String, Object> result = new LinkedHashMap<>();
 		result.put("success", false);
 		result.put("message", "Too many login attempts - login paused until the cooldown ends");
+		if (status != null) {
+			result.put("outcome", status.getOutcome().name());
+			result.put("retryable", status.getOutcome().retryable());
+			result.put("currentWorld", status.getWorld() > 0 ? status.getWorld() : client.getWorld());
+			result.put("elapsedMs", status.getElapsedMs());
+		}
 		result.put("loginIndex", LOGIN_INDEX_TOO_MANY_ATTEMPTS);
 		result.put("loginCooldownMs", LoginLockout.getInstance().remainingMillis());
 		sendJson(exchange, 429, result);
