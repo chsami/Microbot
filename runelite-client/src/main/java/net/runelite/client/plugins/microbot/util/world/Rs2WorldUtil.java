@@ -122,6 +122,11 @@ public class Rs2WorldUtil {
         return worldTypes != null && worldTypes.contains(net.runelite.api.WorldType.HARDCORE_MAIN);
     }
 
+    /** True only when a login has recorded this profile's membership and it is not members (never-recorded profiles are unknown). */
+    public static boolean isKnownFreeToPlay(ConfigProfile profile, long now) {
+        return profile != null && profile.getMemberExpireDaysTimeStemp() > 0 && !MembershipRecorder.isMember(profile, now);
+    }
+
     public static boolean isMemberAccount(){
         ConfigProfile activeProfile = LoginManager.getActiveProfile();
          // try to get membership status from cached varplayer data
