@@ -487,6 +487,7 @@ public final class LoginManager {
             turn = new Turn(token);
         }
 
+        boolean submitted = false;
         try {
             // Input is checked again before every click and key: the user can take the mouse at any point.
             if (inputHeld()) {
@@ -533,6 +534,7 @@ public final class LoginManager {
                 turn.onLoginScreenSince = turn.submittedAt; // Enter is pressed on the login screen
             }
             // A key dropped between here and the game (input taken mid-press) is recovered by the stale-turn release.
+            submitted = true;
             submitLogin(client, token);
             // The first Enter may already have been answered, and no game state change will report that.
             // Checked only now, so the answer cannot end the turn while this call is still pressing Enter.
@@ -545,11 +547,9 @@ public final class LoginManager {
             return true;
         } catch (Exception ex) {
             log.error("Error during login attempt", ex);
-            synchronized (LOGIN_LOCK) {
-                // Enter was already pressed: the game's answer ends the turn, so don't report it as unsent.
-                if (owns(token) && turn.submittedAt != 0) {
-                    return true;
-                }
+            // Enter was already pressed: the game's answer (which may already have ended the turn) decides, so don't report it as unsent.
+            if (submitted) {
+                return true;
             }
             return refuse(Refusal.NOT_SUBMITTED);
         } finally {
