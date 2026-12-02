@@ -12,13 +12,14 @@ import net.runelite.client.plugins.microbot.util.security.LoginLatch;
 import net.runelite.client.plugins.microbot.util.security.LoginLockout;
 import net.runelite.client.plugins.microbot.util.security.LoginManager;
 import net.runelite.client.plugins.microbot.util.security.LoginOutcome;
+import net.runelite.client.plugins.microbot.util.security.LoginStatus;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 @Slf4j
 public class LoginHandler extends AgentHandler {
@@ -30,19 +31,9 @@ public class LoginHandler extends AgentHandler {
 	private static final int LOGIN_INDEX_NON_MEMBER = 34;
 	private static final int LOGIN_INDEX_TOO_MANY_ATTEMPTS = LoginLockout.LOGIN_INDEX_TOO_MANY_ATTEMPTS;
 
-	private static final Set<Integer> FATAL_LOGIN_INDICES = Set.of(
-			LOGIN_INDEX_AUTH_FAILURE,
-			LOGIN_INDEX_INVALID_CREDENTIALS,
-			LOGIN_INDEX_BANNED,
-			LOGIN_INDEX_NON_MEMBER,
-			LOGIN_INDEX_TOO_MANY_ATTEMPTS
-	);
-
 	private static final int DEFAULT_TIMEOUT_SECONDS = 30;
 	private static final int MAX_TIMEOUT_SECONDS = 120;
-	private static final int POLL_INTERVAL_MS = 600;
-	private static final int LOGIN_STABILIZATION_MS = 3000;
-	private static final int STABILIZATION_POLL_MS = 300;
+	private static final String LOGIN_FAILED = "Login failed - see the client log";
 
 	private final Client client;
 
@@ -123,20 +114,6 @@ public class LoginHandler extends AgentHandler {
 	}
 
 	private void handleLogin(HttpExchange exchange) throws IOException {
-		if (Microbot.isLoggedIn()) {
-			Map<String, Object> result = new LinkedHashMap<>();
-			result.put("success", true);
-			result.put("message", "Already logged in");
-			result.put("currentWorld", client.getWorld());
-			sendJson(exchange, 200, result);
-			return;
-		}
-
-		if (LoginManager.isLoginAttemptActive()) {
-			sendJson(exchange, 409, errorResponse("Login attempt already in progress"));
-			return;
-		}
-
 		Map<String, Object> body = readJsonBody(exchange);
 
 		int targetWorld = -1;
@@ -158,10 +135,37 @@ public class LoginHandler extends AgentHandler {
 			}
 		}
 
-		// The account this request logs in, and its profile by id (two profiles can share a name): the active profile can change while it waits.
+		if (wait) {
+			// Also when already logged in: the welcome screen still has to clear before the account is ready.
+			LoginStatus status;
+			try {
+				status = LoginManager.loginUntilReady(targetWorld, Duration.ofSeconds(timeoutSeconds));
+			} catch (Exception e) {
+				log.error("Login attempt failed", e);
+				sendJson(exchange, 500, errorResponse(LOGIN_FAILED));
+				return;
+			}
+			sendStatus(exchange, status);
+			return;
+		}
+
+		if (Microbot.isLoggedIn()) {
+			Map<String, Object> result = new LinkedHashMap<>();
+			result.put("success", true);
+			result.put("message", "Already logged in");
+			result.put("currentWorld", client.getWorld());
+			sendJson(exchange, 200, result);
+			return;
+		}
+
+		if (LoginManager.isLoginAttemptActive()) {
+			sendJson(exchange, 409, errorResponse("Login attempt already in progress"));
+			return;
+		}
+
+		// The account this request logs in, by profile (two profiles can share a name): the active profile can change before the login starts.
 		ConfigProfile profile = activeProfile();
 		String account = profile == null ? null : profile.getName();
-		long profileId = profile == null ? -1 : profile.getId();
 		Optional<LoginOutcome> latched = LoginLatch.get(account);
 		if (latched.isPresent()) {
 			sendLatched(exchange, latched.get());
@@ -174,7 +178,7 @@ public class LoginHandler extends AgentHandler {
 			loginInitiated = LoginManager.login(profile, targetWorld);
 		} catch (Exception e) {
 			log.error("Login attempt failed", e);
-			sendJson(exchange, 500, errorResponse("Login failed: " + e.getMessage()));
+			sendJson(exchange, 500, errorResponse(LOGIN_FAILED));
 			return;
 		}
 
@@ -210,48 +214,66 @@ public class LoginHandler extends AgentHandler {
 			return;
 		}
 
-		if (!wait) {
-			Map<String, Object> result = new LinkedHashMap<>();
-			result.put("success", true);
-			result.put("message", "Login initiated (not waiting for result)");
-			if (targetWorld > 0) {
-				result.put("world", targetWorld);
-			}
-			sendJson(exchange, 200, result);
-			return;
+		Map<String, Object> result = new LinkedHashMap<>();
+		result.put("success", true);
+		result.put("message", "Login initiated (not waiting for result)");
+		if (targetWorld > 0) {
+			result.put("world", targetWorld);
 		}
+		sendJson(exchange, 200, result);
+	}
 
-		LoginResult loginResult = waitForLoginResult(timeoutSeconds, account, profileId);
-		if (loginResult == PROFILE_CHANGED) {
-			sendProfileChanged(exchange);
+	/** The reply for a waited login: callers branch on {@code outcome}. */
+	private void sendStatus(HttpExchange exchange, LoginStatus status) throws IOException {
+		LoginOutcome outcome = status.getOutcome();
+		if (outcome.needsPerson()) {
+			sendLatched(exchange, outcome);
 			return;
 		}
-		latched = LoginLatch.get(account);
-		if (!loginResult.success && latched.isPresent()) {
-			sendLatched(exchange, latched.get());
-			return;
-		}
-
-		if (!loginResult.success && LoginLockout.isLockoutLoginIndex(loginResult.loginIndex)) {
+		if (outcome == LoginOutcome.LOCKED_OUT) {
 			LoginManager.checkLoginLockout();
 			sendLoginCooldown(exchange);
 			return;
 		}
-
+		if (outcome == LoginOutcome.ERROR && LoginManager.PROFILE_CHANGED.equals(status.getMessage())) {
+			sendProfileChanged(exchange);
+			return;
+		}
 		Map<String, Object> result = new LinkedHashMap<>();
-		result.put("success", loginResult.success);
-		result.put("message", loginResult.message);
-		result.put("currentWorld", client.getWorld());
-
-		if (loginResult.loginIndex > 0) {
-			result.put("loginIndex", loginResult.loginIndex);
-			String errorDesc = describeLoginIndex(loginResult.loginIndex);
-			if (errorDesc != null) {
-				result.put("loginError", errorDesc);
+		result.put("success", status.isReady());
+		result.put("message", status.getMessage());
+		result.put("outcome", outcome.name());
+		result.put("retryable", outcome.retryable());
+		result.put("currentWorld", status.getWorld() > 0 ? status.getWorld() : client.getWorld());
+		result.put("elapsedMs", status.getElapsedMs());
+		if (status.hasLoginIndex()) {
+			result.put("loginIndex", status.getLoginIndex());
+			String loginError = describeLoginIndex(status.getLoginIndex());
+			if (loginError != null) {
+				result.put("loginError", loginError);
 			}
 		}
+		sendJson(exchange, httpStatus(outcome), result);
+	}
 
-		sendJson(exchange, loginResult.success ? 200 : 401, result);
+	private static int httpStatus(LoginOutcome outcome) {
+		switch (outcome) {
+			case READY:
+				return 200;
+			case BUSY:
+			case PAUSED:
+			case WRONG_WORLD:
+				return 409;
+			case WORLD_NOT_ALLOWED:
+			case NO_PROFILE:
+				return 400;
+			case LOCKED_OUT:
+				return 429;
+			case ERROR:
+				return 500;
+			default:
+				return 401; // TIMED_OUT, MEMBERS_WORLD, DISCONNECTED and the answers only a person can fix
+		}
 	}
 
 	private void sendLatched(HttpExchange exchange, LoginOutcome outcome) throws IOException {
@@ -289,79 +311,6 @@ public class LoginHandler extends AgentHandler {
 		return Microbot.getConfigManager() != null ? LoginManager.getActiveProfile() : null;
 	}
 
-	LoginResult waitForLoginResult(int timeoutSeconds, String account, long profileId) {
-		long deadline = System.currentTimeMillis() + (timeoutSeconds * 1000L);
-		boolean reachedLogin = false;
-
-		while (System.currentTimeMillis() < deadline) {
-			if (LoginLatch.get(account).isPresent()) {
-				return LoginResult.fail("Automatic logins stopped for this profile", 0);
-			}
-			// Logging in can switch to the account's default profile, so a change counts only before the login.
-			if (Microbot.isLoggedIn()) {
-				reachedLogin = true;
-				LoginResult stable = waitForStableLogin();
-				if (stable != null) {
-					return stable;
-				}
-				// Dropped: watch for a switch again, from the profile this login left active (possibly its default).
-				reachedLogin = false;
-				ConfigProfile afterLogin = activeProfile();
-				profileId = afterLogin == null ? -1 : afterLogin.getId();
-				continue;
-			}
-			ConfigProfile active = activeProfile();
-			if (!reachedLogin && profileId != (active == null ? -1 : active.getId())) {
-				return PROFILE_CHANGED;
-			}
-
-			GameState gs = client.getGameState();
-			if (gs == GameState.LOGIN_SCREEN) {
-				int idx = client.getLoginIndex();
-				if (FATAL_LOGIN_INDICES.contains(idx)) {
-					String desc = describeLoginIndex(idx);
-					return LoginResult.fail("Login failed: " + desc, idx);
-				}
-			}
-
-			try {
-				Thread.sleep(POLL_INTERVAL_MS);
-			} catch (InterruptedException e) {
-				Thread.currentThread().interrupt();
-				return LoginResult.fail("Login interrupted", 0);
-			}
-		}
-
-		return LoginResult.fail("Login timed out after " + timeoutSeconds + "s", 0);
-	}
-
-	private LoginResult waitForStableLogin() {
-		long stabilizeDeadline = System.currentTimeMillis() + LOGIN_STABILIZATION_MS;
-
-		while (System.currentTimeMillis() < stabilizeDeadline) {
-			if (!Microbot.isLoggedIn()) {
-				GameState gs = client.getGameState();
-				if (gs == GameState.LOGIN_SCREEN) {
-					int idx = client.getLoginIndex();
-					if (FATAL_LOGIN_INDICES.contains(idx)) {
-						String desc = describeLoginIndex(idx);
-						return LoginResult.fail("Login failed: " + desc, idx);
-					}
-				}
-				return null;
-			}
-
-			try {
-				Thread.sleep(STABILIZATION_POLL_MS);
-			} catch (InterruptedException e) {
-				Thread.currentThread().interrupt();
-				return LoginResult.fail("Login interrupted", 0);
-			}
-		}
-
-		return LoginResult.ok("Login successful");
-	}
-
 	private static String describeLoginIndex(int loginIndex) {
 		switch (loginIndex) {
 			case LOGIN_INDEX_AUTH_FAILURE:
@@ -378,28 +327,6 @@ public class LoginHandler extends AgentHandler {
 				return "Too many login attempts - wait before retrying";
 			default:
 				return null;
-		}
-	}
-
-	static final LoginResult PROFILE_CHANGED = LoginResult.fail("The active profile changed", 0);
-
-	static class LoginResult {
-		final boolean success;
-		final String message;
-		final int loginIndex;
-
-		LoginResult(boolean success, String message, int loginIndex) {
-			this.success = success;
-			this.message = message;
-			this.loginIndex = loginIndex;
-		}
-
-		static LoginResult ok(String message) {
-			return new LoginResult(true, message, 0);
-		}
-
-		static LoginResult fail(String message, int loginIndex) {
-			return new LoginResult(false, message, loginIndex);
 		}
 	}
 }

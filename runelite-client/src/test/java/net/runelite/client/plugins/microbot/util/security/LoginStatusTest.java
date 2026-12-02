@@ -105,10 +105,37 @@ public class LoginStatusTest extends LoginManagerTestBase {
         assertFalse(s.hasLoginIndex());
     }
 
-    @Test public void withElapsedAndWorldCopy() {
-        LoginStatus s = LoginManager.status().withElapsed(5).withWorld(9);
+    @Test public void withElapsedCopies() {
+        LoginStatus s = LoginManager.status().withElapsed(5);
         assertEquals(5, s.getElapsedMs());
-        assertEquals(9, s.getWorld());
+        assertEquals(301, s.getWorld());
+    }
+
+    @Test public void latchWinsOnTheAuthenticatorScreen() {
+        ConfigManager configManager = mock(ConfigManager.class);
+        ConfigProfile profile = mock(ConfigProfile.class);
+        when(profile.getName()).thenReturn("user");
+        when(configManager.getProfile()).thenReturn(profile);
+        when(Microbot.getConfigManager()).thenReturn(configManager);
+        LoginLatch.set("user", LoginOutcome.SESSION_EXPIRED);
+        gameState.set(GameState.LOGIN_SCREEN_AUTHENTICATOR);
+        assertEquals(LoginOutcome.SESSION_EXPIRED, LoginManager.status().getOutcome());
+    }
+
+    @Test public void latchAndIndexOnlyMapTheLoginScreens() {
+        ConfigManager configManager = mock(ConfigManager.class);
+        ConfigProfile profile = mock(ConfigProfile.class);
+        when(profile.getName()).thenReturn("user");
+        when(configManager.getProfile()).thenReturn(profile);
+        when(Microbot.getConfigManager()).thenReturn(configManager);
+        LoginLatch.set("user", LoginOutcome.BANNED);
+        loginIndex.set(24);
+        for (GameState state : new GameState[] {GameState.HOPPING, GameState.CONNECTION_LOST, GameState.STARTING}) {
+            gameState.set(state);
+            LoginStatus s = LoginManager.status();
+            assertEquals(state.name(), LoginOutcome.LOGGING_IN, s.getOutcome());
+            assertFalse(state.name(), s.hasLoginIndex());
+        }
     }
 
     @Test public void retryableMatchesTheOutcomeTable() {

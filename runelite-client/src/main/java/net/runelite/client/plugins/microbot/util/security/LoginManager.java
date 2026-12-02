@@ -11,7 +11,9 @@ import net.runelite.client.config.ConfigManager;
 import net.runelite.client.config.ConfigProfile;
 import net.runelite.client.config.ProfileManager;
 import net.runelite.client.config.RuneScapeProfileType;
+import net.runelite.client.eventbus.EventBus;
 import net.runelite.client.plugins.microbot.Microbot;
+import net.runelite.client.plugins.microbot.accountselector.AutoLoginSuppressionRequest;
 import net.runelite.client.plugins.microbot.ScriptPauseController;
 import net.runelite.client.plugins.microbot.util.events.WelcomeScreenDismiss;
 import net.runelite.client.plugins.microbot.util.input.InputArbiter;
@@ -26,6 +28,7 @@ import net.runelite.http.api.worlds.WorldRegion;
 import net.runelite.http.api.worlds.WorldResult;
 import net.runelite.http.api.worlds.WorldType;
 
+import javax.swing.SwingUtilities;
 import java.awt.event.KeyEvent;
 import java.time.Duration;
 import java.time.Instant;
@@ -423,9 +426,13 @@ public final class LoginManager {
             if (state == GameState.LOGGING_IN || state == GameState.LOADING) {
                 return new LoginStatus(LoginOutcome.LOGGING_IN, "Logging in", -1, world, 0);
             }
+            if (state != GameState.LOGIN_SCREEN && state != GameState.LOGIN_SCREEN_AUTHENTICATOR) {
+                // hopping, a lost connection or starting up: the login screen index and the latch say nothing here
+                return new LoginStatus(LoginOutcome.LOGGING_IN, describe(state), -1, world, 0);
+            }
             int index = client.getLoginIndex();
-            LoginOutcome answer = state == GameState.LOGIN_SCREEN_AUTHENTICATOR ? LoginOutcome.AUTHENTICATOR_REQUIRED
-                : latched.orElse(LoginIndex.of(index).outcome());
+            LoginOutcome answer = latched.orElse(state == GameState.LOGIN_SCREEN_AUTHENTICATOR
+                ? LoginOutcome.AUTHENTICATOR_REQUIRED : LoginIndex.of(index).outcome());
             if (answer != null) {
                 return new LoginStatus(answer, answer.name().toLowerCase(Locale.ROOT).replace('_', ' '), index, world, 0);
             }
@@ -433,6 +440,176 @@ public final class LoginManager {
                 ? new LoginStatus(LoginOutcome.LOGGING_IN, "Logging in", index, world, 0)
                 : new LoginStatus(LoginOutcome.TIMED_OUT, "Logged out", index, world, 0);
         }).orElseGet(() -> new LoginStatus(LoginOutcome.ERROR, "client not ready", -1, -1, 0));
+    }
+
+    public static final long READY_STABLE_MS = 3_000;
+    static final long POLL_MS = 300;
+    /** The message of the ERROR loginUntilReady returns when the active profile changed while it waited. */
+    public static final String PROFILE_CHANGED = "The active profile changed";
+
+    /** How loginUntilReady waits between reads; tests replace it to move a fake clock. */
+    interface Pause {
+        void sleep(long ms) throws InterruptedException;
+    }
+
+    @com.google.common.annotations.VisibleForTesting
+    static Pause pollSleep = Thread::sleep;
+
+    /**
+     * Logs the active profile in and waits until the account is playable: logged in, past the welcome screen, and
+     * steady for {@link #READY_STABLE_MS}. {@code world <= 0} means the profile's own world choice. Presses Enter at
+     * most once per call and never while input is held. Call it off the client thread and the EDT: it waits.
+     */
+    public static LoginStatus loginUntilReady(int world, Duration timeout) {
+        long start = nowMillis.getAsLong();
+        Client client = Microbot.getClient();
+        if ((client != null && client.isClientThread()) || SwingUtilities.isEventDispatchThread()) {
+            log.warn("loginUntilReady waits, so it must not run on the client thread or the EDT");
+            return result(LoginOutcome.ERROR, "Called on the client thread or the EDT", null, start);
+        }
+        ConfigProfile profile = Microbot.getConfigManager() != null ? getActiveProfile() : null;
+        if (profile == null) {
+            return result(LoginOutcome.NO_PROFILE, "No active profile", null, start);
+        }
+        Optional<LoginOutcome> latched = LoginLatch.get(profile.getName());
+        if (latched.isPresent()) {
+            return latchedResult(latched.get(), null, start);
+        }
+        if (world > 0) {
+            String refusal = worldRefusal(profile, world);
+            if (refusal != null) {
+                log.info("Login to world {} refused: {}", world, refusal);
+                return result(LoginOutcome.WORLD_NOT_ALLOWED, "World " + world + " " + refusal, null, start);
+            }
+        }
+        // Keeps AutoLogin from racing this login. Upstream holds it after a failed login until the next script starts.
+        EventBus eventBus = isLoggedIn() ? null : Microbot.getEventBus();
+        if (eventBus != null) {
+            eventBus.post(new AutoLoginSuppressionRequest());
+        }
+        long lastRenewal = start;
+        long deadline = start + timeout.toMillis();
+        long expectedProfileId = profile.getId();
+        long readySince = -1;
+        boolean submitted = false;
+        boolean heldEveryRead = true;
+        boolean othersHoldTurn = false;
+        LoginStatus last = null;
+        while (nowMillis.getAsLong() < deadline) {
+            long now = nowMillis.getAsLong();
+            if (eventBus != null && now - lastRenewal >= SUPPRESSION_RENEW_MS) {
+                eventBus.post(AutoLoginSuppressionRequest.renewal());
+                lastRenewal = now;
+            }
+            LoginStatus s = status();
+            last = s;
+            ConfigProfile active = Microbot.getConfigManager() != null ? getActiveProfile() : null;
+            long activeId = active == null ? -1 : active.getId();
+            if (isLoggedIn()) {
+                expectedProfileId = activeId; // logging in can switch to the account's default profile
+            } else if (activeId != expectedProfileId) {
+                log.info("Login stopped waiting - the active profile changed");
+                return result(LoginOutcome.ERROR, PROFILE_CHANGED, s, start);
+            }
+            latched = LoginLatch.get(profile.getName());
+            if (latched.isPresent()) {
+                return latchedResult(latched.get(), s, start);
+            }
+            heldEveryRead &= inputHeld();
+            LoginOutcome outcome = s.getOutcome();
+            if ((outcome == LoginOutcome.READY || outcome == LoginOutcome.WELCOME_SCREEN) && world > 0 && s.getWorld() != world) {
+                return result(LoginOutcome.WRONG_WORLD, "Logged in on world " + s.getWorld() + ", not " + world, s, start);
+            }
+            if (outcome != LoginOutcome.READY) {
+                readySince = -1;
+            } else if (readySince < 0) {
+                readySince = now;
+            } else if (now - readySince >= READY_STABLE_MS) {
+                return s.withElapsed(now - start);
+            }
+            boolean turnHeld = isLoginAttemptActive();
+            // An answer counts only for this call's own login: one still showing from an earlier attempt is dismissed by it.
+            if (submitted && !turnHeld && isAnswer(outcome)) {
+                if (outcome == LoginOutcome.MEMBERS_WORLD && activeId == profile.getId()) {
+                    recordFreeToPlay(profile);
+                }
+                return s.withElapsed(nowMillis.getAsLong() - start);
+            }
+            othersHoldTurn = !submitted && turnHeld;
+            if (!submitted && !turnHeld && s.hasLoginIndex()) {
+                if (login(profile, world)) {
+                    submitted = true;
+                } else {
+                    Refusal why = lastRefusal();
+                    if (why == Refusal.LOCKED_OUT) {
+                        return result(LoginOutcome.LOCKED_OUT, "Too many login attempts - login paused until the cooldown ends", s, start);
+                    }
+                    if (why == Refusal.PROFILE_CHANGED) {
+                        return result(LoginOutcome.ERROR, PROFILE_CHANGED, s, start);
+                    }
+                    if (why == Refusal.NOT_SUBMITTED || why == null) {
+                        return result(LoginOutcome.ERROR, "Login not submitted - see the client log", s, start);
+                    }
+                    // INPUT_HELD, BUSY, THROTTLED: try again on the next read; LATCHED is returned by the next read's latch check
+                }
+            }
+            if (!pollPause()) {
+                return result(LoginOutcome.ERROR, "Login wait interrupted", s, start);
+            }
+        }
+        if (last != null && heldEveryRead) {
+            return result(LoginOutcome.PAUSED, "Scripts are paused or the mouse/keyboard is in use - login waits until they are free", last, start);
+        }
+        if (othersHoldTurn) {
+            return result(LoginOutcome.BUSY, "Login attempt already in progress", last, start);
+        }
+        return result(LoginOutcome.TIMED_OUT, "Login timed out after " + timeout.getSeconds() + "s", last, start);
+    }
+
+    private static final long SUPPRESSION_RENEW_MS = 5_000; // a suppression lapses after 15 s
+
+    // Not Global.sleepUntil: it returns at once while input is held (this loop would spin), and its clock stops while paused (the deadline would never pass).
+    private static boolean pollPause() {
+        try {
+            pollSleep.sleep(POLL_MS);
+            return true;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    private static boolean isAnswer(LoginOutcome outcome) {
+        return outcome.needsPerson() || outcome == LoginOutcome.MEMBERS_WORLD
+            || outcome == LoginOutcome.DISCONNECTED || outcome == LoginOutcome.LOCKED_OUT;
+    }
+
+    private static String worldRefusal(ConfigProfile profile, int world) {
+        WorldResult worlds = Microbot.getWorldService() == null ? null : Microbot.getWorldService().getWorlds();
+        if (worlds == null || worlds.findWorld(world) == null) {
+            return "is not in the world list";
+        }
+        if (Rs2WorldUtil.isKnownFreeToPlay(profile, nowMillis.getAsLong()) && isMemberWorld(world)) {
+            return "is a members world and this account is free-to-play";
+        }
+        return null;
+    }
+
+    // Screen 34 after this call's own login: on the caller's thread, since saving the profile does file I/O.
+    private static void recordFreeToPlay(ConfigProfile profile) {
+        ConfigManager configManager = Microbot.getConfigManager();
+        configManager.setMember(profile, false);
+        configManager.setMemberExpireDays(profile, 0);
+        configManager.setMemberExpireDaysTimeStemp(profile, nowMillis.getAsLong());
+    }
+
+    private static LoginStatus latchedResult(LoginOutcome outcome, LoginStatus last, long start) {
+        return result(outcome, "Automatic logins stopped for this profile: " + outcome.name().toLowerCase(Locale.ROOT).replace('_', ' '), last, start);
+    }
+
+    private static LoginStatus result(LoginOutcome outcome, String message, LoginStatus last, long start) {
+        return new LoginStatus(outcome, message, last == null ? -1 : last.getLoginIndex(),
+            last == null ? -1 : last.getWorld(), nowMillis.getAsLong() - start);
     }
 
     /** Ends a submitted turn the game has not answered in {@link #STALE_TURN_MS}, once the client rests on the login screen. */
@@ -992,6 +1169,7 @@ public final class LoginManager {
         INPUT_HELD_LOGGED.set(false);
         eventGameState = GameState.UNKNOWN;
         nowMillis = System::currentTimeMillis;
+        pollSleep = Thread::sleep;
     }
 
     @com.google.common.annotations.VisibleForTesting

@@ -8,7 +8,7 @@ public final class LoginStatus {
     private final int world;
     private final long elapsedMs;
 
-    LoginStatus(LoginOutcome outcome, String message, int loginIndex, int world, long elapsedMs) {
+    public LoginStatus(LoginOutcome outcome, String message, int loginIndex, int world, long elapsedMs) {
         this.outcome = outcome;
         this.message = message;
         this.loginIndex = loginIndex;
@@ -47,10 +47,6 @@ public final class LoginStatus {
     }
 
     public LoginStatus withElapsed(long elapsedMs) {
-        return new LoginStatus(outcome, message, loginIndex, world, elapsedMs);
-    }
-
-    public LoginStatus withWorld(int world) {
         return new LoginStatus(outcome, message, loginIndex, world, elapsedMs);
     }
 }

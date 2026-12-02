@@ -48,6 +48,7 @@ public abstract class LoginManagerTestBase {
     @Before public void setUpLoginManager() {
         LoginManager.resetForTest();
         LoginManager.nowMillis = now::get;
+        LoginManager.pollSleep = now::addAndGet; // loginUntilReady's waits move the fake clock instead of sleeping
         LoginManager.setLastKnownGameState(gameState.get());
         LoginManager.onGameStateEvent(gameState.get());
         LoginLockout.getInstance().recordSuccessfulLogin();
