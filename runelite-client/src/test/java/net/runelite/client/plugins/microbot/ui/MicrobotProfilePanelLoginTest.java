@@ -181,6 +181,26 @@ public class MicrobotProfilePanelLoginTest extends LoginManagerTestBase {
         }
     }
 
+    @Test public void loadRetriesALoginRefusedAsThrottled() {
+        ConfigProfile clicked = profile(1);
+        ConfigManager configManager = mock(ConfigManager.class);
+        when(configManager.getProfile()).thenReturn(clicked);
+        when(scheduler.submit(any(Runnable.class))).thenAnswer(call -> {
+            scheduled.add(call.getArgument(0));
+            return null;
+        });
+        MicrobotProfilePanel panel = new MicrobotProfilePanel(configManager, mock(ProfileManager.class), mock(SessionManager.class), scheduler);
+        try (MockedStatic<LoginManager> loginManager = mockStatic(LoginManager.class)) {
+            loginManager.when(() -> LoginManager.login(clicked, 0)).thenReturn(false, true);
+            loginManager.when(LoginManager::lastRefusal).thenReturn(LoginManager.Refusal.THROTTLED);
+
+            panel.loadProfile(1, true);
+            runScheduled();
+
+            loginManager.verify(() -> LoginManager.login(clicked, 0), times(2));
+        }
+    }
+
     private void runScheduled() {
         while (!scheduled.isEmpty()) {
             scheduled.remove(0).run();

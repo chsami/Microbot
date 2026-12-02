@@ -466,7 +466,11 @@ public class MicrobotProfilePanel extends MicrobotPluginPanel {
             loginWhenInputFree(executor, profileChanged, LoginManager::inputHeld, () -> {
                 try {
                     // LoginManager refuses (PROFILE_CHANGED) if another profile became active after the check above.
-                    return !LoginManager.login(requested, 0) && LoginManager.lastRefusal() == LoginManager.Refusal.INPUT_HELD;
+                    if (LoginManager.login(requested, 0)) {
+                        return false;
+                    }
+                    LoginManager.Refusal refusal = LoginManager.lastRefusal();
+                    return refusal == LoginManager.Refusal.INPUT_HELD || refusal == LoginManager.Refusal.THROTTLED;
                 } catch (Exception ex) {
                     log.error("Unable to login with active profile", ex);
                     return false;
@@ -478,7 +482,7 @@ public class MicrobotProfilePanel extends MicrobotPluginPanel {
     /**
      * Moving the mouse from the game to this panel counts as human input for a moment, which holds logins,
      * so check again every 200 ms (without blocking the shared executor) until it passes, then logs in.
-     * A login refused for held input (the mouse came back after the check) waits the same way.
+     * A login refused for held input (the mouse came back after the check) or throttled (a login was tried a moment ago) waits the same way.
      * Input still held at {@code deadline} means scripts are paused or the mouse/keyboard is still in use.
      * The wait ends without a login if the active profile changes.
      */
