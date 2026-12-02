@@ -609,9 +609,9 @@ public class MicrobotApi {
      * @throws IOException if an I/O error occurs during the HTTP request.
      */
     public void microbotDelete(UUID uuid) throws IOException {
-        Request request = new Request.Builder()
+        Request request = linked(new Request.Builder()
                 .delete()
-                .url(microbotApiUrl + "/session?sessionId=" + uuid)
+                .url(microbotApiUrl + "/session?sessionId=" + uuid))
                 .build();
 
         client.newCall(request).execute().close();
