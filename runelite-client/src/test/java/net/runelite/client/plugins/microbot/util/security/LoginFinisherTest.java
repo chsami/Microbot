@@ -7,6 +7,8 @@ import java.util.Map;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+import net.runelite.api.Point;
 import net.runelite.api.GameState;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.widgets.Widget;
@@ -31,6 +33,9 @@ public class LoginFinisherTest extends LoginManagerTestBase {
     private boolean playHidden;
     private MockedStatic<Rs2Widget> rs2Widget;
     private MockedStatic<ScriptHeartbeatRegistry> heartbeats;
+    /** Guarded clicks queued on the mouse and not yet dispatched. */
+    private final List<BooleanSupplier> queuedClicks = new ArrayList<>();
+    private int presses;
 
     @Before public void setUpFinisher() {
         // Global.sleep returns at once on the client thread, so logins run without real waits
@@ -48,6 +53,25 @@ public class LoginFinisherTest extends LoginManagerTestBase {
         rs2Widget = mockStatic(Rs2Widget.class);
         heartbeats = mockStatic(ScriptHeartbeatRegistry.class);
         heartbeats.when(ScriptHeartbeatRegistry::getAllHealth).thenAnswer(call -> health);
+        when(mouse.click(eq(new Point(365, 250)), any(BooleanSupplier.class))).thenAnswer(call -> {
+            queuedClicks.add(call.getArgument(1));
+            return mouse;
+        });
+    }
+
+    /** The gesture thread runs the queued clicks: each presses only if its guard still holds. */
+    private int dispatch() {
+        while (!queuedClicks.isEmpty()) {
+            if (queuedClicks.remove(0).getAsBoolean()) {
+                presses++;
+            }
+        }
+        return presses;
+    }
+
+    /** InputLoop dropped the queued clicks before their turn (pause generation changed). */
+    private void dropQueued() {
+        queuedClicks.clear();
     }
 
     @After public void tearDownFinisher() {
@@ -120,6 +144,10 @@ public class LoginFinisherTest extends LoginManagerTestBase {
         microbotLogin();
         welcomeTick();
         verifyWelcomeClicks(1);
+        playHidden = true; // the click landed: the screen is gone
+        for (int i = 0; i < 3; i++) {
+            LoginFinisher.onGameTick(client);
+        }
         assertFalse(LoginFinisher.isArmed());
     }
 
@@ -227,10 +255,10 @@ public class LoginFinisherTest extends LoginManagerTestBase {
         loginIndex.set(10);
         paused.set(true);
         clientTicks(3);
-        verify(mouse, never()).click(365, 250);
+        assertEquals(0, dispatch());
         paused.set(false);
         clientTicks(5);
-        verify(mouse, times(1)).click(365, 250);
+        assertEquals(1, dispatch());
     }
 
     @Test public void pauseAfterSubmitBlocksInlinePlayNow() {
@@ -241,12 +269,12 @@ public class LoginFinisherTest extends LoginManagerTestBase {
             }
         };
         submit();
-        verify(mouse, never()).click(365, 250);
+        assertEquals(0, dispatch());
         clientTicks(2);
-        verify(mouse, never()).click(365, 250);
+        assertEquals(0, dispatch());
         paused.set(false);
         clientTicks(3);
-        verify(mouse, times(1)).click(365, 250);
+        assertEquals(1, dispatch());
     }
 
     @Test public void playNowClickedEvenWithAFreshHeartbeat() {
@@ -254,14 +282,14 @@ public class LoginFinisherTest extends LoginManagerTestBase {
         submit();
         loginIndex.set(10);
         clientTicks(3);
-        verify(mouse, times(1)).click(365, 250);
+        assertEquals(1, dispatch());
     }
 
     @Test public void playNowNeverReentersCredentials() {
         loginIndex.set(10);
         submit();
         clientTicks(5);
-        verify(mouse, times(1)).click(365, 250);
+        assertEquals(1, dispatch());
         verify(client, times(1)).setUsername("user");
         verify(client, never()).setPassword(anyString());
     }
@@ -272,6 +300,100 @@ public class LoginFinisherTest extends LoginManagerTestBase {
         assertFalse(LoginManager.isLoginAttemptActive());
         loginIndex.set(10);
         clientTicks(3);
+        assertEquals(0, dispatch());
+    }
+
+    @Test public void playNowNotPressedWhenTheTurnEndsBeforeTheClickLands() {
+        submit();
+        loginIndex.set(10);
+        clientTicks(1);
+        LoginManager.onAnswer(LoginManager.currentTurnToken(), LoginIndex.of(3)); // turn ends while the click is queued
+        assertEquals(0, dispatch());
         verify(mouse, never()).click(365, 250);
+    }
+
+    @Test public void playNowNotPressedWhenTheScreenChangesOrInputIsTakenBeforeTheClickLands() {
+        submit();
+        loginIndex.set(10);
+        clientTicks(1);
+        loginIndex.set(2);
+        assertEquals(0, dispatch());
+        loginIndex.set(10);
+        now.addAndGet(3_000);
+        clientTicks(1);
+        human.set(true);
+        assertEquals(0, dispatch());
+        verify(mouse, never()).click(365, 250);
+    }
+
+    @Test public void droppedPlayNowClickIsRetriedOnce() {
+        submit();
+        loginIndex.set(10);
+        clientTicks(1);
+        dropQueued();
+        clientTicks(3); // inside the retry wait: no second request yet
+        assertTrue(queuedClicks.isEmpty());
+        now.addAndGet(3_000);
+        clientTicks(1);
+        assertEquals(1, dispatch());
+        now.addAndGet(3_000);
+        clientTicks(3);
+        assertEquals("one click per login", 1, dispatch());
+    }
+
+    @Test public void twoQueuedPlayNowClicksPressOnce() {
+        submit();
+        loginIndex.set(10);
+        clientTicks(1);
+        now.addAndGet(3_000);
+        clientTicks(1);
+        assertEquals(2, queuedClicks.size());
+        assertEquals(1, dispatch());
+    }
+
+    @Test public void droppedWelcomeClickStaysArmed() {
+        microbotLogin();
+        welcomeTick(); // the click is queued, but the button is still there on the next tick
+        verifyWelcomeClicks(1);
+        LoginFinisher.onGameTick(client);
+        assertTrue(LoginFinisher.isArmed());
+    }
+
+    @Test public void welcomeGoneForThreeTicksDisarms() {
+        heartbeat(500); // a script loop runs, so WelcomeScreenEvent clicks, not the finisher
+        microbotLogin();
+        welcomeTick();
+        verifyWelcomeClicks(0);
+        playHidden = true;
+        LoginFinisher.onGameTick(client);
+        LoginFinisher.onGameTick(client);
+        assertTrue(LoginFinisher.isArmed());
+        LoginFinisher.onGameTick(client);
+        assertFalse(LoginFinisher.isArmed());
+    }
+
+    @Test public void welcomeNeverShownDisarmsAfterAMinute() {
+        microbotLogin();
+        for (int i = 0; i < 99; i++) {
+            LoginFinisher.onGameTick(client);
+        }
+        assertTrue(LoginFinisher.isArmed());
+        LoginFinisher.onGameTick(client);
+        assertFalse(LoginFinisher.isArmed());
+    }
+
+    @Test public void heartbeatAtTheFreshLimitIsNotALoop() {
+        heartbeat(LoginFinisher.LOOP_FRESH_MS);
+        microbotLogin();
+        welcomeTick();
+        verifyWelcomeClicks(1);
+    }
+
+    @Test public void rejectedLoginDisarmsPlayNow() {
+        submit();
+        loginIndex.set(3);
+        LoginManager.onAnswer(LoginManager.currentTurnToken(), LoginIndex.of(3));
+        clientTicks(1);
+        assertFalse(LoginFinisher.isArmed());
     }
 }

@@ -70,8 +70,11 @@ public final class LoginManager {
 	private static Turn turn;
 	// Token of the last turn that ended in a login. Guarded by LOGIN_LOCK.
 	private static long lastLoggedInToken;
-	// Token of the last turn whose Play Now screen was clicked. Guarded by LOGIN_LOCK.
+	// Token of the last turn whose Play Now screen was pressed, and of the last one a click was queued for. Guarded by LOGIN_LOCK.
 	private static long playNowClickedFor;
+	private static long playNowRequestedFor;
+	private static long playNowRequestedAt;
+	static final long PLAY_NOW_RETRY_MS = 3_000;
 	// The last started turn to end, and when: Jagex's 401 can arrive just after the login screen answered. Guarded by LOGIN_LOCK.
 	private static Turn lastEnded;
 	private static long lastEndedAt;
@@ -897,20 +900,41 @@ public final class LoginManager {
     }
 
     /**
-     * Clicks Jagex "Play Now" (login screen 10) for the login holding {@code token}, at most once per token, and only
-     * while input is free. Shared by the click right after Enter and LoginFinisher.
+     * Queues a click on Jagex "Play Now" (login screen 10) for the login holding {@code token}. The click presses only
+     * if, at the moment it is dispatched, the turn is still held, screen 10 still shows and input is free, so one
+     * login gets at most one press. A queued click that never pressed (dropped by a pause) may be queued again after
+     * {@link #PLAY_NOW_RETRY_MS}. Shared by the click right after Enter and LoginFinisher.
      */
     static boolean clickPlayNow(Client client, long token) {
         synchronized (LOGIN_LOCK) {
-            if (!owns(token) || playNowClickedFor == token || inputHeld() || client.getLoginIndex() != 10) {
+            long now = nowMillis.getAsLong();
+            if (!playNowWanted(client, token)
+                    || (playNowRequestedFor == token && now - playNowRequestedAt < PLAY_NOW_RETRY_MS)) {
                 return false;
             }
-            playNowClickedFor = token;
+            playNowRequestedFor = token;
+            playNowRequestedAt = now;
         }
         int loginScreenWidth = 804;
         int startingWidth = (client.getCanvasWidth() / 2) - (loginScreenWidth / 2);
-        Microbot.getMouse().click(365 + startingWidth, 250);
+        Microbot.getMouse().click(new net.runelite.api.Point(365 + startingWidth, 250), () -> claimPlayNow(client, token));
         return true;
+    }
+
+    // Caller holds LOGIN_LOCK. Only field reads: the gesture thread asks it too.
+    private static boolean playNowWanted(Client client, long token) {
+        return owns(token) && playNowClickedFor != token && !inputHeld() && client.getLoginIndex() == 10;
+    }
+
+    // Asked on the gesture thread right before the press: the one place a Play Now press is spent.
+    private static boolean claimPlayNow(Client client, long token) {
+        synchronized (LOGIN_LOCK) {
+            if (!playNowWanted(client, token)) {
+                return false;
+            }
+            playNowClickedFor = token;
+            return true;
+        }
     }
 
     @com.google.common.annotations.VisibleForTesting
@@ -921,6 +945,8 @@ public final class LoginManager {
             lastEnded = null;
             lastEndedAt = 0;
             playNowClickedFor = 0;
+            playNowRequestedFor = 0;
+            playNowRequestedAt = 0;
         }
         LoginFinisher.resetForTest();
         LAST_KNOWN_GAME_STATE.set(GameState.UNKNOWN);
