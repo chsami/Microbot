@@ -81,7 +81,7 @@ public final class WelcomeScreenDismiss
 	}
 
 	@VisibleForTesting
-	static void resetForTest()
+	public static void resetForTest()
 	{
 		nowMillis = System::currentTimeMillis;
 		lastClickAt = Long.MIN_VALUE / 2;

@@ -70,6 +70,8 @@ public final class LoginManager {
 	private static Turn turn;
 	// Token of the last turn that ended in a login. Guarded by LOGIN_LOCK.
 	private static long lastLoggedInToken;
+	// Token of the last turn whose Play Now screen was clicked. Guarded by LOGIN_LOCK.
+	private static long playNowClickedFor;
 	// The last started turn to end, and when: Jagex's 401 can arrive just after the login screen answered. Guarded by LOGIN_LOCK.
 	private static Turn lastEnded;
 	private static long lastEndedAt;
@@ -190,6 +192,24 @@ public final class LoginManager {
     // Caller holds LOGIN_LOCK.
     private static boolean owns(long token) {
         return turn != null && turn.token == token;
+    }
+
+    // Caller holds LOGIN_LOCK. The one place a turn becomes submitted.
+    private static void markSubmitted(Turn t) {
+        t.submittedAt = nowMillis.getAsLong();
+        LoginFinisher.arm(t.token);
+    }
+
+    /** Token of the last turn that ended in a login, 0 if none has. */
+    static long lastLoggedInToken() {
+        synchronized (LOGIN_LOCK) {
+            return lastLoggedInToken;
+        }
+    }
+
+    /** True from LOGGING_IN off the login screen until LOGGED_IN is recorded: a login, not a hop or reconnect. */
+    static boolean loggingInFromLoginScreen() {
+        return loggingInFromLoginScreen;
     }
 
     // Caller holds LOGIN_LOCK.
@@ -621,13 +641,13 @@ public final class LoginManager {
                 if (heldBeforeCredentials || inputHeld()) {
                     // A Jagex "Play Now" screen may have started the login on the first Enter: the game owns the turn now.
                     if (getGameState() != GameState.LOGIN_SCREEN) {
-                        turn.submittedAt = nowMillis.getAsLong();
+                        markSubmitted(turn);
                         return true;
                     }
                     log.debug("Login stopped before Enter - scripts paused or mouse/keyboard in use");
                     return refuse(Refusal.INPUT_HELD);
                 }
-                turn.submittedAt = nowMillis.getAsLong();
+                markSubmitted(turn);
                 turn.onLoginScreenSince = turn.submittedAt; // Enter is pressed on the login screen
             }
             // A key dropped between here and the game (input taken mid-press) is recovered by the stale-turn release.
@@ -872,8 +892,25 @@ public final class LoginManager {
         }
         Rs2Keyboard.keyPress(KeyEvent.VK_ENTER);
         if (currentTurnToken() == token) {
-            handleBlockingDialogs(client);
+            handleBlockingDialogs(client, token);
         }
+    }
+
+    /**
+     * Clicks Jagex "Play Now" (login screen 10) for the login holding {@code token}, at most once per token, and only
+     * while input is free. Shared by the click right after Enter and LoginFinisher.
+     */
+    static boolean clickPlayNow(Client client, long token) {
+        synchronized (LOGIN_LOCK) {
+            if (!owns(token) || playNowClickedFor == token || inputHeld() || client.getLoginIndex() != 10) {
+                return false;
+            }
+            playNowClickedFor = token;
+        }
+        int loginScreenWidth = 804;
+        int startingWidth = (client.getCanvasWidth() / 2) - (loginScreenWidth / 2);
+        Microbot.getMouse().click(365 + startingWidth, 250);
+        return true;
     }
 
     @com.google.common.annotations.VisibleForTesting
@@ -883,7 +920,9 @@ public final class LoginManager {
             lastLoggedInToken = 0;
             lastEnded = null;
             lastEndedAt = 0;
+            playNowClickedFor = 0;
         }
+        LoginFinisher.resetForTest();
         LAST_KNOWN_GAME_STATE.set(GameState.UNKNOWN);
         loggingInFromLoginScreen = false;
         LoginLatch.clearAll();
@@ -902,7 +941,7 @@ public final class LoginManager {
         Rs2Keyboard.keyPress(KeyEvent.VK_ENTER);
     }
 
-    private static void handleBlockingDialogs(Client client) {
+    private static void handleBlockingDialogs(Client client, long token) {
         if (client == null) {
             return;
         }
@@ -911,7 +950,7 @@ public final class LoginManager {
         int startingWidth = (client.getCanvasWidth() / 2) - (loginScreenWidth / 2);
 
         if (loginIndex == 10) {
-            Microbot.getMouse().click(365 + startingWidth, 250);
+            clickPlayNow(client, token);
         } else if (loginIndex == 9) {
             Microbot.getMouse().click(365 + startingWidth, 300);
         }
