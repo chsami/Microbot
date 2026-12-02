@@ -545,6 +545,12 @@ public final class LoginManager {
             return true;
         } catch (Exception ex) {
             log.error("Error during login attempt", ex);
+            synchronized (LOGIN_LOCK) {
+                // Enter was already pressed: the game's answer ends the turn, so don't report it as unsent.
+                if (owns(token) && turn.submittedAt != 0) {
+                    return true;
+                }
+            }
             return refuse(Refusal.NOT_SUBMITTED);
         } finally {
             synchronized (LOGIN_LOCK) {

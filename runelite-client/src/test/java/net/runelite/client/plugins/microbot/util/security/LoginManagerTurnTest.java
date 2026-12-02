@@ -331,6 +331,19 @@ public class LoginManagerTurnTest extends LoginManagerTestBase {
         verify(mouse, never()).click(anyInt(), anyInt());
     }
 
+    @Test public void errorAfterTheLoginWasSubmittedKeepsTheTurnAndReportsTheSubmit() {
+        onEnter = () -> {
+            if (enterPresses.get() == 2) {
+                throw new IllegalStateException("key dispatch failed");
+            }
+        };
+
+        assertTrue(LoginManager.login("user", "", 301));
+
+        assertTrue(LoginManager.isSubmitted());
+        assertNotEquals(0, LoginManager.currentTurnToken());
+    }
+
     @Test public void inputTakenDuringTheFirstEnterLeavesTheFieldsUntouched() {
         onEnter = () -> human.set(true);
 
