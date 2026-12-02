@@ -476,7 +476,12 @@ public final class LoginManager {
             return latchedResult(latched.get(), null, start);
         }
         if (world > 0) {
-            String refusal = worldRefusal(profile, world);
+            WorldResult worlds = Microbot.getWorldService() == null ? null : Microbot.getWorldService().getWorlds();
+            if (worlds == null || worlds.getWorlds() == null || worlds.getWorlds().isEmpty()) {
+                log.info("Login to world {} not started: the world list is not loaded yet", world);
+                return result(LoginOutcome.ERROR, "The world list is not loaded yet - try again shortly", null, start);
+            }
+            String refusal = worldRefusal(profile, world, worlds);
             if (refusal != null) {
                 log.info("Login to world {} refused: {}", world, refusal);
                 return result(LoginOutcome.WORLD_NOT_ALLOWED, "World " + world + " " + refusal, null, start);
@@ -519,6 +524,11 @@ public final class LoginManager {
             LoginOutcome outcome = s.getOutcome();
             if ((outcome == LoginOutcome.READY || outcome == LoginOutcome.WELCOME_SCREEN) && world > 0 && s.getWorld() != world) {
                 return result(LoginOutcome.WRONG_WORLD, "Logged in on world " + s.getWorld() + ", not " + world, s, start);
+            }
+            // An explicit request to get ready clears the welcome screen, unless a running script's own event owns it.
+            if (outcome == LoginOutcome.WELCOME_SCREEN && client != null && !LoginFinisher.scriptLoopRunning()) {
+                Runnable click = () -> WelcomeScreenDismiss.dismiss(client); // a Runnable: invoke(BooleanSupplier) would retry until it clicks
+                Microbot.getClientThread().invoke(click); // queued: the loop does not wait on it
             }
             if (outcome != LoginOutcome.READY) {
                 readySince = -1;
@@ -584,9 +594,8 @@ public final class LoginManager {
             || outcome == LoginOutcome.DISCONNECTED || outcome == LoginOutcome.LOCKED_OUT;
     }
 
-    private static String worldRefusal(ConfigProfile profile, int world) {
-        WorldResult worlds = Microbot.getWorldService() == null ? null : Microbot.getWorldService().getWorlds();
-        if (worlds == null || worlds.findWorld(world) == null) {
+    private static String worldRefusal(ConfigProfile profile, int world, WorldResult worlds) {
+        if (worlds.findWorld(world) == null) {
             return "is not in the world list";
         }
         if (Rs2WorldUtil.isKnownFreeToPlay(profile, nowMillis.getAsLong()) && isMemberWorld(world)) {

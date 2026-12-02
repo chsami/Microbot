@@ -112,15 +112,56 @@ public class LoginManagerUntilReadyTest extends LoginManagerTestBase {
         assertTrue("logged in at the start: no suppression", suppressionPosts().isEmpty());
     }
 
-    @Test public void welcomeScreenIsNotReady() {
+    /** Logged in with the welcome screen up; a dismiss clears it. Returns the number of dismisses. */
+    private int welcomeScreenRun(java.util.concurrent.atomic.AtomicBoolean welcome) {
+        AtomicInteger dismisses = new AtomicInteger();
+        try (org.mockito.MockedStatic<net.runelite.client.plugins.microbot.util.events.WelcomeScreenDismiss> screen =
+                 mockStatic(net.runelite.client.plugins.microbot.util.events.WelcomeScreenDismiss.class)) {
+            screen.when(() -> net.runelite.client.plugins.microbot.util.events.WelcomeScreenDismiss.isVisible(any()))
+                .thenAnswer(call -> welcome.get());
+            screen.when(() -> net.runelite.client.plugins.microbot.util.events.WelcomeScreenDismiss.dismiss(any()))
+                .thenAnswer(call -> {
+                    dismisses.incrementAndGet();
+                    welcome.set(false);
+                    return true;
+                });
+            lastStatus = LoginManager.loginUntilReady(0, Duration.ofSeconds(8));
+        }
+        return dismisses.get();
+    }
+
+    private LoginStatus lastStatus;
+
+    @Test public void welcomeScreenIsDismissedThenReady() {
         loggedIn();
-        net.runelite.api.widgets.Widget play = mock(net.runelite.api.widgets.Widget.class);
-        when(play.isHidden()).thenReturn(false);
-        when(client.getWidget(anyInt())).thenReturn(play);
+        java.util.concurrent.atomic.AtomicBoolean welcome = new java.util.concurrent.atomic.AtomicBoolean(true);
 
-        LoginStatus s = LoginManager.loginUntilReady(0, SHORT);
+        assertEquals(1, welcomeScreenRun(welcome));
+        assertEquals(LoginOutcome.READY, lastStatus.getOutcome());
+        assertEquals(0, enterPresses.get());
+    }
 
-        assertEquals(LoginOutcome.TIMED_OUT, s.getOutcome());
+    @Test public void welcomeScreenIsLeftToARunningScript() {
+        loggedIn();
+        java.util.concurrent.atomic.AtomicBoolean welcome = new java.util.concurrent.atomic.AtomicBoolean(true);
+        // a script loop with a fresh heartbeat owns the welcome screen through its own blocking event
+        net.runelite.client.plugins.microbot.agentserver.handler.ScriptHeartbeatRegistry.recordHeartbeat("TestScript");
+        try {
+            assertEquals(0, welcomeScreenRun(welcome));
+        } finally {
+            net.runelite.client.plugins.microbot.agentserver.handler.ScriptHeartbeatRegistry.remove("TestScript");
+        }
+        assertNotEquals(LoginOutcome.READY, lastStatus.getOutcome());
+    }
+
+    @Test public void missingWorldListIsRetryableError() {
+        loggedOut();
+        when(Microbot.getWorldService()).thenReturn(null);
+
+        LoginStatus s = LoginManager.loginUntilReady(301, SHORT);
+
+        assertEquals(LoginOutcome.ERROR, s.getOutcome());
+        assertTrue(s.getOutcome().retryable());
         assertEquals(0, enterPresses.get());
     }
 
@@ -377,15 +418,27 @@ public class LoginManagerUntilReadyTest extends LoginManagerTestBase {
     }
 
     @Test public void screen34AfterAProfileSwitchChangesNothing() {
+        // the login switches to the account's default profile, then the client drops to screen 34:
+        // the answer is returned, but the start profile is not recorded as free-to-play for another profile's answer
         loggedOut();
         onEnter = () -> {
-            loginIndex.set(34);
-            active.set(other);
+            if (enterPresses.get() == 3) {
+                loggedIn();
+                active.set(other);
+                LoginManager.markLoggedIn(); // the turn ends with the login
+            }
+        };
+        AtomicInteger readsAsOther = new AtomicInteger();
+        beforeRead = n -> {
+            if (active.get() == other && readsAsOther.incrementAndGet() == 2) {
+                loggedOut();
+                loginIndex.set(34);
+            }
         };
 
         LoginStatus s = LoginManager.loginUntilReady(0, SHORT);
 
-        assertEquals(LoginOutcome.ERROR, s.getOutcome());
+        assertEquals(LoginOutcome.MEMBERS_WORLD, s.getOutcome());
         verify(configManager, never()).setMember(any(), anyBoolean());
         verify(configManager, never()).setMemberExpireDays(any(), anyLong());
         verify(configManager, never()).setMemberExpireDaysTimeStemp(any(), anyLong());

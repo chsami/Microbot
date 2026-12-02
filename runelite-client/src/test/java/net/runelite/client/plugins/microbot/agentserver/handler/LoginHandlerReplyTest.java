@@ -164,7 +164,7 @@ public class LoginHandlerReplyTest {
 	}
 
 	@Test
-	public void waitTrueWhileWelcomeScreenWaits() throws Exception {
+	public void waitTrueWhileLoggedInStillDelegates() throws Exception {
 		untilReadyReturns(LoginOutcome.READY, "Logged in", -1, 301);
 		try (MockedStatic<Microbot> microbot = mockStatic(Microbot.class)) {
 			microbot.when(Microbot::isLoggedIn).thenReturn(true);

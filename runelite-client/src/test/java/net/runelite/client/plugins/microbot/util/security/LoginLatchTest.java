@@ -379,8 +379,10 @@ public class LoginLatchTest extends LoginManagerTestBase {
         ConfigProfile switchedTo = profile(2, "other");
         when(Microbot.getConfigManager()).thenReturn(configManager);
         net.runelite.http.api.worlds.WorldResult worlds = mock(net.runelite.http.api.worlds.WorldResult.class);
-        when(worlds.findWorld(301)).thenReturn(net.runelite.http.api.worlds.World.builder().id(301)
-            .types(java.util.EnumSet.noneOf(net.runelite.http.api.worlds.WorldType.class)).build());
+        net.runelite.http.api.worlds.World world301 = net.runelite.http.api.worlds.World.builder().id(301)
+            .types(java.util.EnumSet.noneOf(net.runelite.http.api.worlds.WorldType.class)).build();
+        when(worlds.findWorld(301)).thenReturn(world301);
+        when(worlds.getWorlds()).thenReturn(java.util.List.of(world301));
         net.runelite.client.game.WorldService worldService = mock(net.runelite.client.game.WorldService.class);
         when(worldService.getWorlds()).thenReturn(worlds);
         when(Microbot.getWorldService()).thenReturn(worldService);

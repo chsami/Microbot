@@ -704,7 +704,7 @@ When the client is on the login screen, the response includes `loginIndex` and `
 
 #### POST /login
 
-Triggers a login using the active profile. **Blocks by default** until the account is ready to play (logged in, past the welcome screen, and steady for 3 s) or the login has a definite answer. With `wait` (the default), an already logged-in client is still checked, so a welcome screen is waited out.
+Triggers a login using the active profile. **Blocks by default** until the account is ready to play (logged in, past the welcome screen, and steady for 3 s) or the login has a definite answer. With `wait` (the default), an already logged-in client is still checked: while the request waits, it clicks the welcome screen's "Click here to play" itself (not while scripts are paused or the mouse/keyboard is in use), unless a running script has a fresh heartbeat, in which case that script clears it.
 
 **Request body parameters:**
 
@@ -774,7 +774,7 @@ Branch on `outcome`, not on `message`. `retryable` says whether trying again can
 | 429 | `LOCKED_OUT` (with `loginCooldownMs`) |
 | 500 | `ERROR` (`"Login failed - see the client log"` when an exception was thrown) |
 
-**World refusal:** a `world` that is not in the world list, or a members world for an account last seen as free-to-play, is refused with 400 `WORLD_NOT_ALLOWED` before anything is clicked. An account whose membership was never recorded may try a members world; if the game answers that it is a members world (`MEMBERS_WORLD`), the profile is recorded as free-to-play, so the next members-world request is refused up front.
+**World refusal:** while the world list has not loaded yet, a request naming a `world` answers 500 `ERROR` (retryable). Once it has loaded, a `world` that is not in the world list, or a members world for an account last seen as free-to-play, is refused with 400 `WORLD_NOT_ALLOWED` before anything is clicked. An account whose membership was never recorded may try a members world; if the game answers that it is a members world (`MEMBERS_WORLD`), the profile is recorded as free-to-play, so the next members-world request is refused up front.
 
 **`wait: false` is unchanged:** it submits once and answers at once: 200 `"Login initiated (not waiting for result)"` or `"Already logged in"`, 409 for a login already in progress, paused scripts or held input, or a changed profile, 401 for a stopped profile, 429 during the login cooldown, 400 when the login was rejected. It carries no `outcome` except on the 401.
 
