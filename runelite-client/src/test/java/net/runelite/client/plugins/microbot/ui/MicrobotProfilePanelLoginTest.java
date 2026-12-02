@@ -5,9 +5,18 @@ import java.util.List;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import net.runelite.client.account.SessionManager;
+import net.runelite.client.config.ConfigManager;
+import net.runelite.client.config.ConfigProfile;
+import net.runelite.client.config.ProfileManager;
 import net.runelite.client.plugins.microbot.Microbot;
+import net.runelite.client.plugins.microbot.util.security.LoginManager;
+import org.junit.After;
 import org.junit.Test;
+import org.mockito.MockedStatic;
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
 
@@ -26,7 +35,7 @@ public class MicrobotProfilePanelLoginTest {
     @Test public void loginWaitsWithoutBlockingUntilInputIsFree() {
         AtomicInteger checks = new AtomicInteger();
 
-        MicrobotProfilePanel.loginWhenInputFree(scheduler, () -> checks.incrementAndGet() < 3, this::loginNotRefusedForInput,
+        MicrobotProfilePanel.loginWhenInputFree(scheduler, () -> false, () -> checks.incrementAndGet() < 3, this::loginNotRefusedForInput,
             System.currentTimeMillis() + 10_000);
         while (!scheduled.isEmpty()) {
             scheduled.remove(0).run();
@@ -39,7 +48,7 @@ public class MicrobotProfilePanelLoginTest {
     @Test public void inputStillHeldAtTheDeadlineGivesUpWithAStatus() {
         String previousStatus = Microbot.status;
         try {
-            MicrobotProfilePanel.loginWhenInputFree(scheduler, () -> true, this::loginNotRefusedForInput, System.currentTimeMillis() - 1);
+            MicrobotProfilePanel.loginWhenInputFree(scheduler, () -> false, () -> true, this::loginNotRefusedForInput, System.currentTimeMillis() - 1);
 
             assertEquals(0, logins.get());
             assertTrue(scheduled.isEmpty());
@@ -51,7 +60,7 @@ public class MicrobotProfilePanelLoginTest {
 
     @Test public void loginRefusedForInputAfterTheCheckTriesAgain() {
         // the mouse comes back between the panel's check and LoginManager's
-        MicrobotProfilePanel.loginWhenInputFree(scheduler, () -> false, () -> logins.incrementAndGet() < 2,
+        MicrobotProfilePanel.loginWhenInputFree(scheduler, () -> false, () -> false, () -> logins.incrementAndGet() < 2,
             System.currentTimeMillis() + 10_000);
         while (!scheduled.isEmpty()) {
             scheduled.remove(0).run();
@@ -59,6 +68,85 @@ public class MicrobotProfilePanelLoginTest {
 
         assertEquals(2, logins.get());
         verify(scheduler, times(1)).schedule(any(Runnable.class), eq(200L), eq(TimeUnit.MILLISECONDS));
+    }
+
+    @Test public void profileChangedDuringTheWaitStopsIt() {
+        AtomicBoolean profileChanged = new AtomicBoolean();
+        MicrobotProfilePanel.loginWhenInputFree(scheduler, profileChanged::get, () -> true, this::loginNotRefusedForInput,
+            System.currentTimeMillis() + 10_000);
+        profileChanged.set(true);
+        while (!scheduled.isEmpty()) {
+            scheduled.remove(0).run();
+        }
+
+        assertEquals(0, logins.get());
+        verify(scheduler, times(1)).schedule(any(Runnable.class), eq(200L), eq(TimeUnit.MILLISECONDS));
+    }
+
+    @Test public void retryAfterTheDeadlineDoesNotLogIn() {
+        String previousStatus = Microbot.status;
+        try {
+            MicrobotProfilePanel.loginWhenInputFree(scheduler, () -> false, () -> false, this::loginNotRefusedForInput,
+                System.currentTimeMillis() - 1);
+
+            assertEquals(0, logins.get());
+            assertTrue(scheduled.isEmpty());
+        } finally {
+            Microbot.status = previousStatus;
+        }
+    }
+
+    @After public void restoreClock() {
+        MicrobotProfilePanel.clock = System::currentTimeMillis;
+    }
+
+    @Test public void loadKeepsTheProfileAndDeadlineOfTheClickWhileQueued() {
+        AtomicLong now = new AtomicLong();
+        MicrobotProfilePanel.clock = now::get;
+        ConfigProfile clicked = profile(1);
+        ConfigProfile other = profile(2);
+        ConfigManager configManager = mock(ConfigManager.class);
+        ProfileManager profileManager = mock(ProfileManager.class);
+        ProfileManager.Lock lock = mock(ProfileManager.Lock.class);
+        when(profileManager.lock()).thenReturn(lock);
+        when(lock.findProfile(1L)).thenReturn(clicked);
+        when(lock.getProfiles()).thenReturn(List.of(clicked));
+        when(scheduler.submit(any(Runnable.class))).thenAnswer(call -> {
+            scheduled.add(call.getArgument(0));
+            return null;
+        });
+        MicrobotProfilePanel panel = new MicrobotProfilePanel(configManager, profileManager, mock(SessionManager.class), scheduler);
+        String previousStatus = Microbot.status;
+        try (MockedStatic<LoginManager> loginManager = mockStatic(LoginManager.class)) {
+            loginManager.when(LoginManager::inputHeld).thenReturn(true);
+
+            // another Load switches to a second profile before the shared executor runs this one
+            panel.loadProfile(1, false);
+            when(configManager.getProfile()).thenReturn(other);
+            runScheduled();
+            // this one runs only after its wait would have ended
+            when(configManager.getProfile()).thenReturn(clicked);
+            panel.loadProfile(1, true);
+            now.addAndGet(11_000);
+            runScheduled();
+
+            loginManager.verify(LoginManager::login, never());
+            verify(scheduler, never()).schedule(any(Runnable.class), anyLong(), any(TimeUnit.class));
+        } finally {
+            Microbot.status = previousStatus;
+        }
+    }
+
+    private void runScheduled() {
+        while (!scheduled.isEmpty()) {
+            scheduled.remove(0).run();
+        }
+    }
+
+    private static ConfigProfile profile(long id) {
+        ConfigProfile profile = mock(ConfigProfile.class);
+        when(profile.getId()).thenReturn(id);
+        return profile;
     }
 
     private boolean loginNotRefusedForInput() {

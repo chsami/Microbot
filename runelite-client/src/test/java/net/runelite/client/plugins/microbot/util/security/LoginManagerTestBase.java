@@ -35,6 +35,8 @@ public abstract class LoginManagerTestBase {
     protected final AtomicBoolean human = new AtomicBoolean();
     /** The user's pause (ScriptPauseController.isPaused()); Microbot.pauseAllScripts is set directly. */
     protected final AtomicBoolean paused = new AtomicBoolean();
+    /** Runs after each Enter press is counted. */
+    protected Runnable onEnter = () -> {};
     protected Client client;
     protected Mouse mouse;
     protected ClientThread clientThread;
@@ -46,6 +48,8 @@ public abstract class LoginManagerTestBase {
     @Before public void setUpLoginManager() {
         LoginManager.resetForTest();
         LoginManager.nowMillis = now::get;
+        LoginManager.setLastKnownGameState(gameState.get());
+        LoginManager.onGameStateEvent(gameState.get());
         LoginLockout.getInstance().recordSuccessfulLogin();
 
         client = mock(Client.class);
@@ -78,6 +82,7 @@ public abstract class LoginManagerTestBase {
         keyboard.when(() -> Rs2Keyboard.keyPress(KeyEvent.VK_ENTER)).thenAnswer(call -> {
             enterPresses.incrementAndGet();
             turnAtEnter.add(LoginManager.currentTurnToken());
+            onEnter.run();
             return null;
         });
     }
@@ -90,6 +95,13 @@ public abstract class LoginManagerTestBase {
         microbot.close();
         LoginManager.resetForTest();
         LoginLockout.getInstance().recordSuccessfulLogin();
+    }
+
+    /** Moves the client to {@code state} and delivers its GameStateChanged event. */
+    protected void changeGameState(GameState state) {
+        gameState.set(state);
+        LoginManager.onGameStateEvent(state);
+        LoginManager.setLastKnownGameState(state);
     }
 
     /** Lets the login throttle pass for the next login call. */

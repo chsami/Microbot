@@ -577,8 +577,9 @@ public class BreakHandlerV2Script extends Script {
             loginRetryCount++;
             loginAttemptTime = Instant.now();
             transitionToState(BreakHandlerV2State.LOGGING_IN);
-        } else if (refusal != LoginManager.Refusal.BUSY && refusal != LoginManager.Refusal.INPUT_HELD) {
-            // waiting for another login or for the user is not a failed attempt
+        } else if (refusal != LoginManager.Refusal.BUSY && refusal != LoginManager.Refusal.INPUT_HELD
+                && refusal != LoginManager.Refusal.THROTTLED) {
+            // waiting for another login, the user or the throttle is not a failed attempt
             log.error("[BreakHandlerV2] Failed to initiate login");
             recordFailedLoginAttempt();
         }
