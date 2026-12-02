@@ -289,7 +289,7 @@ public class LoginHandler extends AgentHandler {
 		return Microbot.getConfigManager() != null ? LoginManager.getActiveProfile() : null;
 	}
 
-	private LoginResult waitForLoginResult(int timeoutSeconds, String account, long profileId) {
+	LoginResult waitForLoginResult(int timeoutSeconds, String account, long profileId) {
 		long deadline = System.currentTimeMillis() + (timeoutSeconds * 1000L);
 		boolean reachedLogin = false;
 
@@ -304,6 +304,10 @@ public class LoginHandler extends AgentHandler {
 				if (stable != null) {
 					return stable;
 				}
+				// Dropped: watch for a switch again, from the profile this login left active (possibly its default).
+				reachedLogin = false;
+				ConfigProfile afterLogin = activeProfile();
+				profileId = afterLogin == null ? -1 : afterLogin.getId();
 				continue;
 			}
 			ConfigProfile active = activeProfile();
@@ -377,9 +381,9 @@ public class LoginHandler extends AgentHandler {
 		}
 	}
 
-	private static final LoginResult PROFILE_CHANGED = LoginResult.fail("The active profile changed", 0);
+	static final LoginResult PROFILE_CHANGED = LoginResult.fail("The active profile changed", 0);
 
-	private static class LoginResult {
+	static class LoginResult {
 		final boolean success;
 		final String message;
 		final int loginIndex;

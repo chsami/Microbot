@@ -248,6 +248,23 @@ public class BreakHandlerV2LoginRecoveryTest {
     }
 
     @Test
+    public void latchedProfileSendsTheLoginFailNoticeOnce() throws Exception {
+        setField("activeProfile", profile());
+        when(config.enableDiscordWebhook()).thenReturn(true);
+        when(config.notifyOnLoginFail()).thenReturn(true);
+        BreakHandlerV2State.setState(BreakHandlerV2State.LOGIN_REQUESTED);
+        try {
+            LoginLatch.set("player", LoginOutcome.BAD_CREDENTIALS);
+            invoke("handleLoginRequested");
+            invoke("handleLoginRequested");
+        } finally {
+            LoginLatch.clear("player");
+        }
+
+        discord.verify(() -> Rs2Discord.sendCustomNotification(eq("Login Stopped"), anyString(), anyInt(), anyString(), anyString()), Mockito.times(1));
+    }
+
+    @Test
     public void terminalLogoutHoldsTheLoginUntilTheAccountLogsInByHand() throws Exception {
         setField("activeProfile", profile());
         TerminalLogoutHold hold = new TerminalLogoutHold();

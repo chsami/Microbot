@@ -155,9 +155,29 @@ public class MicrobotProfilePanelLoginTest extends LoginManagerTestBase {
             runScheduled();
 
             loginManager.verify(LoginManager::login, never());
+            loginManager.verify(() -> LoginManager.login(any(ConfigProfile.class), anyInt()), never());
             verify(scheduler, never()).schedule(any(Runnable.class), anyLong(), any(TimeUnit.class));
         } finally {
             Microbot.status = previousStatus;
+        }
+    }
+
+    @Test public void loadLogsInOnlyTheProfileItWasPressedFor() {
+        ConfigProfile clicked = profile(1);
+        ConfigManager configManager = mock(ConfigManager.class);
+        when(configManager.getProfile()).thenReturn(clicked);
+        when(scheduler.submit(any(Runnable.class))).thenAnswer(call -> {
+            scheduled.add(call.getArgument(0));
+            return null;
+        });
+        MicrobotProfilePanel panel = new MicrobotProfilePanel(configManager, mock(ProfileManager.class), mock(SessionManager.class), scheduler);
+        try (MockedStatic<LoginManager> loginManager = mockStatic(LoginManager.class)) {
+            panel.loadProfile(1, true);
+            runScheduled();
+
+            // LoginManager refuses it if another profile became active after the panel's check
+            loginManager.verify(() -> LoginManager.login(clicked, 0));
+            loginManager.verify(LoginManager::login, never());
         }
     }
 
