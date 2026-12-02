@@ -266,6 +266,27 @@ public class LoginManagerUntilReadyTest extends LoginManagerTestBase {
         assertEquals(LoginOutcome.READY, s.getOutcome());
     }
 
+    @Test public void aSwitchMadeWhileStayingLoggedInIsProfileChanged() {
+        loggedOut();
+        onEnter = () -> {
+            if (enterPresses.get() == 3) {
+                loggedIn();
+                active.set(other); // the login's own switch to the account's default profile
+            }
+        };
+        AtomicInteger readsAsOther = new AtomicInteger();
+        beforeRead = n -> {
+            if (active.get() == other && readsAsOther.incrementAndGet() == 2) {
+                active.set(user); // later, still logged in, the user switches back by hand
+            }
+        };
+
+        LoginStatus s = LoginManager.loginUntilReady(0, Duration.ofSeconds(10));
+
+        assertEquals(LoginOutcome.ERROR, s.getOutcome());
+        assertEquals(LoginManager.PROFILE_CHANGED, s.getMessage());
+    }
+
     @Test public void startedLoggedInThenSwitchedIsProfileChanged() {
         // nothing submitted by this call, so a switch while logged in is not the login's default-profile switch
         loggedIn();
@@ -454,6 +475,26 @@ public class LoginManagerUntilReadyTest extends LoginManagerTestBase {
 
         LoginStatus s = LoginManager.loginUntilReady(0, SHORT);
 
+        assertEquals(LoginOutcome.MEMBERS_WORLD, s.getOutcome());
+        verify(configManager, never()).setMember(any(), anyBoolean());
+        verify(configManager, never()).setMemberExpireDays(any(), anyLong());
+        verify(configManager, never()).setMemberExpireDaysTimeStemp(any(), anyLong());
+    }
+
+    @Test public void screen34AnsweringAnotherTurnRecordsNothing() {
+        loggedOut();
+        java.util.concurrent.atomic.AtomicBoolean otherLoggedIn = new java.util.concurrent.atomic.AtomicBoolean();
+        beforeRead = n -> {
+            // this call's turn went stale unanswered; another caller logs another account in and the game answers it with 34
+            if (enterPresses.get() == 3 && LoginManager.currentTurnToken() == 0 && !otherLoggedIn.getAndSet(true)) {
+                onEnter = () -> loginIndex.set(34);
+                assertTrue(LoginManager.login("someone", "", 301));
+            }
+        };
+
+        LoginStatus s = LoginManager.loginUntilReady(0, Duration.ofSeconds(30));
+
+        assertTrue(otherLoggedIn.get());
         assertEquals(LoginOutcome.MEMBERS_WORLD, s.getOutcome());
         verify(configManager, never()).setMember(any(), anyBoolean());
         verify(configManager, never()).setMemberExpireDays(any(), anyLong());

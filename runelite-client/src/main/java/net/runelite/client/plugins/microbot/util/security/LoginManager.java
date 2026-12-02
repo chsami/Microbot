@@ -74,6 +74,11 @@ public final class LoginManager {
 	private static Turn turn;
 	// Token of the last turn that ended in a login. Guarded by LOGIN_LOCK.
 	private static long lastLoggedInToken;
+	// Token and answer of the last turn the game's answer ended. Guarded by LOGIN_LOCK.
+	private static long lastAnsweredToken;
+	private static LoginIndex lastAnswer;
+	// The turn the last login() call on this thread submitted, 0 if it submitted none.
+	private static final ThreadLocal<Long> SUBMITTED_TOKEN = ThreadLocal.withInitial(() -> 0L);
 	// Token of the last turn whose Play Now screen was pressed, and of the last one a click was queued for. Guarded by LOGIN_LOCK.
 	private static long playNowClickedFor;
 	private static long playNowRequestedFor;
@@ -204,7 +209,15 @@ public final class LoginManager {
     // Caller holds LOGIN_LOCK. The one place a turn becomes submitted.
     private static void markSubmitted(Turn t) {
         t.submittedAt = nowMillis.getAsLong();
+        SUBMITTED_TOKEN.set(t.token); // login() runs on its caller's thread
         LoginFinisher.arm(t.token);
+    }
+
+    /** True when the game's {@code index} answer ended the turn {@code token}. */
+    static boolean answered(long token, LoginIndex index) {
+        synchronized (LOGIN_LOCK) {
+            return token != 0 && lastAnsweredToken == token && lastAnswer == index;
+        }
     }
 
     /** Token of the last turn that ended in a login, 0 if none has. */
@@ -346,6 +359,8 @@ public final class LoginManager {
             if (index.isAnswer() && index.outcome().needsPerson()) {
                 LoginLatch.set(turn.account, index.outcome());
             }
+            lastAnsweredToken = token;
+            lastAnswer = index;
             endTurn();
         }
     }
@@ -497,6 +512,8 @@ public final class LoginManager {
         ConfigProfile expected = profile;
         long readySince = -1;
         boolean submitted = false;
+        long submittedToken = 0;
+        boolean wasLoggedIn = false;
         boolean heldEveryRead = true;
         boolean othersHoldTurn = false;
         LoginStatus last = null;
@@ -510,8 +527,12 @@ public final class LoginManager {
             last = s;
             ConfigProfile active = Microbot.getConfigManager() != null ? getActiveProfile() : null;
             long activeId = active == null ? -1 : active.getId();
-            if (submitted && active != null && isLoggedIn()) {
-                expected = active; // this call's login can switch to the account's default profile
+            boolean loggedIn = isLoggedIn();
+            boolean loginTransition = loggedIn && !wasLoggedIn;
+            wasLoggedIn = loggedIn;
+            if (submitted && active != null && loginTransition) {
+                // this call's login can switch to the account's default profile: accepted once per login, a later switch is the user's
+                expected = active;
             } else if (activeId != expected.getId()) {
                 log.info("Login stopped waiting - the active profile changed");
                 return result(LoginOutcome.ERROR, PROFILE_CHANGED, s, start);
@@ -540,7 +561,9 @@ public final class LoginManager {
             boolean turnHeld = isLoginAttemptActive();
             // An answer counts only for this call's own login: one still showing from an earlier attempt is dismissed by it.
             if (submitted && !turnHeld && isAnswer(outcome)) {
-                if (outcome == LoginOutcome.MEMBERS_WORLD && activeId == profile.getId()) {
+                // only when screen 34 answered this call's own turn, not a later login of another account
+                if (outcome == LoginOutcome.MEMBERS_WORLD && activeId == profile.getId()
+                    && answered(submittedToken, LoginIndex.MEMBERS_WORLD)) {
                     recordFreeToPlay(profile);
                 }
                 return s.withElapsed(nowMillis.getAsLong() - start);
@@ -549,6 +572,7 @@ public final class LoginManager {
             if (!submitted && !turnHeld && s.hasLoginIndex()) {
                 if (login(profile, world)) {
                     submitted = true;
+                    submittedToken = SUBMITTED_TOKEN.get();
                 } else {
                     Refusal why = lastRefusal();
                     if (why == Refusal.LOCKED_OUT) {
@@ -764,6 +788,7 @@ public final class LoginManager {
     // expectedProfileId: the profile that must still be active when the turn is claimed, or null for no check.
     private static boolean login(String username, String encryptedPassword, int worldId, Long expectedProfileId) {
         LAST_REFUSAL.remove();
+        SUBMITTED_TOKEN.remove();
         if (username == null || username.isBlank()) {
             log.warn("Cannot login without username");
             return refuse(Refusal.NOT_SUBMITTED);
@@ -1163,6 +1188,8 @@ public final class LoginManager {
         synchronized (LOGIN_LOCK) {
             endTurn();
             lastLoggedInToken = 0;
+            lastAnsweredToken = 0;
+            lastAnswer = null;
             lastEnded = null;
             lastEndedAt = 0;
             playNowClickedFor = 0;
