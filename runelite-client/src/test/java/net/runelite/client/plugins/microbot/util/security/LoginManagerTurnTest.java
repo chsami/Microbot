@@ -344,6 +344,17 @@ public class LoginManagerTurnTest extends LoginManagerTestBase {
         assertNotEquals(0, LoginManager.currentTurnToken());
     }
 
+    @Test public void errorAfterTheGameAnsweredStillReportsTheSubmit() {
+        onEnter = () -> {
+            if (enterPresses.get() == 2) {
+                LoginManager.onAnswer(LoginManager.currentTurnToken(), LoginIndex.DISCONNECTED);
+                throw new IllegalStateException("key listener failed");
+            }
+        };
+
+        assertTrue(LoginManager.login("user", "", 301));
+    }
+
     @Test public void inputTakenDuringTheFirstEnterLeavesTheFieldsUntouched() {
         onEnter = () -> human.set(true);
 
