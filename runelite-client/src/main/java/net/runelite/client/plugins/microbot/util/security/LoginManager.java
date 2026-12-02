@@ -533,9 +533,9 @@ public final class LoginManager {
             if (outcome != LoginOutcome.READY) {
                 readySince = -1;
             } else if (readySince < 0) {
-                readySince = now;
-            } else if (now - readySince >= READY_STABLE_MS) {
-                return s.withElapsed(now - start);
+                readySince = nowMillis.getAsLong(); // READY was seen when the read finished, not when it started
+            } else if (nowMillis.getAsLong() - readySince >= READY_STABLE_MS) {
+                return s.withElapsed(nowMillis.getAsLong() - start);
             }
             boolean turnHeld = isLoginAttemptActive();
             // An answer counts only for this call's own login: one still showing from an earlier attempt is dismissed by it.

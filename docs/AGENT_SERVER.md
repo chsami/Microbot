@@ -763,16 +763,16 @@ curl -X POST -H 'Content-Type: application/json' \
 }
 ```
 
-Branch on `outcome`, not on `message`. `retryable` says whether trying again can help. `loginIndex` and `loginError` are present when the login screen index is known.
+Branch on `outcome`, not on `message`. Every waited reply carries `success`, `message`, `outcome`, `retryable`, `currentWorld` and `elapsedMs`, whatever its status code. `retryable` says whether trying again can help. `loginIndex` and `loginError` are present when the login screen index is known.
 
 | Status | Outcomes |
 |--------|----------|
 | 200 | `READY` |
 | 401 | `TIMED_OUT`, `SESSION_EXPIRED`, `BAD_CREDENTIALS`, `AUTHENTICATOR_REQUIRED`, `BANNED`, `MEMBERS_WORLD`, `DISCONNECTED` |
-| 409 | `BUSY`, `PAUSED`, `WRONG_WORLD`; also when the active profile changed while the request waited (before the login completed): select the intended profile and retry |
+| 409 | `BUSY`, `PAUSED`, `WRONG_WORLD`; also `ERROR` with the message `"The active profile changed while the login was waiting"` when the active profile changed while the request waited (before the login completed): select the intended profile and retry |
 | 400 | `WORLD_NOT_ALLOWED`, `NO_PROFILE` |
 | 429 | `LOCKED_OUT` (with `loginCooldownMs`) |
-| 500 | `ERROR` (`"Login failed - see the client log"` when an exception was thrown) |
+| 500 | `ERROR` (message `"Login failed - see the client log"` when an exception was thrown) |
 
 **World refusal:** while the world list has not loaded yet, a request naming a `world` answers 500 `ERROR` (retryable). Once it has loaded, a `world` that is not in the world list, or a members world for an account last seen as free-to-play, is refused with 400 `WORLD_NOT_ALLOWED` before anything is clicked. An account whose membership was never recorded may try a members world; if the game answers that it is a members world (`MEMBERS_WORLD`), the profile is recorded as free-to-play, so the next members-world request is refused up front.
 

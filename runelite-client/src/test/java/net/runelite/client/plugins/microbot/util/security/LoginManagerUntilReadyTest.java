@@ -374,17 +374,33 @@ public class LoginManagerUntilReadyTest extends LoginManagerTestBase {
     }
 
     @Test public void deadlinePassesWhilePaused() {
-        LoginManager.nowMillis = System::currentTimeMillis;
-        LoginManager.pollSleep = Thread::sleep;
+        // the loop's clock is wall time (nowMillis), not activeTimeMillis, which stops while paused
         loggedOut();
         paused.set(true);
-        long start = System.currentTimeMillis();
+        long start = now.get();
 
         LoginStatus s = LoginManager.loginUntilReady(0, SHORT);
 
-        long took = System.currentTimeMillis() - start;
+        long took = now.get() - start;
         assertEquals(LoginOutcome.PAUSED, s.getOutcome());
-        assertTrue("took " + took, took >= 2_900 && took < 4_500);
+        assertTrue("took " + took, took >= SHORT.toMillis() && took < SHORT.toMillis() + LoginManager.POLL_MS);
+        assertEquals(took, s.getElapsedMs());
+    }
+
+    @Test public void readySteadyTimeStartsAfterTheReadThatSawIt() {
+        loggedIn();
+        // the first read takes a second (the client thread was busy): READY was seen at its end, not its start
+        beforeRead = n -> {
+            if (n == 1) {
+                now.addAndGet(1_000);
+            }
+        };
+        long start = now.get();
+
+        LoginStatus s = LoginManager.loginUntilReady(0, Duration.ofSeconds(10));
+
+        assertEquals(LoginOutcome.READY, s.getOutcome());
+        assertTrue("elapsed " + s.getElapsedMs(), now.get() - start >= 1_000 + LoginManager.READY_STABLE_MS);
     }
 
     @Test public void refusedOnClientThread() {

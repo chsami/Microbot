@@ -34,6 +34,7 @@ public class LoginHandler extends AgentHandler {
 	private static final int DEFAULT_TIMEOUT_SECONDS = 30;
 	private static final int MAX_TIMEOUT_SECONDS = 120;
 	private static final String LOGIN_FAILED = "Login failed - see the client log";
+	private static final String PROFILE_CHANGED_MESSAGE = "The active profile changed while the login was waiting";
 
 	private final Client client;
 
@@ -138,12 +139,12 @@ public class LoginHandler extends AgentHandler {
 		if (wait) {
 			// Also when already logged in: the welcome screen still has to clear before the account is ready.
 			LoginStatus status;
+			long startedAt = System.currentTimeMillis();
 			try {
 				status = LoginManager.loginUntilReady(targetWorld, Duration.ofSeconds(timeoutSeconds));
 			} catch (Exception e) {
 				log.error("Login attempt failed", e);
-				sendJson(exchange, 500, errorResponse(LOGIN_FAILED));
-				return;
+				status = new LoginStatus(LoginOutcome.ERROR, LOGIN_FAILED, -1, -1, System.currentTimeMillis() - startedAt);
 			}
 			sendStatus(exchange, status);
 			return;
@@ -227,7 +228,7 @@ public class LoginHandler extends AgentHandler {
 	private void sendStatus(HttpExchange exchange, LoginStatus status) throws IOException {
 		LoginOutcome outcome = status.getOutcome();
 		if (outcome.needsPerson()) {
-			sendLatched(exchange, outcome);
+			sendLatched(exchange, outcome, status);
 			return;
 		}
 		if (outcome == LoginOutcome.LOCKED_OUT) {
@@ -236,16 +237,13 @@ public class LoginHandler extends AgentHandler {
 			return;
 		}
 		if (outcome == LoginOutcome.ERROR && LoginManager.PROFILE_CHANGED.equals(status.getMessage())) {
-			sendProfileChanged(exchange);
+			sendProfileChanged(exchange, status);
 			return;
 		}
 		Map<String, Object> result = new LinkedHashMap<>();
 		result.put("success", status.isReady());
 		result.put("message", status.getMessage());
-		result.put("outcome", outcome.name());
-		result.put("retryable", outcome.retryable());
-		result.put("currentWorld", status.getWorld() > 0 ? status.getWorld() : client.getWorld());
-		result.put("elapsedMs", status.getElapsedMs());
+		putTyped(result, status);
 		if (status.hasLoginIndex()) {
 			result.put("loginIndex", status.getLoginIndex());
 			String loginError = describeLoginIndex(status.getLoginIndex());
@@ -276,13 +274,29 @@ public class LoginHandler extends AgentHandler {
 		}
 	}
 
+	// The typed fields every waited reply carries.
+	private void putTyped(Map<String, Object> result, LoginStatus status) {
+		result.put("outcome", status.getOutcome().name());
+		result.put("retryable", status.getOutcome().retryable());
+		result.put("currentWorld", status.getWorld() > 0 ? status.getWorld() : client.getWorld());
+		result.put("elapsedMs", status.getElapsedMs());
+	}
+
 	private void sendLatched(HttpExchange exchange, LoginOutcome outcome) throws IOException {
+		sendLatched(exchange, outcome, null);
+	}
+
+	// status: the waited login's result, for its typed fields; null for wait:false.
+	private void sendLatched(HttpExchange exchange, LoginOutcome outcome, LoginStatus status) throws IOException {
 		Map<String, Object> result = new LinkedHashMap<>();
 		result.put("success", false);
 		result.put("outcome", outcome.name());
 		result.put("message", "Automatic logins stopped for this profile: "
 			+ outcome.name().toLowerCase(Locale.ROOT).replace('_', ' ')
 			+ " - fix the account, then press Load profile in the Microbot profile panel");
+		if (status != null) {
+			putTyped(result, status);
+		}
 		if (client.getGameState() == GameState.LOGIN_SCREEN) {
 			int loginIndex = client.getLoginIndex();
 			result.put("loginIndex", loginIndex);
@@ -295,7 +309,15 @@ public class LoginHandler extends AgentHandler {
 	}
 
 	private void sendProfileChanged(HttpExchange exchange) throws IOException {
-		sendJson(exchange, 409, errorResponse("The active profile changed while the login was waiting"));
+		sendJson(exchange, 409, errorResponse(PROFILE_CHANGED_MESSAGE));
+	}
+
+	private void sendProfileChanged(HttpExchange exchange, LoginStatus status) throws IOException {
+		Map<String, Object> result = new LinkedHashMap<>();
+		result.put("success", false);
+		result.put("message", PROFILE_CHANGED_MESSAGE);
+		putTyped(result, status);
+		sendJson(exchange, 409, result);
 	}
 
 	// status: the waited login's result, for its typed fields; null for wait:false.
@@ -304,10 +326,7 @@ public class LoginHandler extends AgentHandler {
 		result.put("success", false);
 		result.put("message", "Too many login attempts - login paused until the cooldown ends");
 		if (status != null) {
-			result.put("outcome", status.getOutcome().name());
-			result.put("retryable", status.getOutcome().retryable());
-			result.put("currentWorld", status.getWorld() > 0 ? status.getWorld() : client.getWorld());
-			result.put("elapsedMs", status.getElapsedMs());
+			putTyped(result, status);
 		}
 		result.put("loginIndex", LOGIN_INDEX_TOO_MANY_ATTEMPTS);
 		result.put("loginCooldownMs", LoginLockout.getInstance().remainingMillis());

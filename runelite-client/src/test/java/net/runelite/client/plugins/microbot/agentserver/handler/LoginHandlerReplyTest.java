@@ -146,6 +146,9 @@ public class LoginHandlerReplyTest {
 		assertEquals(Integer.valueOf(401), status.get());
 		assertTrue(body, body.contains("\"outcome\":\"BAD_CREDENTIALS\""));
 		assertTrue(body, body.contains("press Load profile in the Microbot profile panel"));
+		assertTrue(body, body.contains("\"retryable\":false"));
+		assertTrue(body, body.contains("\"currentWorld\":301"));
+		assertTrue(body, body.contains("\"elapsedMs\":1234"));
 	}
 
 	@Test
@@ -154,6 +157,10 @@ public class LoginHandlerReplyTest {
 		String body = post("{}");
 		assertEquals(Integer.valueOf(409), status.get());
 		assertTrue(body, body.contains("active profile changed"));
+		assertTrue(body, body.contains("\"outcome\":\"ERROR\""));
+		assertTrue(body, body.contains("\"retryable\":true"));
+		assertTrue(body, body.contains("\"currentWorld\":301"));
+		assertTrue(body, body.contains("\"elapsedMs\":1234"));
 	}
 
 	@Test
@@ -201,12 +208,17 @@ public class LoginHandlerReplyTest {
 		assertEquals(Integer.valueOf(500), status.get());
 		assertFalse(body, body.contains("secret detail"));
 		assertTrue(body, body.contains("Login failed - see the client log"));
+		assertTrue(body, body.contains("\"outcome\":\"ERROR\""));
+		assertTrue(body, body.contains("\"retryable\":true"));
+		assertTrue(body, body.contains("\"currentWorld\":301"));
+		assertTrue(body, body.contains("\"elapsedMs\""));
 
 		loginManager.when(() -> LoginManager.login(any(), anyInt())).thenThrow(new IllegalStateException("secret detail"));
 		body = post("{\"wait\":false}");
 		assertEquals(Integer.valueOf(500), status.get());
 		assertFalse(body, body.contains("secret detail"));
 		assertTrue(body, body.contains("Login failed - see the client log"));
+		assertFalse("wait:false is unchanged: " + body, body.contains("outcome"));
 	}
 
 	@Test
