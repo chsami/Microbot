@@ -37,6 +37,25 @@ public class LoginHandlerProfileWaitTest {
 		}
 	}
 
+	@Test(timeout = 10_000)
+	public void aProfileSwitchMadeWhileStayingLoggedInIsReported() {
+		Client client = mock(Client.class);
+		ConfigProfile requested = profile(1);
+		ConfigProfile other = profile(2);
+		try (MockedStatic<Microbot> microbot = mockStatic(Microbot.class);
+			 MockedStatic<LoginManager> loginManager = mockStatic(LoginManager.class))
+		{
+			microbot.when(Microbot::getConfigManager).thenReturn(mock(ConfigManager.class));
+			// logs in on the requested profile and stays logged in; then the user switches profile by hand
+			microbot.when(Microbot::isLoggedIn).thenReturn(true);
+			loginManager.when(LoginManager::getActiveProfile).thenReturn(requested, requested, other);
+
+			LoginHandler.LoginResult result = new LoginHandler(new Gson(), client).waitForLoginResult(8, "player", 1);
+
+			assertSame(LoginHandler.PROFILE_CHANGED, result);
+		}
+	}
+
 	private static ConfigProfile profile(long id) {
 		ConfigProfile profile = mock(ConfigProfile.class);
 		when(profile.getId()).thenReturn(id);

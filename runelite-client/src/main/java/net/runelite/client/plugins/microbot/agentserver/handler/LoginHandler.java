@@ -289,29 +289,29 @@ public class LoginHandler extends AgentHandler {
 		return Microbot.getConfigManager() != null ? LoginManager.getActiveProfile() : null;
 	}
 
+	private static long activeProfileId() {
+		ConfigProfile active = activeProfile();
+		return active == null ? -1 : active.getId();
+	}
+
 	LoginResult waitForLoginResult(int timeoutSeconds, String account, long profileId) {
 		long deadline = System.currentTimeMillis() + (timeoutSeconds * 1000L);
-		boolean reachedLogin = false;
 
+		// The handler waits only after it saw the client logged out, so each logged-in read here is a login.
 		while (System.currentTimeMillis() < deadline) {
 			if (LoginLatch.get(account).isPresent()) {
 				return LoginResult.fail("Automatic logins stopped for this profile", 0);
 			}
-			// Logging in can switch to the account's default profile, so a change counts only before the login.
 			if (Microbot.isLoggedIn()) {
-				reachedLogin = true;
-				LoginResult stable = waitForStableLogin();
+				// Logging in can switch to the account's default profile: accept it once, at this login.
+				profileId = activeProfileId();
+				LoginResult stable = waitForStableLogin(profileId);
 				if (stable != null) {
 					return stable;
 				}
-				// Dropped: watch for a switch again, from the profile this login left active (possibly its default).
-				reachedLogin = false;
-				ConfigProfile afterLogin = activeProfile();
-				profileId = afterLogin == null ? -1 : afterLogin.getId();
-				continue;
+				continue; // dropped: watch from the profile this login left active
 			}
-			ConfigProfile active = activeProfile();
-			if (!reachedLogin && profileId != (active == null ? -1 : active.getId())) {
+			if (profileId != activeProfileId()) {
 				return PROFILE_CHANGED;
 			}
 
@@ -335,7 +335,7 @@ public class LoginHandler extends AgentHandler {
 		return LoginResult.fail("Login timed out after " + timeoutSeconds + "s", 0);
 	}
 
-	private LoginResult waitForStableLogin() {
+	private LoginResult waitForStableLogin(long profileId) {
 		long stabilizeDeadline = System.currentTimeMillis() + LOGIN_STABILIZATION_MS;
 
 		while (System.currentTimeMillis() < stabilizeDeadline) {
@@ -349,6 +349,10 @@ public class LoginHandler extends AgentHandler {
 					}
 				}
 				return null;
+			}
+			// A switch while staying logged in is the user's, not the login's.
+			if (profileId != activeProfileId()) {
+				return PROFILE_CHANGED;
 			}
 
 			try {
