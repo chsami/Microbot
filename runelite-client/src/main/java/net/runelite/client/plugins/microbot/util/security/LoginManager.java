@@ -13,6 +13,7 @@ import net.runelite.client.config.ProfileManager;
 import net.runelite.client.config.RuneScapeProfileType;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.ScriptPauseController;
+import net.runelite.client.plugins.microbot.util.events.WelcomeScreenDismiss;
 import net.runelite.client.plugins.microbot.util.input.InputArbiter;
 import net.runelite.client.plugins.microbot.util.keyboard.Rs2Keyboard;
 import net.runelite.client.plugins.microbot.util.world.Rs2WorldUtil;
@@ -398,6 +399,40 @@ public final class LoginManager {
     public static Optional<LoginOutcome> latchedForActiveProfile() {
         ConfigProfile profile = Microbot.getConfigManager() != null ? getActiveProfile() : null;
         return profile == null ? Optional.empty() : LoginLatch.get(profile.getName());
+    }
+
+    /** Where the login stands right now. One client-thread read; call it off the client thread. */
+    public static LoginStatus status() {
+        boolean held = isLoginAttemptActive(); // outside the callback: it frees a stale turn and takes LOGIN_LOCK
+        Optional<LoginOutcome> latched = latchedForActiveProfile();
+        Client client = Microbot.getClient();
+        if (client == null || Microbot.getClientThread() == null) {
+            return new LoginStatus(LoginOutcome.ERROR, "client not ready", -1, -1, 0);
+        }
+        return Microbot.getClientThread().runOnClientThreadOptional(() -> {
+            GameState state = client.getGameState();
+            int world = client.getWorld();
+            if (state == GameState.LOGGED_IN) {
+                if (WelcomeScreenDismiss.isVisible(client)) {
+                    return new LoginStatus(LoginOutcome.WELCOME_SCREEN, "Welcome screen showing", -1, world, 0);
+                }
+                return client.getLocalPlayer() != null
+                    ? new LoginStatus(LoginOutcome.READY, "Logged in", -1, world, 0)
+                    : new LoginStatus(LoginOutcome.LOGGING_IN, "Loading the game", -1, world, 0);
+            }
+            if (state == GameState.LOGGING_IN || state == GameState.LOADING) {
+                return new LoginStatus(LoginOutcome.LOGGING_IN, "Logging in", -1, world, 0);
+            }
+            int index = client.getLoginIndex();
+            LoginOutcome answer = state == GameState.LOGIN_SCREEN_AUTHENTICATOR ? LoginOutcome.AUTHENTICATOR_REQUIRED
+                : latched.orElse(LoginIndex.of(index).outcome());
+            if (answer != null) {
+                return new LoginStatus(answer, answer.name().toLowerCase(Locale.ROOT).replace('_', ' '), index, world, 0);
+            }
+            return held
+                ? new LoginStatus(LoginOutcome.LOGGING_IN, "Logging in", index, world, 0)
+                : new LoginStatus(LoginOutcome.TIMED_OUT, "Logged out", index, world, 0);
+        }).orElseGet(() -> new LoginStatus(LoginOutcome.ERROR, "client not ready", -1, -1, 0));
     }
 
     /** Ends a submitted turn the game has not answered in {@link #STALE_TURN_MS}, once the client rests on the login screen. */
