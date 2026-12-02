@@ -554,6 +554,10 @@ public class BreakHandlerV2Script extends Script {
         if (LoginLatch.get(activeProfile.getName()).isPresent()) {
             if (!loginLatchLogged) {
                 log.info("[BreakHandlerV2] Automatic logins are stopped for this profile - fix the account, then press Load profile in the Microbot profile panel");
+                if (config.notifyOnLoginFail()) {
+                    sendDiscordNotification("Login Stopped",
+                        "Automatic logins are stopped for this profile. Fix the account, then press Load profile in the Microbot profile panel.");
+                }
                 loginLatchLogged = true;
             }
             return;
@@ -588,8 +592,8 @@ public class BreakHandlerV2Script extends Script {
             loginAttemptTime = Instant.now();
             transitionToState(BreakHandlerV2State.LOGGING_IN);
         } else if (refusal != LoginManager.Refusal.BUSY && refusal != LoginManager.Refusal.INPUT_HELD
-                && refusal != LoginManager.Refusal.LATCHED) {
-            // waiting for another login or for the user is not a failed attempt; a stop is logged on the next tick
+                && refusal != LoginManager.Refusal.THROTTLED && refusal != LoginManager.Refusal.LATCHED) {
+            // waiting for another login, the user or the throttle is not a failed attempt; a stop is logged on the next tick
             log.error("[BreakHandlerV2] Failed to initiate login");
             recordFailedLoginAttempt();
         }

@@ -692,8 +692,8 @@ When the client is on the login screen, the response includes `loginIndex` and `
 
 | loginIndex | loginError | Description |
 |------------|------------|-------------|
-| 3 | Authentication failed - invalid credentials | Wrong username/password |
-| 4 | Invalid credentials | Wrong username/password |
+| 3 | Wrong username or password | Wrong username/password |
+| 4 | Authenticator code needed | The account needs an authenticator code |
 | 14 | Account is banned | Account has been banned |
 | 24 | Disconnected from server | Connection lost |
 | 34 | Non-member account cannot login to members world | F2P account on P2P world |
@@ -770,7 +770,7 @@ curl -X POST -H 'Content-Type: application/json' \
 | 200 | Login successful (or already logged in) |
 | 400 | Login rejected (no profile, not on login screen) |
 | 401 | Login failed (auth failure, banned, non-member, or timeout), or automatic logins are stopped for this profile |
-| 409 | Login attempt already in progress, or scripts are paused / the mouse or keyboard is in use |
+| 409 | Login attempt already in progress, scripts are paused / the mouse or keyboard is in use, or the active profile changed while the request waited (before the login completed); select the intended profile and retry |
 | 500 | Internal error (LoginManager not available) |
 
 The response always includes `success` (boolean) and `message` (string). On auth-related failures, `loginIndex` and `loginError` identify the specific issue so the caller can decide whether to retry with a different world or abort.

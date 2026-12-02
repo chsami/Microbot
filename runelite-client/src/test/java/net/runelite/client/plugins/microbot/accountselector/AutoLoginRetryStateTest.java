@@ -175,15 +175,16 @@ public class AutoLoginRetryStateTest {
         assertEquals(1, script.getRetryCount());
     }
 
-    @Test public void loginRefusedForABusyTurnOrHeldInputIsNotCountedAsARetry() {
+    @Test public void loginRefusedForABusyTurnHeldInputOrTheThrottleIsNotCountedAsARetry() {
         // the turn or the input changes between AutoLogin's check and LoginManager's
         loginRefused.set(true);
-        for (LoginManager.Refusal refusal : new LoginManager.Refusal[] {LoginManager.Refusal.BUSY, LoginManager.Refusal.INPUT_HELD, LoginManager.Refusal.LATCHED}) {
+        for (LoginManager.Refusal refusal : new LoginManager.Refusal[] {LoginManager.Refusal.BUSY, LoginManager.Refusal.INPUT_HELD,
+                LoginManager.Refusal.THROTTLED, LoginManager.Refusal.LATCHED}) {
             loginManager.when(LoginManager::lastRefusal).thenReturn(refusal);
             tick();
             advance(Duration.ofSeconds(30));
         }
-        assertEquals(3, loginCalls());
+        assertEquals(4, loginCalls());
         assertEquals(0, script.getRetryCount());
 
         loginManager.when(LoginManager::lastRefusal).thenReturn(LoginManager.Refusal.NOT_SUBMITTED);
