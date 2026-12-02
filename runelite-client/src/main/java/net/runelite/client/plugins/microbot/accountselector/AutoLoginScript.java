@@ -446,8 +446,8 @@ public class AutoLoginScript extends Script {
 
             LoginManager.Refusal refusal = loginInitiated ? null : LoginManager.lastRefusal();
             if (refusal == LoginManager.Refusal.BUSY || refusal == LoginManager.Refusal.INPUT_HELD
-                    || refusal == LoginManager.Refusal.LATCHED) {
-                retryCount--; // waiting for another login or the user is not a failed attempt; a stop is reported above
+                    || refusal == LoginManager.Refusal.THROTTLED || refusal == LoginManager.Refusal.LATCHED) {
+                retryCount--; // waiting for another login, the user or the throttle is not a failed attempt; a stop is reported above
             }
             if (!loginInitiated) {
                 log.debug("AutoLogin detected rejected attempt (gameState: {}, attemptActive: {})",

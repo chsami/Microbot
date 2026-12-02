@@ -12,6 +12,8 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.runelite.api.GameState;
+import net.runelite.client.config.ConfigManager;
+import net.runelite.client.config.ConfigProfile;
 import net.runelite.client.plugins.microbot.Microbot;
 import org.junit.Before;
 import org.junit.Test;
@@ -65,7 +67,7 @@ public class LoginManagerTurnTest extends LoginManagerTestBase {
     @Test public void turnHeldWhileTheGameIsConnecting() {
         submit();
         int presses = enterPresses.get();
-        gameState.set(GameState.LOGGING_IN);
+        changeGameState(GameState.LOGGING_IN);
         now.addAndGet(21_000L);
 
         assertFalse(LoginManager.login("user", "", 301));
@@ -101,10 +103,10 @@ public class LoginManagerTurnTest extends LoginManagerTestBase {
         submit();
         LoginManager.markLoggedOut(gameState.get(), watcher);
         Runnable firstTurnPoll = watchTasks.remove(0);
-        gameState.set(GameState.LOGGED_IN);
+        changeGameState(GameState.LOGGED_IN);
         LoginManager.markLoggedIn();
         assertEquals(0, LoginManager.currentTurnToken());
-        gameState.set(GameState.LOGIN_SCREEN);
+        changeGameState(GameState.LOGIN_SCREEN);
         passThrottle();
         submit();
         long secondTurn = LoginManager.currentTurnToken();
@@ -134,24 +136,67 @@ public class LoginManagerTurnTest extends LoginManagerTestBase {
 
     @Test public void readingTheTurnReleasesAStaleOne() {
         for (GameState screen : new GameState[] {GameState.LOGIN_SCREEN, GameState.LOGIN_SCREEN_AUTHENTICATOR}) {
-            gameState.set(GameState.LOGIN_SCREEN);
+            changeGameState(GameState.LOGIN_SCREEN);
             submit();
             now.addAndGet(21_000L);
-            gameState.set(screen);
+            changeGameState(screen);
 
             assertFalse(screen.name(), LoginManager.isLoginAttemptActive());
         }
     }
 
-    @Test public void staleReleaseKeepsTheTurnIfTheGameStartsConnecting() {
+    @Test public void staleReleaseReadsTheGameStateEventAsSoonAsItArrives() {
         submit();
         now.addAndGet(21_000L);
-        // the first read sees the login screen, then the game starts connecting before the lock is taken
-        when(client.getGameState()).thenReturn(GameState.LOGIN_SCREEN, GameState.LOGGING_IN);
+        // the game started connecting: the handler has published the event but not yet reached its end,
+        // and the client field is read only on the client thread
+        LoginManager.onGameStateEvent(GameState.LOGGING_IN);
+        clearInvocations(client);
 
-        LoginManager.releaseStaleTurn();
+        assertEquals(GameState.LOGIN_SCREEN, LoginManager.getLastKnownGameState());
+        assertTrue(LoginManager.isLoginAttemptActive());
+        verify(client, never()).getGameState();
+    }
 
-        assertTrue(LoginManager.isSubmitted());
+    private static ConfigProfile profile(long id) {
+        ConfigProfile profile = mock(ConfigProfile.class);
+        when(profile.getId()).thenReturn(id);
+        when(profile.getName()).thenReturn("user");
+        when(profile.getPassword()).thenReturn("");
+        return profile;
+    }
+
+    @Test public void loginForAProfileThatIsNoLongerActiveSendsNothing() {
+        ConfigManager configManager = mock(ConfigManager.class);
+        when(Microbot.getConfigManager()).thenReturn(configManager);
+        ConfigProfile requested = profile(1);
+        ConfigProfile switchedTo = profile(2);
+        // the user switched profiles after the caller picked one
+        when(configManager.getProfile()).thenReturn(switchedTo);
+
+        assertFalse(LoginManager.login(requested, 301));
+
+        assertEquals(LoginManager.Refusal.PROFILE_CHANGED, LoginManager.lastRefusal());
+        assertEquals(0, LoginManager.currentTurnToken());
+        assertEquals(0, enterPresses.get());
+        verify(client, never()).setUsername(anyString());
+
+        when(configManager.getProfile()).thenReturn(requested);
+        assertTrue(LoginManager.login(requested, 301));
+    }
+
+    @Test public void turnEndedBeforeTheFirstEnterPressesNothing() {
+        // something ends the claimed turn while the login is still selecting the account
+        when(client.getLauncherDisplayName()).thenAnswer(call -> {
+            LoginManager.onAnswer(LoginManager.currentTurnToken(), LoginIndex.DISCONNECTED);
+            return null;
+        });
+
+        assertFalse(LoginManager.login("user", "", 301));
+
+        assertEquals(LoginManager.Refusal.NOT_SUBMITTED, LoginManager.lastRefusal());
+        assertEquals(0, enterPresses.get());
+        verify(client, never()).setUsername(anyString());
     }
 
     @Test public void heldInputRefusesWithoutTypingAndLogsOnce() {
@@ -265,10 +310,76 @@ public class LoginManagerTurnTest extends LoginManagerTestBase {
             return null;
         }).when(client).setUsername("user");
 
-        assertFalse(LoginManager.login("user", "", 301));
+        assertTrue(LoginManager.login("user", "", 301));
 
+        assertNull(LoginManager.lastRefusal());
         assertEquals(0, LoginManager.currentTurnToken());
         assertEquals(1, enterPresses.get()); // nothing typed into the authenticator screen
+    }
+
+    @Test public void answerBetweenTheTwoEntersStopsTheSecondAndTheDialogClick() {
+        onEnter = () -> {
+            if (enterPresses.get() == 2) {
+                loginIndex.set(10); // a dialog the login would click after its last Enter
+                LoginManager.onAnswer(LoginManager.currentTurnToken(), LoginIndex.DISCONNECTED);
+            }
+        };
+
+        assertTrue(LoginManager.login("user", "", 301));
+
+        assertEquals(2, enterPresses.get());
+        verify(mouse, never()).click(anyInt(), anyInt());
+    }
+
+    @Test public void inputTakenDuringTheFirstEnterLeavesTheFieldsUntouched() {
+        onEnter = () -> human.set(true);
+
+        assertFalse(LoginManager.login("user", "", 301));
+
+        assertEquals(LoginManager.Refusal.INPUT_HELD, LoginManager.lastRefusal());
+        verify(client, never()).setUsername(anyString());
+        verify(client, never()).setPassword(anyString());
+        assertEquals(1, enterPresses.get());
+        assertEquals(0, LoginManager.currentTurnToken());
+    }
+
+    @Test public void heldInputAfterTheClaimDoesNotThrottleTheNextLogin() {
+        LoginManager.nowMillis = () -> {
+            human.set(true); // the user takes the mouse once the turn is claimed
+            return now.get();
+        };
+        assertFalse(LoginManager.login("user", "", 301));
+        assertEquals(LoginManager.Refusal.INPUT_HELD, LoginManager.lastRefusal());
+
+        LoginManager.nowMillis = now::get;
+        human.set(false);
+
+        submit(); // at once, with no throttle wait
+    }
+
+    @Test public void timeSpentConnectingDoesNotCountTowardsAStaleTurn() {
+        submit();
+        changeGameState(GameState.LOGGING_IN);
+        now.addAndGet(21_000L);
+        assertTrue(LoginManager.isLoginAttemptActive());
+        changeGameState(GameState.LOGIN_SCREEN);
+
+        assertTrue(LoginManager.isLoginAttemptActive());
+        now.addAndGet(21_000L);
+        assertFalse(LoginManager.isLoginAttemptActive());
+    }
+
+    @Test public void returningToTheLoginScreenRestartsTheStaleWait() {
+        // no reader sees the connecting state: the login screen event alone restarts the wait
+        submit();
+        changeGameState(GameState.LOGGING_IN);
+        now.addAndGet(21_000L);
+        changeGameState(GameState.LOGIN_SCREEN);
+        LoginManager.markLoggedOut(GameState.LOGIN_SCREEN, watcher);
+
+        assertTrue(LoginManager.isLoginAttemptActive());
+        now.addAndGet(21_000L);
+        assertFalse(LoginManager.isLoginAttemptActive());
     }
 
     @Test public void authenticatorAlreadyOnScreenWhenTheTurnIsMarkedEndsIt() {

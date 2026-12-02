@@ -8,6 +8,7 @@ import net.runelite.api.GameState;
 import net.runelite.client.config.ConfigProfile;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.util.security.HopBudget;
+import net.runelite.client.plugins.microbot.util.security.LoginLatch;
 import net.runelite.client.plugins.microbot.util.security.LoginLockout;
 import net.runelite.client.plugins.microbot.util.security.LoginManager;
 import net.runelite.client.plugins.microbot.util.security.LoginOutcome;
@@ -157,7 +158,11 @@ public class LoginHandler extends AgentHandler {
 			}
 		}
 
-		Optional<LoginOutcome> latched = LoginManager.latchedForActiveProfile();
+		// The account this request logs in, and its profile by id (two profiles can share a name): the active profile can change while it waits.
+		ConfigProfile profile = activeProfile();
+		String account = profile == null ? null : profile.getName();
+		long profileId = profile == null ? -1 : profile.getId();
+		Optional<LoginOutcome> latched = LoginLatch.get(account);
 		if (latched.isPresent()) {
 			sendLatched(exchange, latched.get());
 			return;
@@ -165,11 +170,8 @@ public class LoginHandler extends AgentHandler {
 
 		boolean loginInitiated;
 		try {
-			if (targetWorld > 0) {
-				loginInitiated = LoginManager.login(targetWorld);
-			} else {
-				loginInitiated = LoginManager.login();
-			}
+			// Logs in only the profile read above, even if /profile switches it before the login starts.
+			loginInitiated = LoginManager.login(profile, targetWorld);
 		} catch (Exception e) {
 			log.error("Login attempt failed", e);
 			sendJson(exchange, 500, errorResponse("Login failed: " + e.getMessage()));
@@ -185,7 +187,11 @@ public class LoginHandler extends AgentHandler {
 			sendJson(exchange, 409, errorResponse("Scripts are paused or the mouse/keyboard is in use - login waits until they are free"));
 			return;
 		}
-		latched = LoginManager.latchedForActiveProfile();
+		if (refusal == LoginManager.Refusal.PROFILE_CHANGED) {
+			sendProfileChanged(exchange);
+			return;
+		}
+		latched = LoginLatch.get(account);
 		if (refusal == LoginManager.Refusal.LATCHED && latched.isPresent()) {
 			sendLatched(exchange, latched.get());
 			return;
@@ -215,8 +221,12 @@ public class LoginHandler extends AgentHandler {
 			return;
 		}
 
-		LoginResult loginResult = waitForLoginResult(timeoutSeconds);
-		latched = LoginManager.latchedForActiveProfile();
+		LoginResult loginResult = waitForLoginResult(timeoutSeconds, account, profileId);
+		if (loginResult == PROFILE_CHANGED) {
+			sendProfileChanged(exchange);
+			return;
+		}
+		latched = LoginLatch.get(account);
 		if (!loginResult.success && latched.isPresent()) {
 			sendLatched(exchange, latched.get());
 			return;
@@ -262,6 +272,10 @@ public class LoginHandler extends AgentHandler {
 		sendJson(exchange, 401, result);
 	}
 
+	private void sendProfileChanged(HttpExchange exchange) throws IOException {
+		sendJson(exchange, 409, errorResponse("The active profile changed while the login was waiting"));
+	}
+
 	private void sendLoginCooldown(HttpExchange exchange) throws IOException {
 		Map<String, Object> result = new LinkedHashMap<>();
 		result.put("success", false);
@@ -271,19 +285,30 @@ public class LoginHandler extends AgentHandler {
 		sendJson(exchange, 429, result);
 	}
 
-	private LoginResult waitForLoginResult(int timeoutSeconds) {
+	private static ConfigProfile activeProfile() {
+		return Microbot.getConfigManager() != null ? LoginManager.getActiveProfile() : null;
+	}
+
+	private LoginResult waitForLoginResult(int timeoutSeconds, String account, long profileId) {
 		long deadline = System.currentTimeMillis() + (timeoutSeconds * 1000L);
+		boolean reachedLogin = false;
 
 		while (System.currentTimeMillis() < deadline) {
-			if (LoginManager.latchedForActiveProfile().isPresent()) {
+			if (LoginLatch.get(account).isPresent()) {
 				return LoginResult.fail("Automatic logins stopped for this profile", 0);
 			}
+			// Logging in can switch to the account's default profile, so a change counts only before the login.
 			if (Microbot.isLoggedIn()) {
+				reachedLogin = true;
 				LoginResult stable = waitForStableLogin();
 				if (stable != null) {
 					return stable;
 				}
 				continue;
+			}
+			ConfigProfile active = activeProfile();
+			if (!reachedLogin && profileId != (active == null ? -1 : active.getId())) {
+				return PROFILE_CHANGED;
 			}
 
 			GameState gs = client.getGameState();
@@ -351,6 +376,8 @@ public class LoginHandler extends AgentHandler {
 				return null;
 		}
 	}
+
+	private static final LoginResult PROFILE_CHANGED = LoginResult.fail("The active profile changed", 0);
 
 	private static class LoginResult {
 		final boolean success;

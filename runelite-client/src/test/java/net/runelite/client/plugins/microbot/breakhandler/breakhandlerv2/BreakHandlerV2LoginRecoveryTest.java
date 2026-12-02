@@ -203,19 +203,20 @@ public class BreakHandlerV2LoginRecoveryTest {
     }
 
     @Test
-    public void loginRefusedForHeldInputOrABusyTurnDoesNotSpendARetry() throws Exception {
+    public void loginRefusedForHeldInputABusyTurnOrTheThrottleDoesNotSpendARetry() throws Exception {
         // the turn or the input changes between Break Handler's check and LoginManager's
         setField("activeProfile", profile());
         when(client.getWorld()).thenReturn(308);
         loginManager.when(() -> LoginManager.login(anyString(), anyString(), anyInt())).thenReturn(false);
         BreakHandlerV2State.setState(BreakHandlerV2State.LOGIN_REQUESTED);
 
-        for (LoginManager.Refusal refusal : new LoginManager.Refusal[] {LoginManager.Refusal.BUSY, LoginManager.Refusal.INPUT_HELD}) {
+        for (LoginManager.Refusal refusal : new LoginManager.Refusal[] {LoginManager.Refusal.BUSY, LoginManager.Refusal.INPUT_HELD,
+                LoginManager.Refusal.THROTTLED}) {
             loginManager.when(LoginManager::lastRefusal).thenReturn(refusal);
             invoke("handleLoginRequested");
         }
 
-        loginManager.verify(() -> LoginManager.login(anyString(), anyString(), anyInt()), Mockito.times(2));
+        loginManager.verify(() -> LoginManager.login(anyString(), anyString(), anyInt()), Mockito.times(3));
         assertEquals(0, getField("loginRetryCount"));
         assertNull(getField("nextLoginAttemptAt"));
         assertEquals(BreakHandlerV2State.LOGIN_REQUESTED, BreakHandlerV2State.getCurrentState());

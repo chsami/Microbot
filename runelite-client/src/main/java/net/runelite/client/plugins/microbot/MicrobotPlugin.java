@@ -454,6 +454,7 @@ public class MicrobotPlugin extends Plugin
 	@Subscribe
 	public void onGameStateChanged(GameStateChanged gameStateChanged)
 	{
+	   LoginManager.onGameStateEvent(gameStateChanged.getGameState());
 	   if (isLoginServerRequest(LoginManager.getLastKnownGameState(), gameStateChanged.getGameState()))
 	   {
 		   executor.execute(() -> HopBudget.getInstance().recordHop());
