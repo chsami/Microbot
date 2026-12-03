@@ -184,6 +184,43 @@ public class BreakHandlerV2LoginRecoveryTest {
     }
 
     @Test
+    public void heldInputOrABusyLoginDoesNotSpendARetry() throws Exception {
+        setField("activeProfile", profile());
+        BreakHandlerV2State.setState(BreakHandlerV2State.LOGIN_REQUESTED);
+
+        loginManager.when(LoginManager::inputHeld).thenReturn(true);
+        invoke("handleLoginRequested");
+        loginManager.when(LoginManager::inputHeld).thenReturn(false);
+        loginManager.when(LoginManager::isLoginAttemptActive).thenReturn(true);
+        invoke("handleLoginRequested");
+
+        loginManager.verify(() -> LoginManager.login(anyString(), anyString(), anyInt()), never());
+        assertEquals(0, getField("loginRetryCount"));
+        assertNull(getField("nextLoginAttemptAt"));
+        assertEquals(BreakHandlerV2State.LOGIN_REQUESTED, BreakHandlerV2State.getCurrentState());
+    }
+
+    @Test
+    public void loginRefusedForHeldInputABusyTurnOrTheThrottleDoesNotSpendARetry() throws Exception {
+        // the turn or the input changes between Break Handler's check and LoginManager's
+        setField("activeProfile", profile());
+        when(client.getWorld()).thenReturn(308);
+        loginManager.when(() -> LoginManager.login(anyString(), anyString(), anyInt())).thenReturn(false);
+        BreakHandlerV2State.setState(BreakHandlerV2State.LOGIN_REQUESTED);
+
+        for (LoginManager.Refusal refusal : new LoginManager.Refusal[] {LoginManager.Refusal.BUSY, LoginManager.Refusal.INPUT_HELD,
+                LoginManager.Refusal.THROTTLED}) {
+            loginManager.when(LoginManager::lastRefusal).thenReturn(refusal);
+            invoke("handleLoginRequested");
+        }
+
+        loginManager.verify(() -> LoginManager.login(anyString(), anyString(), anyInt()), Mockito.times(3));
+        assertEquals(0, getField("loginRetryCount"));
+        assertNull(getField("nextLoginAttemptAt"));
+        assertEquals(BreakHandlerV2State.LOGIN_REQUESTED, BreakHandlerV2State.getCurrentState());
+    }
+
+    @Test
     public void terminalLogoutHoldsTheLoginUntilTheAccountLogsInByHand() throws Exception {
         setField("activeProfile", profile());
         TerminalLogoutHold hold = new TerminalLogoutHold();

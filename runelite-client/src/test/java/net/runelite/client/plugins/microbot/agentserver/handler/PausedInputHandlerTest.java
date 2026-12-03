@@ -3,8 +3,10 @@ package net.runelite.client.plugins.microbot.agentserver.handler;
 import com.google.gson.Gson;
 import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpExchange;
+import net.runelite.api.Client;
 import net.runelite.client.plugins.microbot.ScriptPauseController;
 import net.runelite.client.plugins.microbot.util.keyboard.Rs2Keyboard;
+import net.runelite.client.plugins.microbot.util.security.LoginManager;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -71,6 +73,27 @@ public class PausedInputHandlerTest
 		verify(exchange).sendResponseHeaders(eq(200), anyLong());
 		assertTrue(response().contains("\"success\":false"));
 		assertTrue(response().contains("\"reason\":\"Scripts are paused\""));
+	}
+
+	@Test
+	public void loginRefusedForHeldInputOrABusyTurnAnswers409() throws Exception
+	{
+		// the input or the turn changes between the handler's checks and LoginManager's
+		try (MockedStatic<LoginManager> loginManager = mockStatic(LoginManager.class))
+		{
+			loginManager.when(LoginManager::lastRefusal).thenReturn(LoginManager.Refusal.INPUT_HELD);
+			HttpExchange held = exchange("/login", "{\"wait\":false}");
+			new LoginHandler(new Gson(), mock(Client.class)).handle(held);
+			verify(held).sendResponseHeaders(eq(409), anyLong());
+			assertTrue(response().contains("paused"));
+
+			responseBody = new ByteArrayOutputStream();
+			loginManager.when(LoginManager::lastRefusal).thenReturn(LoginManager.Refusal.BUSY);
+			HttpExchange busy = exchange("/login", "{\"wait\":false}");
+			new LoginHandler(new Gson(), mock(Client.class)).handle(busy);
+			verify(busy).sendResponseHeaders(eq(409), anyLong());
+			assertTrue(response().contains("already in progress"));
+		}
 	}
 
 	private HttpExchange exchange(String path, String body)

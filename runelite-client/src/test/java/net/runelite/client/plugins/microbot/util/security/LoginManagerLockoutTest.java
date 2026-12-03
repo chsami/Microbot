@@ -19,6 +19,7 @@ public class LoginManagerLockoutTest {
     private Mouse mouse;
 
     @Before public void setUp() {
+        LoginManager.resetForTest();
         LoginLockout.getInstance().recordSuccessfulLogin();
         client = mock(Client.class);
         mouse = mock(Mouse.class);
