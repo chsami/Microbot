@@ -242,6 +242,10 @@ public class ProfileManager {
         return new Lock();
     }
 
+    public static File profilesFile() {
+        return PROFILES;
+    }
+
     public static File profileConfigFile(ConfigProfile profile) {
         return new File(PROFILES_DIR, profile.getName() + "-" + profile.getId() + ".properties");
     }
