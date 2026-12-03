@@ -14,13 +14,14 @@ import net.runelite.client.config.ConfigProfile;
 import net.runelite.client.config.ProfileManager;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.util.security.LoginManager;
+import net.runelite.client.plugins.microbot.util.security.LoginManagerTestBase;
 import org.junit.After;
 import org.junit.Test;
 import org.mockito.MockedStatic;
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
 
-public class MicrobotProfilePanelLoginTest {
+public class MicrobotProfilePanelLoginTest extends LoginManagerTestBase {
     private final List<Runnable> scheduled = new ArrayList<>();
     private final AtomicInteger logins = new AtomicInteger();
     private final ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
@@ -96,6 +97,29 @@ public class MicrobotProfilePanelLoginTest {
         }
     }
 
+    @Test public void retryAfterAnInputRefusalLogsIn() {
+        when(client.isClientThread()).thenReturn(true); // Global.sleep returns at once on the client thread
+        AtomicBoolean firstLook = new AtomicBoolean(true);
+        when(client.getLauncherDisplayName()).thenAnswer(call -> {
+            if (firstLook.getAndSet(false)) {
+                human.set(true); // the user takes the mouse once the turn is claimed
+            }
+            return null;
+        });
+
+        MicrobotProfilePanel.loginWhenInputFree(scheduler, () -> false, LoginManager::inputHeld,
+            () -> !LoginManager.login("user", "", 301) && LoginManager.lastRefusal() == LoginManager.Refusal.INPUT_HELD,
+            System.currentTimeMillis() + 10_000);
+        assertEquals(LoginManager.Refusal.INPUT_HELD, LoginManager.lastRefusal());
+        human.set(false);
+        while (!scheduled.isEmpty()) {
+            scheduled.remove(0).run(); // the next try, well inside the login throttle
+        }
+
+        assertNull(LoginManager.lastRefusal());
+        assertEquals(3, enterPresses.get());
+    }
+
     @After public void restoreClock() {
         MicrobotProfilePanel.clock = System::currentTimeMillis;
     }
@@ -131,9 +155,49 @@ public class MicrobotProfilePanelLoginTest {
             runScheduled();
 
             loginManager.verify(LoginManager::login, never());
+            loginManager.verify(() -> LoginManager.login(any(ConfigProfile.class), anyInt()), never());
             verify(scheduler, never()).schedule(any(Runnable.class), anyLong(), any(TimeUnit.class));
         } finally {
             Microbot.status = previousStatus;
+        }
+    }
+
+    @Test public void loadLogsInOnlyTheProfileItWasPressedFor() {
+        ConfigProfile clicked = profile(1);
+        ConfigManager configManager = mock(ConfigManager.class);
+        when(configManager.getProfile()).thenReturn(clicked);
+        when(scheduler.submit(any(Runnable.class))).thenAnswer(call -> {
+            scheduled.add(call.getArgument(0));
+            return null;
+        });
+        MicrobotProfilePanel panel = new MicrobotProfilePanel(configManager, mock(ProfileManager.class), mock(SessionManager.class), scheduler);
+        try (MockedStatic<LoginManager> loginManager = mockStatic(LoginManager.class)) {
+            panel.loadProfile(1, true);
+            runScheduled();
+
+            // LoginManager refuses it if another profile became active after the panel's check
+            loginManager.verify(() -> LoginManager.login(clicked, 0));
+            loginManager.verify(LoginManager::login, never());
+        }
+    }
+
+    @Test public void loadRetriesALoginRefusedAsThrottled() {
+        ConfigProfile clicked = profile(1);
+        ConfigManager configManager = mock(ConfigManager.class);
+        when(configManager.getProfile()).thenReturn(clicked);
+        when(scheduler.submit(any(Runnable.class))).thenAnswer(call -> {
+            scheduled.add(call.getArgument(0));
+            return null;
+        });
+        MicrobotProfilePanel panel = new MicrobotProfilePanel(configManager, mock(ProfileManager.class), mock(SessionManager.class), scheduler);
+        try (MockedStatic<LoginManager> loginManager = mockStatic(LoginManager.class)) {
+            loginManager.when(() -> LoginManager.login(clicked, 0)).thenReturn(false, true);
+            loginManager.when(LoginManager::lastRefusal).thenReturn(LoginManager.Refusal.THROTTLED);
+
+            panel.loadProfile(1, true);
+            runScheduled();
+
+            loginManager.verify(() -> LoginManager.login(clicked, 0), times(2));
         }
     }
 

@@ -78,6 +78,7 @@ import net.runelite.client.externalplugins.ExternalPluginManager;
 import net.runelite.client.input.KeyManager;
 import net.runelite.client.input.MouseManager;
 import net.runelite.client.plugins.PluginManager;
+import net.runelite.client.plugins.microbot.util.security.LoginManager;
 import net.runelite.client.task.Scheduler;
 import net.runelite.client.ui.ClientUI;
 import net.runelite.client.ui.DrawManager;
@@ -631,6 +632,16 @@ public class Hooks implements Callbacks
 	@Override
 	public void error(String message, Throwable reason)
 	{
+		try
+		{
+			// before the telemetry return: an expired Jagex session (401) only shows up here
+			LoginManager.onClientError(message);
+		}
+		catch (RuntimeException ignored)
+		{
+			// login bookkeeping must never stop the error report below
+		}
+
 		if (telemetryClient == null)
 		{
 			return;
