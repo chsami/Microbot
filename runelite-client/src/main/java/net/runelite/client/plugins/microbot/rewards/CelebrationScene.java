@@ -277,6 +277,20 @@ final class CelebrationScene
 		k.draw(shape);
 	}
 
+	static String fit(FontMetrics fm, String text, double maxWidth)
+	{
+		if (fm.stringWidth(text) <= maxWidth)
+		{
+			return text;
+		}
+		String shown = text;
+		while (shown.length() > 1 && fm.stringWidth(shown + "…") > maxWidth)
+		{
+			shown = shown.substring(0, shown.length() - 1);
+		}
+		return shown + "…";
+	}
+
 	static void text(Graphics2D g, String text, Font font, Color color, double cx, double baseline)
 	{
 		text(g, text, font, color, cx, baseline, Double.MAX_VALUE);
@@ -290,15 +304,7 @@ final class CelebrationScene
 		}
 		g.setFont(font);
 		FontMetrics fm = g.getFontMetrics();
-		String shown = text;
-		if (fm.stringWidth(shown) > maxWidth)
-		{
-			while (shown.length() > 1 && fm.stringWidth(shown + "…") > maxWidth)
-			{
-				shown = shown.substring(0, shown.length() - 1);
-			}
-			shown = shown + "…";
-		}
+		String shown = fit(fm, text, maxWidth);
 		float x = (float) (cx - fm.stringWidth(shown) / 2.0);
 		g.setColor(new Color(0, 0, 0, 120));
 		g.drawString(shown, x, (float) baseline + 1);
@@ -314,15 +320,7 @@ final class CelebrationScene
 		}
 		g.setFont(font);
 		FontMetrics fm = g.getFontMetrics();
-		String shown = text;
-		if (fm.stringWidth(shown) > maxWidth)
-		{
-			while (shown.length() > 1 && fm.stringWidth(shown + "…") > maxWidth)
-			{
-				shown = shown.substring(0, shown.length() - 1);
-			}
-			shown = shown + "…";
-		}
+		String shown = fit(fm, text, maxWidth);
 		g.setColor(new Color(0, 0, 0, 120));
 		g.drawString(shown, (float) x, (float) baseline + 1);
 		g.setColor(color);
