@@ -36,6 +36,8 @@ public final class RewardsArt
 	private static final BasicStroke TWO = new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
 	private static final BasicStroke THREE = new BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
 	private static final BasicStroke GLYPH = new BasicStroke(2.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
+	private static final BasicStroke GLYPH_THIN = new BasicStroke(1.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
+	private static final BasicStroke FACET_EDGE = new BasicStroke(0.75f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
 
 	final RewardsTokens tokens;
 	final Path2D.Float flameOuter;
@@ -51,6 +53,16 @@ public final class RewardsArt
 	final Path2D.Float shieldOutline;
 	final Path2D.Float bolt;
 	final double[] chestHinge;
+	final double lidOpenDeg;
+	final Path2D.Float openShell;
+	final Path2D.Float openLining;
+	final Path2D.Float openLip;
+	final Path2D.Float openGap;
+	final Path2D.Float[] openBands;
+	final Path2D.Float[] openFacets;
+	final String[] monthGlyphOrder;
+	private final Path2D.Float[][] monthGlyphs;
+	private final boolean[] monthFillUnder;
 	final Color ink;
 	final Color panel;
 	final Color panelHi;
@@ -79,6 +91,29 @@ public final class RewardsArt
 		shieldOutline = SvgPath.parse(tokens.art("shield", "outline"));
 		bolt = SvgPath.parse("M34 18 L26 32 L32 32 L28 46 L40 28 L33 28 Z");
 		chestHinge = tokens.artNumbers("chest", "lidHinge");
+		lidOpenDeg = tokens.artNumber("chest", "lidOpenDeg");
+		openShell = SvgPath.parse(tokens.art("chest", "lidOpen", "shell"));
+		openLining = SvgPath.parse(tokens.art("chest", "lidOpen", "lining"));
+		openLip = SvgPath.parse(tokens.art("chest", "lidOpen", "lip"));
+		openGap = SvgPath.parse(tokens.art("chest", "lidOpen", "gap"));
+		openBands = paths(tokens.artStrings("chest", "lidOpen", "bands"));
+		openFacets = paths(tokens.artStrings("chest", "lidOpen", "facets"));
+		monthGlyphOrder = tokens.artStrings("monthlyBadge", "glyphOrder");
+		monthGlyphs = new Path2D.Float[monthGlyphOrder.length][];
+		monthFillUnder = new boolean[monthGlyphOrder.length];
+		for (int i = 0; i < monthGlyphOrder.length; i++)
+		{
+			String outline = tokens.art("monthlyBadge", "glyphs", monthGlyphOrder[i], "d");
+			String inside = tokens.art("monthlyBadge", "glyphs", monthGlyphOrder[i], "fill");
+			monthFillUnder[i] = outline != null && inside != null && outline.contains(inside);
+			monthGlyphs[i] = new Path2D.Float[3];
+			String[] parts = {"d", "thin", "fill"};
+			for (int j = 0; j < parts.length; j++)
+			{
+				String d = tokens.art("monthlyBadge", "glyphs", monthGlyphOrder[i], parts[j]);
+				monthGlyphs[i][j] = d == null ? null : SvgPath.parse(d);
+			}
+		}
 		ink = tokens.color("ink");
 		panel = tokens.color("panel");
 		panelHi = tokens.color("panelHi");
@@ -90,6 +125,16 @@ public final class RewardsArt
 		lost = tokens.color("lost");
 		ice = tokens.color("ice");
 		iceHi = tokens.color("iceHi");
+	}
+
+	private static Path2D.Float[] paths(String[] ds)
+	{
+		Path2D.Float[] made = new Path2D.Float[ds.length];
+		for (int i = 0; i < ds.length; i++)
+		{
+			made[i] = SvgPath.parse(ds[i]);
+		}
+		return made;
 	}
 
 	public static RewardsArt get()
@@ -464,49 +509,30 @@ public final class RewardsArt
 		c.setStroke(ONE);
 		c.draw(base);
 		double lift = Math.max(0, Math.min(1, open));
-		if (lift > 0.02)
+		Color light = glow == null ? spark : glow;
+		double opening = Math.max(1, -lidOpenDeg);
+		double grow = Math.max(0, Math.min(1, (lift * opening - 90) / (opening - 90)));
+		if (lift * opening > 90)
 		{
-			Color light = glow == null ? spark : glow;
-			Rectangle2D mouth = new Rectangle2D.Double(8, 26 - 4 * lift, 48, 4 * lift + 1);
-			c.setPaint(new GradientPaint(0, (float) (26 - 4 * lift), lighten(light, 0.6), 0, 27, alpha(light, 0.6)));
-			c.fill(mouth);
-		}
-		Graphics2D lid = (Graphics2D) c.create();
-		double hingeY = chestHinge[1];
-		lid.translate(0, hingeY - 18 * lift);
-		double scaleY = lift < 0.78 ? 1 - lift * 0.9 : 0.3 + (lift - 0.78) * 1.5;
-		lid.scale(1, Math.max(0.05, scaleY));
-		lid.translate(0, -hingeY);
-		boolean inside = lift >= 0.78;
-		if (inside)
-		{
-			lid.setColor(material[4]);
-			lid.fill(chestLid);
+			openLid(c, t, material, grow, seconds, light);
+			c.setColor(ink);
+			c.fill(openGap);
+			c.setPaint(new GradientPaint(0, 26, lighten(light, 0.55), 0, 22, alpha(light, 0.2 + 0.25 * grow)));
+			c.fill(openGap);
+			c.setColor(alpha(lighten(light, 0.7), 0.9));
+			c.setStroke(ONE);
+			c.draw(new Line2D.Double(9, 25.6, 55, 25.6));
 		}
 		else
 		{
-			paintBody(lid, chestLid, t, body, bodyLight, seconds, true);
-			Shape lidClip = lid.getClip();
-			lid.clip(chestLid);
-			lid.setColor(band);
-			lid.fill(new Rectangle2D.Double(14, 8, 6, 18));
-			lid.fill(new Rectangle2D.Double(44, 8, 6, 18));
-			rivets(lid, t, 8, 26);
-			lid.setClip(lidClip);
-			if ("gold".equals(t))
+			if (lift > 0.02)
 			{
-				Path2D curl = SvgPath.parse("M20 18 C22 12 28 12 28 16");
-				lid.setColor(new Color(0xFFF1B8));
-				lid.setStroke(new BasicStroke(1.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-				lid.draw(curl);
-				AffineTransform mirror = new AffineTransform(-1, 0, 0, 1, 64, 0);
-				lid.draw(mirror.createTransformedShape(curl));
+				Rectangle2D mouth = new Rectangle2D.Double(8, 26 - 4 * lift, 48, 4 * lift + 1);
+				c.setPaint(new GradientPaint(0, (float) (26 - 4 * lift), lighten(light, 0.6), 0, 27, alpha(light, 0.6)));
+				c.fill(mouth);
 			}
+			closedLid(c, t, material, lift, seconds);
 		}
-		lid.setColor(alpha(ink, 0.9));
-		lid.setStroke(ONE);
-		lid.draw(chestLid);
-		lid.dispose();
 		if (lift < 0.2)
 		{
 			RoundRectangle2D plate = new RoundRectangle2D.Double(27, 22, 10, 12, 4, 4);
@@ -523,6 +549,96 @@ public final class RewardsArt
 			c.fill(new Ellipse2D.Double(6, 4, 52, 52));
 		}
 		c.dispose();
+	}
+
+	private void closedLid(Graphics2D c, String t, Color[] material, double lift, double seconds)
+	{
+		Color body = material[0];
+		Color bodyLight = material[1];
+		Color band = material[2];
+		Graphics2D lid = (Graphics2D) c.create();
+		double hingeY = chestHinge[1];
+		lid.translate(0, hingeY - 18 * lift);
+		lid.scale(1, Math.max(0.05, 1 - lift * 0.9));
+		lid.translate(0, -hingeY);
+		paintBody(lid, chestLid, t, body, bodyLight, seconds, true);
+		Shape lidClip = lid.getClip();
+		lid.clip(chestLid);
+		lid.setColor(band);
+		lid.fill(new Rectangle2D.Double(14, 8, 6, 18));
+		lid.fill(new Rectangle2D.Double(44, 8, 6, 18));
+		rivets(lid, t, 8, 26);
+		lid.setClip(lidClip);
+		if ("gold".equals(t))
+		{
+			Path2D curl = SvgPath.parse("M20 18 C22 12 28 12 28 16");
+			lid.setColor(new Color(0xFFF1B8));
+			lid.setStroke(new BasicStroke(1.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+			lid.draw(curl);
+			AffineTransform mirror = new AffineTransform(-1, 0, 0, 1, 64, 0);
+			lid.draw(mirror.createTransformedShape(curl));
+		}
+		lid.setColor(alpha(ink, 0.9));
+		lid.setStroke(ONE);
+		lid.draw(chestLid);
+		lid.dispose();
+	}
+
+	private void openLid(Graphics2D c, String t, Color[] material, double grow, double seconds, Color light)
+	{
+		if (grow <= 0)
+		{
+			return;
+		}
+		boolean prismatic = "prismatic".equals(t);
+		Graphics2D lid = (Graphics2D) c.create();
+		lid.translate(0, 23.5);
+		lid.scale(1, grow);
+		lid.translate(0, -23.5);
+		if (prismatic)
+		{
+			lid.setColor(new Color(0x3B3350));
+		}
+		else
+		{
+			lid.setPaint(new GradientPaint(0, 0.5f, material[1], 0, 23.5f, material[4]));
+		}
+		lid.fill(openShell);
+		lid.setPaint(new GradientPaint(0, 3.8f, ink, 0, 23f, alpha(material[0], 0.9)));
+		lid.fill(openLining);
+		if (prismatic)
+		{
+			double hue = (seconds * 1000 % 6000) / 6000.0 * 360;
+			lid.setStroke(FACET_EDGE);
+			for (int i = 0; i < openFacets.length; i++)
+			{
+				lid.setColor(alpha(hsl(hue + i * 60, .85, .55), 0.5));
+				lid.fill(openFacets[i]);
+				lid.setColor(new Color(255, 255, 255, 128));
+				lid.draw(openFacets[i]);
+			}
+		}
+		Shape clip = lid.getClip();
+		lid.clip(openLining);
+		lid.setPaint(new RadialGradientPaint(new Point2D.Double(32, 23), 22f, new float[]{0f, 1f}, new Color[]{alpha(light, 0.6 * grow), alpha(light, 0)}));
+		lid.fill(openLining.getBounds2D());
+		lid.setClip(clip);
+		lid.setColor(material[2]);
+		for (Path2D.Float band : openBands)
+		{
+			lid.fill(band);
+		}
+		lid.setStroke(ONE);
+		lid.setColor(alpha(ink, 0.9));
+		for (Path2D.Float band : openBands)
+		{
+			lid.draw(band);
+		}
+		lid.draw(openShell);
+		lid.draw(openLining);
+		lid.setColor(new Color(255, 255, 255, 140));
+		lid.draw(openLip);
+		lid.dispose();
 	}
 
 	private Color[] chestMaterial(String tier, double seconds)
@@ -660,25 +776,68 @@ public final class RewardsArt
 
 	public void medallion(Graphics2D g, String metalName, String family, double x, double y, double size, double spin, double seconds)
 	{
+		Color[] metal = tokens.metal(metalName);
+		Color ring = metal[1] != null ? metal[1] : hsl((seconds * 1000 % 6000) / 6000.0 * 360, .7, .6);
+		Graphics2D m = medallionDisc(g, metal[0], ring, metal[2], x, y, size, spin);
+		m.setColor(Color.WHITE);
+		m.setStroke(GLYPH);
+		glyph(m, family);
+		m.dispose();
+	}
+
+	public void monthlyMedallion(Graphics2D g, int month, double x, double y, double size, double spin)
+	{
+		int index = Math.floorMod(month, monthGlyphOrder.length);
+		int[] hues = tokens.monthHues();
+		double hue = hues[Math.floorMod(month, hues.length)];
+		Graphics2D m = medallionDisc(g, hsl(hue, .7, .75), hsl(hue, .7, .55), hsl(hue, .7, .35), x, y, size, spin);
+		Path2D.Float[] glyph = monthGlyphs[index];
+		Color fill = "frost".equals(monthGlyphOrder[index]) ? iceHi : spark;
+		if (glyph[2] != null && monthFillUnder[index])
+		{
+			m.setColor(fill);
+			m.fill(glyph[2]);
+		}
+		m.setColor(Color.WHITE);
+		if (glyph[0] != null)
+		{
+			m.setStroke(GLYPH);
+			m.draw(glyph[0]);
+		}
+		if (glyph[1] != null)
+		{
+			m.setStroke(GLYPH_THIN);
+			m.draw(glyph[1]);
+		}
+		if (glyph[2] != null && !monthFillUnder[index])
+		{
+			m.setColor(fill);
+			m.fill(glyph[2]);
+		}
+		m.dispose();
+	}
+
+	String monthGlyph(int month)
+	{
+		return monthGlyphOrder[Math.floorMod(month, monthGlyphOrder.length)];
+	}
+
+	private Graphics2D medallionDisc(Graphics2D g, Color light, Color ring, Color dark, double x, double y, double size, double spin)
+	{
 		Graphics2D m = (Graphics2D) g.create();
 		smooth(m);
 		m.translate(x + size / 2, y + size / 2);
 		m.scale(Math.max(0.04, Math.abs(spin)) * size / 64.0, size / 64.0);
 		m.translate(-32, -32);
-		Color[] metal = tokens.metal(metalName);
-		Color ring = metal[1] != null ? metal[1] : hsl((seconds * 1000 % 6000) / 6000.0 * 360, .7, .6);
 		m.setPaint(new RadialGradientPaint(new Point2D.Double(26, 24), 25f, new float[]{0f, 1f}, new Color[]{panelHi, panel}));
 		m.fill(new Ellipse2D.Double(7, 7, 50, 50));
-		m.setPaint(new GradientPaint(4, 4, metal[0], 60, 60, metal[2]));
+		m.setPaint(new GradientPaint(4, 4, light, 60, 60, dark));
 		m.setStroke(new BasicStroke(4f));
 		m.draw(new Ellipse2D.Double(2, 2, 60, 60));
 		m.setColor(ring);
 		m.setStroke(ONE);
 		m.draw(new Ellipse2D.Double(4, 4, 56, 56));
-		m.setColor(Color.WHITE);
-		m.setStroke(GLYPH);
-		glyph(m, family);
-		m.dispose();
+		return m;
 	}
 
 	private void glyph(Graphics2D m, String family)
