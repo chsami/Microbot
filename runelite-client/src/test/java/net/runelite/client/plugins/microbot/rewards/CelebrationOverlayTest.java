@@ -106,6 +106,23 @@ public class CelebrationOverlayTest
 	private final AtomicLong clock = new AtomicLong(1_000_000_000L);
 	private final CelebrationOverlay overlay = new CelebrationOverlay(queue, host, () -> new Rectangle(0, 0, W, H), clock::get, () -> GameAssets.NONE);
 
+	private static int paintedRows(BufferedImage image)
+	{
+		int rows = 0;
+		for (int y = 0; y < image.getHeight(); y++)
+		{
+			for (int x = 0; x < image.getWidth(); x++)
+			{
+				if ((image.getRGB(x, y) >>> 24) > 0)
+				{
+					rows++;
+					break;
+				}
+			}
+		}
+		return rows;
+	}
+
 	private static int painted(BufferedImage image)
 	{
 		int count = 0;
@@ -165,13 +182,14 @@ public class CelebrationOverlayTest
 	{
 		offer(parsed("c1", "daily_goal", "client", 3, "2026-12-04T20:59:59Z", "{'sparks': 45, 'goal': 40}"));
 		BufferedImage first = frame();
-		assertTrue("the popup appears whole on its first frame like a game interface", painted(first) > 300);
+		assertEquals("the popup opens from a thin line like the game popup", 2, paintedRows(first));
 		assertEquals(List.of("daily_goal:FULL"), host.started);
-		clock.addAndGet(700_000_000L);
+		clock.addAndGet(1_500_000_000L);
 		BufferedImage image = frame();
 		assertTrue("the popup sits at the top of the game view", (image.getRGB(W / 2, OsrsScene.POPUP_TOP + 4) >>> 24) == 255);
 		assertEquals("a minor moment leaves the middle of the game alone", 0, image.getRGB(W / 2, H / 2) >>> 24);
-		clock.addAndGet(3_000_000_000L);
+		assertTrue("the popup is fully open after its opening steps", painted(image) > 300);
+		clock.addAndGet(4_400_000_000L);
 		frame();
 		assertEquals(List.of("c1:FULL"), host.finished);
 		assertTrue(overlay.holdsResources());
@@ -238,11 +256,23 @@ public class CelebrationOverlayTest
 		host.script = true;
 		offer(parsed("c1", "streak_milestone", "client", 1, "2026-12-04T20:59:59Z", "{'days': 30}"));
 		frame();
-		clock.addAndGet(600_000_000L);
+		clock.addAndGet(1_500_000_000L);
 		BufferedImage image = frame();
 		assertEquals(List.of("streak_milestone:TOAST"), host.started);
 		assertEquals("nothing covers the middle of the game", 0, image.getRGB(W / 2, H / 2) >>> 24);
 		assertTrue(painted(image) > 50);
+	}
+
+	@Test
+	public void aScriptStartingKeepsAnOpenPopupOpen()
+	{
+		offer(parsed("c1", "daily_goal", "client", 3, "2026-12-04T20:59:59Z", "{'sparks': 45, 'goal': 40}"));
+		frame();
+		clock.addAndGet(2_000_000_000L);
+		int open = paintedRows(frame());
+		assertTrue("fully open before the script starts: " + open, open > 40);
+		host.script = true;
+		assertEquals("the popup does not close and reopen when a script starts", open, paintedRows(frame()));
 	}
 
 	@Test
@@ -282,7 +312,7 @@ public class CelebrationOverlayTest
 		for (int i = 0; i < 3; i++)
 		{
 			frame();
-			clock.addAndGet(2_300_000_000L);
+			clock.addAndGet(5_100_000_000L);
 			frame();
 		}
 		frame();

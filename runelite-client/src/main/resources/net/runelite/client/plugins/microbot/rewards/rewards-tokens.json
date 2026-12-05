@@ -1682,8 +1682,8 @@
         "titleBaseline": 22,
         "firstLineBaseline": 42,
         "lineStep": 12,
-        "durationMs": "v2 minorSlot.durationMs",
-        "enter": "appears whole (no slide/fade), leaves whole; like the CA popup"
+        "durationMs": "v2 minorSlot.durationMs held fully open, plus 1400 ms to open and 1400 ms to close",
+        "enter": "opens like the game CA popup: a 2 px line widens from the centre over 45 cycles of 20 ms, then opens out over 25 cycles; the same in reverse at the end; reduced appears whole"
       },
       "window": {
         "w": 300,
@@ -1702,14 +1702,14 @@
         "hero": {
           "flame": [112, 128, "flame 60"],
           "casket": [92, 126, "casket 3x"],
-          "kite": [84, 122, "kiteshield 3x"],
+          "kite": [84, 110, "kiteshield 3x"],
           "medallion": [100, 140, "month medallion 64"]
         },
         "number": {"font": "quillCapsLarge", "cx": 256, "baseline": 196},
         "numberWord": {"font": "quillMedium", "cx": 256, "baseline": 214},
         "rightArt": {"milestone": "reward casket 3x at (318, 112)", "promotion": "trophy 3x at (340, 168)", "chest": "rosette (full 512x334 overlay)"},
         "lines": [244, 262],
-        "bit": {"size": 64, "at": [66, 206]},
+        "bit": {"size": 64, "at": [66, 212]},
         "button": {"w": 120, "h": 24, "at": [196, 276]},
         "close": [419, 59]
       },

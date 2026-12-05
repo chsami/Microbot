@@ -385,7 +385,7 @@ final class RewardsPanel extends PluginPanel
 		g.drawImage(art.flame(s.flameTier, 20, System.nanoTime() / 1e6), 0, fy, null);
 		text.draw(g, s.streak + " day streak", 22, fy + 12, OsrsText.Face.B12, OsrsUi.YELLOW, OsrsUi.SHADOW, OsrsText.Align.LEFT);
 		String sub = "Longest " + s.longest + " · " + todayLine(s);
-		text.draw(g, text.fit(sub, OsrsText.Face.P11, w - 22), 22, fy + 25, OsrsText.Face.P11, s.atRisk ? OsrsUi.RED : MUTED, OsrsUi.SHADOW, OsrsText.Align.LEFT);
+		text.draw(g, text.fit(sub, OsrsText.Face.P11, w - 22), 22, fy + 25, OsrsText.Face.P11, s.atRisk ? OsrsUi.WARN : MUTED, OsrsUi.SHADOW, OsrsText.Align.LEFT);
 		BufferedImage cube = art.freeze();
 		int slots = Math.max(1, s.maxFreezes);
 		for (int i = 0; i < slots; i++)
@@ -490,7 +490,7 @@ final class RewardsPanel extends PluginPanel
 		text.draw(g, s.todaySparks + " / " + s.goal + " Sparks", w, y + 10, OsrsText.Face.P11, OsrsUi.WHITE, OsrsUi.SHADOW, OsrsText.Align.RIGHT);
 		OsrsUi.bar(g, 0, y + 13, w, 8, s.goal <= 0 ? 0 : s.todaySparks / (double) s.goal);
 		boolean warn = s.atRisk || s.goalMet && !s.humanSeen;
-		text.draw(g, text.fit(goalNote(s), OsrsText.Face.P11, w), 0, y + 32, OsrsText.Face.P11, warn ? OsrsUi.RED : s.goalMet ? OsrsUi.GREEN : MUTED, OsrsUi.SHADOW,
+		text.draw(g, text.fit(goalNote(s), OsrsText.Face.P11, w), 0, y + 32, OsrsText.Face.P11, warn ? OsrsUi.WARN : s.goalMet ? OsrsUi.GREEN : MUTED, OsrsUi.SHADOW,
 			OsrsText.Align.LEFT);
 		y += 36;
 		if (!s.boosts.isEmpty())
@@ -625,7 +625,7 @@ final class RewardsPanel extends PluginPanel
 		{
 			return;
 		}
-		lines(g, repairLines(s, w), 0, 10, OsrsUi.RED);
+		lines(g, repairLines(s, w), 0, 10, OsrsUi.WARN);
 	}
 
 	private int nextHeight(RewardsState s, int w)
@@ -732,7 +732,7 @@ final class RewardsPanel extends PluginPanel
 		text.draw(g, text.fit(head, OsrsText.Face.B12, w - 38), 36, 13, OsrsText.Face.B12, OsrsUi.ORANGE, OsrsUi.SHADOW, OsrsText.Align.LEFT);
 		if (l.ranked)
 		{
-			Color zc = "promote".equals(l.zone) ? OsrsUi.GREEN : "demote".equals(l.zone) ? OsrsUi.RED : OsrsUi.WHITE;
+			Color zc = "promote".equals(l.zone) ? OsrsUi.GREEN : "demote".equals(l.zone) ? OsrsUi.WARN : OsrsUi.WHITE;
 			text.draw(g, zone(l.zone), 36, 26, OsrsText.Face.P11, zc, OsrsUi.SHADOW, OsrsText.Align.LEFT);
 		}
 		int y = 36;
@@ -841,7 +841,7 @@ final class RewardsPanel extends PluginPanel
 		}
 		if (!dashboardNote.isEmpty())
 		{
-			lines(g, text.wrap(dashboardNote, OsrsText.Face.P11, w, 2), 0, y, OsrsUi.RED);
+			lines(g, text.wrap(dashboardNote, OsrsText.Face.P11, w, 2), 0, y, OsrsUi.WARN);
 		}
 	}
 
@@ -1000,7 +1000,7 @@ final class RewardsPanel extends PluginPanel
 			reminderAnswered = false;
 			reminderRow.setVisible(true);
 			reminderNote = reminderOnWanted ? "Couldn't turn the reminder on, try again" : "Couldn't reach Microbot, try again";
-			reminderNoteColour = OsrsUi.RED;
+			reminderNoteColour = OsrsUi.WARN;
 		}
 		goal.refresh();
 		revalidate();

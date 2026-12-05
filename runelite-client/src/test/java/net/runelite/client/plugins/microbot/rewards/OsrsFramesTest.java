@@ -196,14 +196,14 @@ public class OsrsFramesTest
 		m.put("mid-league-unranked", new Object[]{parsed("m3", "league_result", "server", 1, AT, "{'week': '2026-W48', 'tier': 'bronze', 'result': 'unranked'}"), 1500.0});
 		m.put("mid-streak-lost", new Object[]{parsed("m4", "streak_lost", "server", 2, AT, "{'lost': 23, 'repairUntil': '2026-12-06T23:00:00Z'}"), 1500.0});
 		m.put("mid-streak-repaired", new Object[]{parsed("m5", "streak_repaired", "client", 2, AT, "{'streak': 23}"), 1500.0});
-		m.put("minor-daily-goal", new Object[]{parsed("n1", "daily_goal", "client", 3, AT, "{'sparks': 45, 'goal': 40}"), 1000.0});
-		m.put("minor-streak-extended", new Object[]{parsed("n2", "streak_extended", "client", 2, AT, "{'from': 23, 'to': 24, 'flameTier': 'blaze', 'tierChanged': false}"), 1000.0});
-		m.put("minor-quest-complete", new Object[]{parsed("n3", "quest_complete", "client", 3, AT, "{'slot': 2, 'key': 'manual_start', 'chestId': 'ch_13', 'chestTier': 'iron', 'allDone': false}"), 1000.0});
-		m.put("minor-freeze-used", new Object[]{parsed("n4", "freeze_used", "server", 2, AT, "{'day': '2026-12-03', 'streak': 23, 'freezesLeft': 1}"), 1000.0});
-		m.put("minor-boost-started", new Object[]{parsed("n5", "boost_started", "client", 4, AT, "{'kind': 'spark2x', 'endsAt': '2026-12-04T21:14:59Z', 'reason': 'chest'}"), 1000.0});
-		m.put("minor-prism-rain", new Object[]{parsed("n6", "prism_rain", "server", 4, AT, "{'amount': 40, 'reason': 'admin'}"), 1000.0});
-		m.put("minor-achievement", new Object[]{parsed("n7", "achievement_tier", "server", 2, AT, "{'family': 'woodcutting', 'tier': 2, 'title': 'Woodcutter', 'prisms': 30}"), 1000.0});
-		m.put("minor-chest-ready", new Object[]{parsed("n8", "chest_ready", "server", 5, AT, "{'chestId': 'ch_20', 'tier': 'gold'}"), 1000.0});
+		m.put("minor-daily-goal", new Object[]{parsed("n1", "daily_goal", "client", 3, AT, "{'sparks': 45, 'goal': 40}"), 2000.0});
+		m.put("minor-streak-extended", new Object[]{parsed("n2", "streak_extended", "client", 2, AT, "{'from': 23, 'to': 24, 'flameTier': 'blaze', 'tierChanged': false}"), 2000.0});
+		m.put("minor-quest-complete", new Object[]{parsed("n3", "quest_complete", "client", 3, AT, "{'slot': 2, 'key': 'manual_start', 'chestId': 'ch_13', 'chestTier': 'iron', 'allDone': false}"), 2000.0});
+		m.put("minor-freeze-used", new Object[]{parsed("n4", "freeze_used", "server", 2, AT, "{'day': '2026-12-03', 'streak': 23, 'freezesLeft': 1}"), 2000.0});
+		m.put("minor-boost-started", new Object[]{parsed("n5", "boost_started", "client", 4, AT, "{'kind': 'spark2x', 'endsAt': '2026-12-04T21:14:59Z', 'reason': 'chest'}"), 2000.0});
+		m.put("minor-prism-rain", new Object[]{parsed("n6", "prism_rain", "server", 4, AT, "{'amount': 40, 'reason': 'admin'}"), 2000.0});
+		m.put("minor-achievement", new Object[]{parsed("n7", "achievement_tier", "server", 2, AT, "{'family': 'woodcutting', 'tier': 2, 'title': 'Woodcutter', 'prisms': 30}"), 2000.0});
+		m.put("minor-chest-ready", new Object[]{parsed("n8", "chest_ready", "server", 5, AT, "{'chestId': 'ch_20', 'tier': 'gold'}"), 2000.0});
 		return m;
 	}
 
@@ -334,6 +334,206 @@ public class OsrsFramesTest
 			BufferedImage late = render(GameAssets.NONE, c, state, OsrsScene.Mode.CALM, FIXED, 2000);
 			assertNull(key + " frames at 400 and 2000 ms are identical", changed(early, late));
 		}
+	}
+
+	@Test
+	public void noScrollTextRunsUnderBit() throws IOException
+	{
+		RewardsState state = state();
+		for (Object[] variant : variants())
+		{
+			GameAssets assets = (GameAssets) variant[1];
+			for (Map.Entry<String, Object[]> e : moments().entrySet())
+			{
+				Celebration c = (Celebration) e.getValue()[0];
+				if (OsrsScene.size(RewardsTokens.get(), c) != OsrsScene.Size.BIG)
+				{
+					continue;
+				}
+				for (OsrsScene.Mode mode : new OsrsScene.Mode[]{OsrsScene.Mode.FULL, OsrsScene.Mode.CALM})
+				{
+					for (double ms : new double[]{(Double) e.getValue()[1], 1500, 2400})
+					{
+						OsrsScene scene = new OsrsScene(c, state, mode, PixelArt.get(), new OsrsUi(assets), null);
+						BufferedImage image = game(FIXED);
+						Graphics2D g = image.createGraphics();
+						scene.draw(g, FIXED, ms);
+						g.dispose();
+						if (scene.bitBox.isEmpty())
+						{
+							continue;
+						}
+						assertFalse(e.getKey() + " records its scroll text", scene.inked.isEmpty());
+						for (Rectangle run : scene.inked)
+						{
+							assertFalse(e.getKey() + " " + variant[0] + " " + mode + " at " + ms + ": text " + run + " runs under Bit " + scene.bitBox, run.intersects(scene.bitBox));
+						}
+					}
+				}
+			}
+		}
+	}
+
+	@Test
+	public void theWelcomeLineWrapsBesideBitInsteadOfUnderIt()
+	{
+		Celebration c = (Celebration) moments().get("big-welcome")[0];
+		OsrsScene scene = new OsrsScene(c, state(), OsrsScene.Mode.CALM, PixelArt.get(), new OsrsUi(GameAssets.NONE), null);
+		Graphics2D g = game(FIXED).createGraphics();
+		scene.draw(g, FIXED, 0);
+		g.dispose();
+		int x = (W - OsrsScene.SCROLL_W) / 2;
+		int lines = 0;
+		for (Rectangle run : scene.inked)
+		{
+			if (run.y + run.height > (H - OsrsScene.SCROLL_H) / 2 + 230)
+			{
+				lines++;
+				assertTrue("line starts right of Bit: " + run, run.x >= x + OsrsScene.TEXT_LEFT);
+			}
+		}
+		assertEquals("the first-item line wraps onto the two lower scroll lines", 2, lines);
+	}
+
+	@Test
+	public void thePopupOpensAndClosesLikeTheGamePopup() throws IOException
+	{
+		RewardsState state = state();
+		Celebration c = (Celebration) moments().get("minor-daily-goal")[0];
+		OsrsScene scene = new OsrsScene(c, state, OsrsScene.Mode.FULL, PixelArt.get(), new OsrsUi(GameAssets.NONE), null);
+		assertEquals("the open and close come on top of the hold", RewardsTokens.get().num(0, "durationMs", "daily_goal") + 2 * OsrsScene.POPUP_IN_MS, scene.duration(), 0.01);
+		Rectangle full = box(scene, OsrsScene.POPUP_IN_MS + 500);
+		Rectangle first = box(scene, 0);
+		assertEquals("the popup starts as a thin line", 2, first.height);
+		assertTrue("the line starts narrow: " + first, first.width < full.width / 4);
+		assertEquals("the line grows from the centre", full.x + full.width / 2, first.x + first.width / 2, 1);
+		Rectangle wide = box(scene, OsrsScene.POPUP_GROW_MS - 1);
+		assertEquals("the line stays thin while it widens", 2, wide.height);
+		assertTrue("the line widens", wide.width > first.width);
+		Rectangle opening = box(scene, OsrsScene.POPUP_GROW_MS + OsrsScene.POPUP_OPEN_MS / 2);
+		assertEquals("full width before it opens down", full.width, opening.width);
+		assertTrue("it opens out from the line: " + opening, opening.height > 2 && opening.height < full.height);
+		assertEquals("fully open at the top of the view", OsrsScene.POPUP_TOP, full.y);
+		assertEquals("open until the close starts", full, box(scene, scene.duration() - OsrsScene.POPUP_IN_MS - 1));
+		Rectangle closing = box(scene, scene.duration() - 1);
+		assertEquals("it closes back to a thin line", 2, closing.height);
+		assertTrue("and narrows away: " + closing, closing.width < full.width / 4);
+		for (int ms = 0; ms < scene.duration(); ms += OsrsScene.POPUP_STEP_MS)
+		{
+			Rectangle b = box(scene, ms);
+			assertTrue("every step stays inside the popup: " + b + " at " + ms, full.contains(b));
+		}
+		OsrsScene calm = new OsrsScene(c, state, OsrsScene.Mode.CALM, PixelArt.get(), new OsrsUi(GameAssets.NONE), null);
+		assertEquals(OsrsScene.CALM_MS, calm.duration());
+		Rectangle still = box(calm, 0);
+		assertEquals("reduced shows the whole popup at once", full.height, still.height);
+		assertEquals("reduced keeps it whole until it goes", still, box(calm, calm.duration() - 1));
+		OsrsScene toast = new OsrsScene(c, state, OsrsScene.Mode.TOAST, PixelArt.get(), new OsrsUi(GameAssets.NONE), null);
+		assertEquals("the script-running popup opens the same way", 2, box(toast, 0).height);
+		BufferedImage early = render(GameAssets.NONE, c, state, OsrsScene.Mode.FULL, FIXED, 0);
+		Rectangle drawn = changed(game(FIXED), early);
+		assertNotNull("the first frame shows the line", drawn);
+		assertTrue("nothing outside the line is drawn: " + drawn, drawn.height <= 2);
+		for (Object[] variant : variants())
+		{
+			Path dir = out((String) variant[0]);
+			if (dir == null)
+			{
+				continue;
+			}
+			for (int ms : new int[]{0, 300, 600, 900, 1150, 1500})
+			{
+				ImageIO.write(render((GameAssets) variant[1], c, state, OsrsScene.Mode.FULL, FIXED, ms), "png", dir.resolve("popup-open-" + ms + "ms.png").toFile());
+			}
+			ImageIO.write(render((GameAssets) variant[1], c, state, OsrsScene.Mode.FULL, FIXED, scene.duration() - 1150), "png", dir.resolve("popup-closing-1150ms-left.png").toFile());
+			ImageIO.write(render((GameAssets) variant[1], c, state, OsrsScene.Mode.FULL, FIXED, scene.duration() - 400), "png", dir.resolve("popup-closing-400ms-left.png").toFile());
+			ImageIO.write(render((GameAssets) variant[1], c, state, OsrsScene.Mode.CALM, FIXED, 0), "png", dir.resolve("popup-reduced-0ms.png").toFile());
+		}
+	}
+
+	private static Rectangle box(OsrsScene scene, double ms)
+	{
+		Graphics2D g = game(FIXED).createGraphics();
+		assertTrue("still showing at " + ms, scene.draw(g, FIXED, ms));
+		g.dispose();
+		return new Rectangle(scene.popupBox);
+	}
+
+	@Test
+	public void panelWarningsReadOnTheStone()
+	{
+		assertTrue("warning text contrast " + contrast(OsrsUi.WARN, OsrsUi.STONE), contrast(OsrsUi.WARN, OsrsUi.STONE) >= 4.5);
+	}
+
+	private static double contrast(Color a, Color b)
+	{
+		double la = luminance(a);
+		double lb = luminance(b);
+		return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+	}
+
+	private static double luminance(Color c)
+	{
+		double[] v = {c.getRed() / 255.0, c.getGreen() / 255.0, c.getBlue() / 255.0};
+		for (int i = 0; i < 3; i++)
+		{
+			v[i] = v[i] <= 0.03928 ? v[i] / 12.92 : Math.pow((v[i] + 0.055) / 1.055, 2.4);
+		}
+		return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+	}
+
+	@Test
+	public void bitStandsClearOfTheScrollArt() throws IOException
+	{
+		RewardsState state = state();
+		for (Object[] variant : variants())
+		{
+			GameAssets assets = (GameAssets) variant[1];
+			for (Map.Entry<String, Object[]> e : moments().entrySet())
+			{
+				Celebration c = (Celebration) e.getValue()[0];
+				if (OsrsScene.size(RewardsTokens.get(), c) != OsrsScene.Size.BIG)
+				{
+					continue;
+				}
+				for (double ms : new double[]{(Double) e.getValue()[1], 1500, 2400, 4000})
+				{
+					OsrsScene scene = new OsrsScene(c, state, OsrsScene.Mode.FULL, PixelArt.get(), new OsrsUi(assets), null);
+					Graphics2D g = game(FIXED).createGraphics();
+					boolean showing = scene.draw(g, FIXED, ms);
+					g.dispose();
+					if (!showing || scene.bitImage == null)
+					{
+						continue;
+					}
+					for (OsrsScene.Placed art : scene.placed)
+					{
+						assertFalse(e.getKey() + " " + variant[0] + " at " + ms + ": Bit touches the art at " + art.x + "," + art.y, touches(scene.bitImage, scene.bitBox.x, scene.bitBox.y, art));
+					}
+				}
+			}
+		}
+	}
+
+	private static boolean touches(BufferedImage bit, int bx, int by, OsrsScene.Placed art)
+	{
+		for (int y = 0; y < bit.getHeight(); y++)
+		{
+			for (int x = 0; x < bit.getWidth(); x++)
+			{
+				if ((bit.getRGB(x, y) >>> 24) == 0)
+				{
+					continue;
+				}
+				int ax = bx + x - art.x;
+				int ay = by + y - art.y;
+				if (ax >= 0 && ay >= 0 && ax < art.image.getWidth() && ay < art.image.getHeight() && (art.image.getRGB(ax, ay) >>> 24) != 0)
+				{
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	@Test

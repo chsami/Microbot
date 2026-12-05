@@ -36,6 +36,16 @@ final class OsrsScene
 	static final int CRIT_END = 1400;
 	static final int CRIT_FLASH = 100;
 	static final int SHAKE_STEP = 60;
+	static final int BIT_X = 66;
+	static final int BIT_Y = 212;
+	static final int BIT_PX = 64;
+	static final int TEXT_LEFT = BIT_X + BIT_PX + 6;
+	static final int TROPHY_X = 352;
+	static final int POPUP_STEP_MS = 20;
+	static final int POPUP_GROW_MS = 900;
+	static final int POPUP_OPEN_MS = 500;
+	static final int POPUP_IN_MS = POPUP_GROW_MS + POPUP_OPEN_MS;
+	static final int POPUP_EDGE = 7;
 
 	final Celebration c;
 	final Mode mode;
@@ -53,6 +63,25 @@ final class OsrsScene
 	private final Ease outExpo;
 	private final long duration;
 	private boolean calmed;
+	final List<Rectangle> inked = new ArrayList<>();
+	final Rectangle bitBox = new Rectangle();
+	final Rectangle popupBox = new Rectangle();
+	final List<Placed> placed = new ArrayList<>();
+	BufferedImage bitImage;
+
+	static final class Placed
+	{
+		final BufferedImage image;
+		final int x;
+		final int y;
+
+		Placed(BufferedImage image, int x, int y)
+		{
+			this.image = image;
+			this.x = x;
+			this.y = y;
+		}
+	}
 
 	OsrsScene(Celebration c, RewardsState state, Mode mode, PixelArt art, OsrsUi ui, String override)
 	{
@@ -138,9 +167,10 @@ final class OsrsScene
 
 	private long computeDuration()
 	{
+		long open = size == Size.MINOR && mode != Mode.CALM ? 2L * POPUP_IN_MS : 0;
 		if (mode == Mode.TOAST || override != null)
 		{
-			return TOAST_MS;
+			return TOAST_MS + open;
 		}
 		if (mode == Mode.CALM)
 		{
@@ -153,7 +183,7 @@ final class OsrsScene
 			case MID:
 				return (long) tokens.num(3200, "midMoment", "durationMs", c.kind);
 			default:
-				return (long) tokens.num(tokens.num(3000, "durationMs", c.kind), "minorSlot", "durationMs", c.kind);
+				return (long) tokens.num(tokens.num(3000, "durationMs", c.kind), "minorSlot", "durationMs", c.kind) + open;
 		}
 	}
 
@@ -187,6 +217,10 @@ final class OsrsScene
 		g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
 		g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
 		g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_OFF);
+		inked.clear();
+		placed.clear();
+		bitBox.setBounds(0, 0, 0, 0);
+		bitImage = null;
 		try
 		{
 			switch (size)
@@ -198,7 +232,7 @@ final class OsrsScene
 					window(g, view, settled(ms));
 					break;
 				default:
-					popup(g, view, settled(ms));
+					popup(g, view, settled(ms), ms);
 			}
 		}
 		finally
@@ -329,7 +363,30 @@ final class OsrsScene
 		}
 	}
 
-	private void popup(Graphics2D g, Rectangle view, double ms)
+	Rectangle popupOpening(int w, int h, double ms)
+	{
+		double edge = Math.min(ms, duration - ms);
+		if (mode == Mode.CALM || calmed || edge >= POPUP_IN_MS)
+		{
+			return new Rectangle(0, 0, w, h);
+		}
+		int cycle = (int) Math.max(0, Math.floor(edge / POPUP_STEP_MS));
+		int growCycles = POPUP_GROW_MS / POPUP_STEP_MS;
+		int openCycles = POPUP_OPEN_MS / POPUP_STEP_MS;
+		int bw = w;
+		int bh = 2;
+		if (cycle < growCycles)
+		{
+			bw = Math.min(w, (int) Math.ceil(w * (cycle + 1) / (double) growCycles / 2) * 2);
+		}
+		else
+		{
+			bh = Math.min(h, 2 + (int) Math.ceil((h - 2) * (cycle - growCycles + 1) / (double) openCycles / 2) * 2);
+		}
+		return new Rectangle((w - bw) / 2, (h - bh) / 2, bw, bh);
+	}
+
+	private void popup(Graphics2D frame, Rectangle view, double ms, double raw)
 	{
 		Popup p = popupContent(ms);
 		int titleW = text.width("<u=ff981f>" + p.title, OsrsText.Face.B12);
@@ -343,7 +400,28 @@ final class OsrsScene
 		int h = Math.max(60, 8 + 20 + 6 + 12 * p.lines.size() + (p.pips >= 0 ? 10 : 0) + 8);
 		int x = view.x + (view.width - w) / 2;
 		int y = view.y + POPUP_TOP;
-		ui.notification(g, x, y, w, h);
+		Rectangle open = popupOpening(w, h, raw);
+		open.translate(x, y);
+		popupBox.setBounds(open);
+		Graphics2D g = (Graphics2D) frame.create();
+		try
+		{
+			g.clipRect(open.x, open.y, open.width, open.height);
+			popupBody(g, p, x, y, w, h, left, right, open);
+		}
+		finally
+		{
+			g.dispose();
+		}
+	}
+
+	private void popupBody(Graphics2D g, Popup p, int x, int y, int w, int h, int left, int right, Rectangle open)
+	{
+		ui.notification(g, open.x, open.y, open.width, open.height);
+		if (open.width < w || open.height < h)
+		{
+			g.clipRect(open.x + POPUP_EDGE, open.y + POPUP_EDGE, open.width - 2 * POPUP_EDGE, open.height - 2 * POPUP_EDGE);
+		}
 		int bx0 = p.icon == null ? 8 : left - 4;
 		int bx1 = p.right == null ? w - 8 : w - right + 4;
 		OsrsUi.widgetBox(g, x + bx0, y + 8, bx1 - bx0, 20);
@@ -547,11 +625,11 @@ final class OsrsScene
 				welcome(g, x, y, ms, sparkles);
 				fallbackPose = PixelArt.Pose.WAVE;
 		}
-		drawBit(g, fallbackPose, 64, x + 66, y + 206, ms);
+		drawBit(g, fallbackPose, BIT_PX, x + BIT_X, y + BIT_Y, ms);
 		ui.close(g, OsrsUi.SCROLL_CLOSE, x + 419, y + 59);
 		if (hint != null)
 		{
-			text.draw(g, hint, x + 256, y + 281, OsrsText.Face.P11, OsrsUi.INK, null, OsrsText.Align.CENTER);
+			ink(g, text.fit(hint, OsrsText.Face.P11, band(256)), x + 256, y + 281, OsrsText.Face.P11, OsrsUi.INK, null, OsrsText.Align.CENTER);
 		}
 		if (!still())
 		{
@@ -561,8 +639,8 @@ final class OsrsScene
 
 	private void head(Graphics2D g, int x, int y, String head, String title)
 	{
-		text.draw(g, head, x + 256, y + 86, OsrsText.Face.QUILL8, OsrsUi.INK, null, OsrsText.Align.CENTER);
-		text.draw(g, text.fit(title, OsrsText.Face.P12, 340), x + 256, y + 106, OsrsText.Face.P12, OsrsUi.INK2, null, OsrsText.Align.CENTER);
+		ink(g, head, x + 256, y + 86, OsrsText.Face.QUILL8, OsrsUi.INK, null, OsrsText.Align.CENTER);
+		ink(g, text.fit(title, OsrsText.Face.P12, 340), x + 256, y + 106, OsrsText.Face.P12, OsrsUi.INK2, null, OsrsText.Align.CENTER);
 	}
 
 	private void milestone(Graphics2D g, int x, int y, double ms, List<int[]> sparkles)
@@ -572,24 +650,24 @@ final class OsrsScene
 		String tier = c.text("flameTier") == null ? PixelArt.flameTier((int) days) : c.text("flameTier");
 		if (ms >= 150)
 		{
-			g.drawImage(art.flame(tier, 60, ms), x + 112, y + 128, null);
+			place(g, art.flame(tier, 60, ms), x + 112, y + 128);
 		}
 		long shown = ms >= 1750 ? days : ms < 850 ? 0 : Math.round(days * outExpo.at((ms - 850) / 900.0));
 		bigNumber(g, String.valueOf(shown), x + 256, y + 196);
-		text.draw(g, "day streak", x + 256, y + 214, OsrsText.Face.QUILL_MED, OsrsUi.INK, null, OsrsText.Align.CENTER);
+		ink(g, "day streak", x + 256, y + 214, OsrsText.Face.QUILL_MED, OsrsUi.INK, null, OsrsText.Align.CENTER);
 		String chestTier = milestoneChestTier();
 		if (chestTier != null && ms >= 2050)
 		{
-			g.drawImage(casket(chestTier, 3), x + 318, y + 112, null);
+			place(g, casket(chestTier, 3), x + 318, y + 112);
 		}
 		String reward = milestoneReward(chestTier);
 		if (reward != null)
 		{
-			text.draw(g, reward, x + 256, y + 244, OsrsText.Face.P12, OsrsUi.INK2, null, OsrsText.Align.CENTER);
+			ink(g, text.fit(reward, OsrsText.Face.P12, band(256)), x + 256, y + 244, OsrsText.Face.P12, OsrsUi.INK2, null, OsrsText.Align.CENTER);
 		}
 		if (state != null)
 		{
-			text.draw(g, "Longest streak: " + Math.max(state.longest, days) + " days", x + 256, y + 262, OsrsText.Face.P12, OsrsUi.INK, null, OsrsText.Align.CENTER);
+			ink(g, text.fit("Longest streak: " + Math.max(state.longest, days) + " days", OsrsText.Face.P12, band(256)), x + 256, y + 262, OsrsText.Face.P12, OsrsUi.INK, null, OsrsText.Align.CENTER);
 		}
 		if (ms >= 1750)
 		{
@@ -631,20 +709,20 @@ final class OsrsScene
 
 	private void bigNumber(Graphics2D g, String value, int cx, int baseline)
 	{
-		text.draw(g, value, cx, baseline, OsrsText.Face.QUILL_CAPS, OsrsUi.BIG_NUMBER, OsrsUi.BIG_NUMBER_SHADOW, OsrsText.Align.CENTER);
+		ink(g, value, cx, baseline, OsrsText.Face.QUILL_CAPS, OsrsUi.BIG_NUMBER, OsrsUi.BIG_NUMBER_SHADOW, OsrsText.Align.CENTER);
 	}
 
 	private void bigChest(Graphics2D g, int x, int y, double ms, List<int[]> sparkles)
 	{
 		head(g, x, y, "Congratulations!", "You open the " + CelebrationText.pretty(finalTier()) + " chest!");
-		g.drawImage(heroCasket(3, ms), x + 92 + shake(ms), y + 126, null);
+		place(g, heroCasket(3, ms), x + 92 + shake(ms), y + 126);
 		if (ms < CRIT_END)
 		{
 			return;
 		}
 		String rarity = rarity();
-		text.draw(g, CelebrationText.pretty(rarity) + "!", x + 256, y + 148, OsrsText.Face.QUILL_MED, rarityColour(rarity), new Color(0x3A2410), OsrsText.Align.CENTER);
-		text.draw(g, "You are awarded:", x + 300, y + 172, OsrsText.Face.P12, OsrsUi.INK, null, OsrsText.Align.CENTER);
+		ink(g, CelebrationText.pretty(rarity) + "!", x + 256, y + 148, OsrsText.Face.QUILL_MED, rarityColour(rarity), new Color(0x3A2410), OsrsText.Align.CENTER);
+		ink(g, "You are awarded:", x + 300, y + 172, OsrsText.Face.P12, OsrsUi.INK, null, OsrsText.Align.CENTER);
 		List<Item> items = items();
 		int sx = x + 300 - (items.size() * 44 - 8) / 2;
 		for (int i = 0; i < items.size(); i++)
@@ -654,18 +732,18 @@ final class OsrsScene
 		int ly = y + 228;
 		for (String line : text.wrap(CelebrationText.reward(c.data), OsrsText.Face.P12, 140, 2))
 		{
-			text.draw(g, line, x + 290, ly, OsrsText.Face.P12, OsrsUi.INK2, null, OsrsText.Align.CENTER);
+			ink(g, line, x + 290, ly, OsrsText.Face.P12, OsrsUi.INK2, null, OsrsText.Align.CENTER);
 			ly += 14;
 		}
 		String up = upgradeLine();
 		if (up != null)
 		{
-			text.draw(g, text.fit(up, OsrsText.Face.P12, 140), x + 290, ly, OsrsText.Face.P12, OsrsUi.INK_ACCENT, null, OsrsText.Align.CENTER);
+			ink(g, text.fit(up, OsrsText.Face.P12, 140), x + 290, ly, OsrsText.Face.P12, OsrsUi.INK_ACCENT, null, OsrsText.Align.CENTER);
 			ly += 14;
 		}
 		if (state != null)
 		{
-			text.draw(g, "Prisms: " + state.prisms, x + 290, Math.max(y + 262, ly + 4), OsrsText.Face.P12, OsrsUi.INK, null, OsrsText.Align.CENTER);
+			ink(g, "Prisms: " + state.prisms, x + 290, Math.max(y + 262, ly + 4), OsrsText.Face.P12, OsrsUi.INK, null, OsrsText.Align.CENTER);
 		}
 		BufferedImage rosette = GameAssets.Shipped.get("rosette");
 		if (rosette != null)
@@ -691,28 +769,28 @@ final class OsrsScene
 		{
 			shield = PixelArt.outlined(shield, 0xFFFFFFFF);
 		}
-		g.drawImage(shield, x + 84, y + 122, null);
+		place(g, shield, x + 84, y + 110);
 		Color metal = metalLight(flipped ? next : from);
-		text.draw(g, CelebrationText.pretty(flipped ? next : from) + " League", x + 256, y + 140, OsrsText.Face.QUILL_MED, metal, new Color(0x2A1A10), OsrsText.Align.CENTER);
+		ink(g, CelebrationText.pretty(flipped ? next : from) + " League", x + 256, y + 140, OsrsText.Face.QUILL_MED, metal, new Color(0x2A1A10), OsrsText.Align.CENTER);
 		int ry = y + 160;
 		for (String[] row : CelebrationText.weekRows(c))
 		{
-			text.draw(g, row[0], x + 200, ry, OsrsText.Face.P12, OsrsUi.INK, null, OsrsText.Align.LEFT);
-			text.draw(g, row[1], x + 330, ry, OsrsText.Face.P12, OsrsUi.INK_ACCENT, null, OsrsText.Align.RIGHT);
+			ink(g, row[0], x + 200, ry, OsrsText.Face.P12, OsrsUi.INK, null, OsrsText.Align.LEFT);
+			ink(g, row[1], x + 330, ry, OsrsText.Face.P12, OsrsUi.INK_ACCENT, null, OsrsText.Align.RIGHT);
 			ry += 15;
 		}
 		long prisms = c.number("prisms", 0);
 		if (prisms > 0)
 		{
-			text.draw(g, "+" + prisms + " Prisms", x + 236, y + 244, OsrsText.Face.P12, OsrsUi.INK2, null, OsrsText.Align.CENTER);
+			ink(g, "+" + prisms + " Prisms", x + promotionX(), y + 244, OsrsText.Face.P12, OsrsUi.INK2, null, OsrsText.Align.CENTER);
 		}
 		String season = CelebrationText.seasonLine(c, state);
 		if (season != null)
 		{
-			text.draw(g, text.fit(season, OsrsText.Face.P12, 250), x + 236, y + 262, OsrsText.Face.P12, OsrsUi.INK, null, OsrsText.Align.CENTER);
+			ink(g, text.fit(season, OsrsText.Face.P12, TROPHY_X - TEXT_LEFT - 4), x + promotionX(), y + 262, OsrsText.Face.P12, OsrsUi.INK, null, OsrsText.Align.CENTER);
 		}
 		BufferedImage trophy = trophy(champion ? "dragon" : next);
-		g.drawImage(trophy, x + 352, y + 160 - Math.max(0, trophy.getHeight() - 96), null);
+		place(g, trophy, x + TROPHY_X, y + 160 - Math.max(0, trophy.getHeight() - 96));
 	}
 
 	private void badge(Graphics2D g, int x, int y, double ms, List<int[]> sparkles)
@@ -720,11 +798,11 @@ final class OsrsScene
 		String key = c.text("key");
 		String month = CelebrationText.monthName(c.text("month"));
 		head(g, x, y, "Congratulations!", "You have earned the " + CelebrationText.pretty(key) + " badge!");
-		g.drawImage(art.monthMedallion(key, 64), x + 224, y + 120, null);
+		place(g, art.monthMedallion(key, 64), x + 224, y + 120);
 		if (ms >= 600 || still())
 		{
-			text.draw(g, CelebrationText.pretty(key) + " badge", x + 256, y + 214, OsrsText.Face.QUILL_MED, OsrsUi.INK, null, OsrsText.Align.CENTER);
-			text.draw(g, month + " challenge complete", x + 256, y + 244, OsrsText.Face.P12, OsrsUi.INK2, null, OsrsText.Align.CENTER);
+			ink(g, CelebrationText.pretty(key) + " badge", x + 256, y + 214, OsrsText.Face.QUILL_MED, OsrsUi.INK, null, OsrsText.Align.CENTER);
+			ink(g, text.fit(month + " challenge complete", OsrsText.Face.P12, band(256)), x + 256, y + 244, OsrsText.Face.P12, OsrsUi.INK2, null, OsrsText.Align.CENTER);
 		}
 		sparkles.add(new int[]{x + 214, y + 124});
 		sparkles.add(new int[]{x + 296, y + 150});
@@ -735,15 +813,15 @@ final class OsrsScene
 	{
 		String month = CelebrationText.monthName(c.text("month"));
 		head(g, x, y, month + " recap", "Here is how your month went.");
-		g.drawImage(art.monthMedallion(c.text("key"), 64), x + 100, y + 128, null);
+		place(g, art.monthMedallion(c.text("key"), 64), x + 100, y + 128);
 		int ry = y + 140;
 		for (String[] row : CelebrationText.recapRows(c))
 		{
-			text.draw(g, row[0], x + 212, ry, OsrsText.Face.P12, OsrsUi.INK, null, OsrsText.Align.LEFT);
-			text.draw(g, row[1], x + 400, ry, OsrsText.Face.P12, OsrsUi.INK2, null, OsrsText.Align.RIGHT);
+			ink(g, row[0], x + 212, ry, OsrsText.Face.P12, OsrsUi.INK, null, OsrsText.Align.LEFT);
+			ink(g, row[1], x + 400, ry, OsrsText.Face.P12, OsrsUi.INK2, null, OsrsText.Align.RIGHT);
 			ry += 16;
 		}
-		text.draw(g, "See you in " + CelebrationText.nextMonthName(c.text("month")) + "!", x + 256, y + 262, OsrsText.Face.P12, OsrsUi.INK, null, OsrsText.Align.CENTER);
+		ink(g, text.fit("See you in " + CelebrationText.nextMonthName(c.text("month")) + "!", OsrsText.Face.P12, band(256)), x + 256, y + 262, OsrsText.Face.P12, OsrsUi.INK, null, OsrsText.Align.CENTER);
 	}
 
 	private void welcome(Graphics2D g, int x, int y, double ms, List<int[]> sparkles)
@@ -752,18 +830,37 @@ final class OsrsScene
 		head(g, x, y, "Welcome to Rewards!", "Here is a gift to get you started.");
 		if (ms >= 100)
 		{
-			g.drawImage(PixelArt.scale(art.prism(25), 3), x + 92, y + 120, null);
+			place(g, PixelArt.scale(art.prism(25), 3), x + 92, y + 120);
 		}
 		long shown = ms >= 1500 ? amount : ms < 600 ? 0 : Math.round(amount * outExpo.at((ms - 600) / 900.0));
 		bigNumber(g, String.valueOf(shown), x + 280, y + 196);
-		text.draw(g, "Prisms", x + 280, y + 214, OsrsText.Face.QUILL_MED, OsrsUi.INK, null, OsrsText.Align.CENTER);
-		text.draw(g, "Your first item in the Rewards shop costs just 50 Prisms", x + 256, y + 244, OsrsText.Face.P12, OsrsUi.INK2, null, OsrsText.Align.CENTER);
+		ink(g, "Prisms", x + 280, y + 214, OsrsText.Face.QUILL_MED, OsrsUi.INK, null, OsrsText.Align.CENTER);
+		int ly = y + 244;
+		for (String line : text.wrap("Your first item in the Rewards shop costs just 50 Prisms", OsrsText.Face.P12, band(256), 2))
+		{
+			ink(g, line, x + 256, ly, OsrsText.Face.P12, OsrsUi.INK2, null, OsrsText.Align.CENTER);
+			ly += 18;
+		}
 		if (ms >= 1500)
 		{
 			sparkles.add(new int[]{x + 100, y + 126});
 			sparkles.add(new int[]{x + 190, y + 140});
 			sparkles.add(new int[]{x + 160, y + 210});
 		}
+	}
+
+	private void place(Graphics2D g, BufferedImage image, int x, int y)
+	{
+		g.drawImage(image, x, y, null);
+		placed.add(new Placed(image, x, y));
+	}
+
+	private void ink(Graphics2D g, String value, int x, int baseline, OsrsText.Face face, Color colour, Color shadow, OsrsText.Align align)
+	{
+		int w = text.draw(g, value, x, baseline, face, colour, shadow, align);
+		int left = align == OsrsText.Align.CENTER ? x - w / 2 : align == OsrsText.Align.RIGHT ? x - w : x;
+		int tall = face == OsrsText.Face.QUILL_CAPS ? 30 : face == OsrsText.Face.QUILL_MED ? 16 : 12;
+		inked.add(new Rectangle(left, baseline - tall, w, tall + 3));
 	}
 
 	private void twinkles(Graphics2D g, int x, int y, List<int[]> at, double ms)
@@ -978,6 +1075,19 @@ final class OsrsScene
 		{
 			dy = ((long) (ms / 600)) % 2 == 0 ? 0 : -1;
 		}
-		g.drawImage(bit(pose, px, ms), x, y + dy, null);
+		BufferedImage image = bit(pose, px, ms);
+		g.drawImage(image, x, y + dy, null);
+		bitBox.setBounds(x, y + dy, image.getWidth(), image.getHeight());
+		bitImage = image;
+	}
+
+	private static int band(int cx)
+	{
+		return 2 * (cx - TEXT_LEFT);
+	}
+
+	private static int promotionX()
+	{
+		return (TEXT_LEFT + TROPHY_X) / 2;
 	}
 }

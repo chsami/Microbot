@@ -184,7 +184,7 @@ final class RewardsSection extends JPanel
 				g.fillRect(textRight - 7, 7, 5, 5);
 				textRight -= 11;
 			}
-			ui.text.draw(g, ui.text.fit(streakLine(s), OsrsText.Face.B12, Math.max(10, textRight - 30)), 30, 15, OsrsText.Face.B12, s.atRisk ? OsrsUi.RED : OsrsUi.YELLOW,
+			ui.text.draw(g, ui.text.fit(streakLine(s), OsrsText.Face.B12, Math.max(10, textRight - 30)), 30, 15, OsrsText.Face.B12, s.atRisk ? OsrsUi.WARN : OsrsUi.YELLOW,
 				OsrsUi.SHADOW, OsrsText.Align.LEFT);
 			String goal = s.todaySparks + "/" + s.goal;
 			int goalWidth = ui.text.width(goal, OsrsText.Face.P11);
