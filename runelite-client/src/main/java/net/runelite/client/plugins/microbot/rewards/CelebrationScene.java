@@ -1044,7 +1044,7 @@ final class CelebrationScene
 		double cw = Math.min(370, w - 24);
 		double ch = 100;
 		int[] hues = tokens.monthHues();
-		Color hue = RewardsArt.hsl(hues[CelebrationText.monthIndex(c.text("month")) % hues.length], .75, .6);
+		Color hue = RewardsArt.hsl(hues[Math.floorMod(CelebrationText.monthIndex(c.text("month")), hues.length)], .75, .6);
 		Graphics2D k = cardSpace(g, cx, cy, enterScale(ms), exitAlpha(ms));
 		cardBack(k, cw, ch, hue, 0.6);
 		textLeft(k, CelebrationText.title(c, state), TITLE, TEXT, -cw / 2 + 100, -6, cw - 120);
@@ -1060,7 +1060,7 @@ final class CelebrationScene
 			double r = 36 + 30 * ripple;
 			k.draw(new Ellipse2D.Double(mx - r, -r, 2 * r, 2 * r));
 		}
-		art.medallion(k, "steel", "perfect_week", mx - size / 2, -size / 2, size, 1, ms / 1000.0);
+		art.monthlyMedallion(k, CelebrationText.monthIndex(c.text("month")), mx - size / 2, -size / 2, size, 1);
 		k.dispose();
 		if (once(0, 400, ms))
 		{

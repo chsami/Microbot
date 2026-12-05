@@ -7,6 +7,10 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.util.HashSet;
+import java.util.Set;
 import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
 import org.junit.Test;
@@ -95,5 +99,97 @@ public class RewardsTokensTest
 		assertEquals("inferno", RewardsArt.flameTier(30));
 		assertEquals("azure", RewardsArt.flameTier(364));
 		assertEquals("prismatic", RewardsArt.flameTier(365));
+	}
+
+	@Test
+	public void theOpenLidAndMonthGlyphsParseInsideTheirViewBoxes()
+	{
+		RewardsArt art = new RewardsArt(tokens);
+		assertEquals(-115, art.lidOpenDeg, 0);
+		check(art.openShell, 64, 56);
+		check(art.openLining, 64, 56);
+		check(art.openGap, 64, 56);
+		assertEquals(2, art.openBands.length);
+		assertEquals(4, art.openFacets.length);
+		for (Path2D facet : art.openFacets)
+		{
+			check(facet, 64, 56);
+		}
+		assertEquals(12, art.monthGlyphOrder.length);
+		for (String key : art.monthGlyphOrder)
+		{
+			String d = tokens.art("monthlyBadge", "glyphs", key, "d");
+			assertNotNull(key, d);
+			Path2D glyph = SvgPath.parse(d);
+			for (String part : new String[]{"thin", "fill"})
+			{
+				String more = tokens.art("monthlyBadge", "glyphs", key, part);
+				if (more != null)
+				{
+					glyph.append(SvgPath.parse(more), false);
+				}
+			}
+			check(glyph, 64, 64);
+		}
+	}
+
+	@Test
+	public void anOpenedPrismaticChestShowsItsLidTiltedBack()
+	{
+		BufferedImage image = new BufferedImage(64, 56, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D g = image.createGraphics();
+		new RewardsArt(tokens).chest(g, "prismatic", 0, 0, 64, 1, 0, null);
+		g.dispose();
+		Set<Integer> hues = new HashSet<>();
+		int painted = 0;
+		for (int y = 2; y < 10; y++)
+		{
+			for (int x = 16; x < 48; x++)
+			{
+				int argb = image.getRGB(x, y);
+				if ((argb >>> 24) > 200)
+				{
+					painted++;
+					float[] hsb = Color.RGBtoHSB((argb >> 16) & 255, (argb >> 8) & 255, argb & 255, null);
+					if (hsb[1] > 0.3f)
+					{
+						hues.add((int) (hsb[0] * 6));
+					}
+				}
+			}
+		}
+		assertTrue("the lid fills the area above y 10: " + painted, painted > 8 * 32 * 0.8);
+		for (int y = 12; y < 20; y++)
+		{
+			assertTrue("the lining reaches down to the mouth at y " + y, (image.getRGB(32, y) >>> 24) > 200);
+		}
+		for (String tier : new String[]{"wooden", "iron", "gold"})
+		{
+			BufferedImage other = new BufferedImage(64, 56, BufferedImage.TYPE_INT_ARGB);
+			Graphics2D o = other.createGraphics();
+			new RewardsArt(tokens).chest(o, tier, 0, 0, 64, 1, 0, null);
+			o.dispose();
+			assertTrue(tier + " shows its open lid", (other.getRGB(32, 6) >>> 24) > 200 && (other.getRGB(32, 16) >>> 24) > 200);
+		}
+		assertTrue("prismatic facets show several hues: " + hues, hues.size() >= 3);
+	}
+
+	@Test
+	public void theDecemberMedallionDrawsTheFrostCrystal()
+	{
+		RewardsArt art = new RewardsArt(tokens);
+		assertEquals("snowfall", art.monthGlyph(0));
+		assertEquals("frost", art.monthGlyph(11));
+		assertEquals("frost", art.monthGlyph(CelebrationText.monthIndex("2026-12")));
+		assertEquals("frost", art.monthGlyph(-1));
+		BufferedImage image = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D g = image.createGraphics();
+		art.monthlyMedallion(g, 11, 0, 0, 64, 1);
+		g.dispose();
+		assertEquals("the crystal's core is iceHi", tokens.color("iceHi").getRGB(), image.getRGB(32, 32));
+		assertEquals("the crystal's arm is white", Color.WHITE.getRGB(), image.getRGB(32, 22));
+		int ring = image.getRGB(32, 2);
+		float hue = Color.RGBtoHSB((ring >> 16) & 255, (ring >> 8) & 255, ring & 255, null)[0] * 360;
+		assertTrue("the December ring is hue 210: " + hue, Math.abs(hue - 210) < 12);
 	}
 }

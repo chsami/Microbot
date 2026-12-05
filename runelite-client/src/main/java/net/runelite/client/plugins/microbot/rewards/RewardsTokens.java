@@ -220,6 +220,22 @@ public final class RewardsTokens
 		return values;
 	}
 
+	public String[] artStrings(String... path)
+	{
+		JsonElement at = root.getAsJsonObject("art");
+		for (String step : path)
+		{
+			at = at.getAsJsonObject().get(step);
+		}
+		JsonArray array = at.getAsJsonArray();
+		String[] values = new String[array.size()];
+		for (int i = 0; i < values.length; i++)
+		{
+			values[i] = array.get(i).getAsString();
+		}
+		return values;
+	}
+
 	public double artNumber(String... path)
 	{
 		JsonElement at = root.getAsJsonObject("art");
