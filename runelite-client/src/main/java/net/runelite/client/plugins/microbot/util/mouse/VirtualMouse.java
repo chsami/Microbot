@@ -18,6 +18,7 @@ import java.awt.event.MouseEvent;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 
 import static net.runelite.client.plugins.microbot.util.Global.sleep;
 
@@ -53,10 +54,10 @@ public class VirtualMouse extends Mouse {
     }
 
     private void handleClick(InputLoop.Emit emit, Point point, boolean rightClick) {
-        handleClick(emit, point, rightClick, false, () -> { });
+        handleClick(emit, point, rightClick, false, () -> true);
     }
 
-    private void handleClick(InputLoop.Emit emit, Point point, boolean rightClick, boolean quick, Runnable beforePress) {
+    private void handleClick(InputLoop.Emit emit, Point point, boolean rightClick, boolean quick, BooleanSupplier mayPress) {
         int button = rightClick ? MouseEvent.BUTTON3 : MouseEvent.BUTTON1;
         // A human clicking where the pointer already is sends no fresh MOVED, so emit one only
         // when it is not there, which happens when NaturalMouse was skipped. No ENTERED/EXITED:
@@ -67,7 +68,9 @@ public class VirtualMouse extends Mouse {
                 sleep(Rs2Random.logNormalBounded(QUICK_CLICK_SETTLE_MIN_MS, QUICK_CLICK_SETTLE_MAX_MS));
             }
         }
-        beforePress.run();
+        if (!mayPress.getAsBoolean()) {
+            return;
+        }
         emit.press(point.getX(), point.getY(), button);
         sleep(quick
                 ? Rs2Random.logNormalBounded(QUICK_CLICK_HOLD_MIN_MS, QUICK_CLICK_HOLD_MAX_MS)
@@ -140,7 +143,10 @@ public class VirtualMouse extends Mouse {
                 }
             }
 
-            handleClick(emit, newPoint, rightClick, quick, () -> Microbot.targetMenu = entry);
+            handleClick(emit, newPoint, rightClick, quick, () -> {
+                Microbot.targetMenu = entry;
+                return true;
+            });
         });
 
         return this;
@@ -159,6 +165,20 @@ public class VirtualMouse extends Mouse {
         Point target = Rs2UiHelper.getClickingPoint(clear, true, false);
         Microbot.naturalMouse.moveTo(target.getX(), target.getY());
         return target;
+    }
+
+    @Override
+    public Mouse click(Point point, BooleanSupplier mayPress) {
+        if (point == null) return this;
+
+        runGesture(emit -> {
+            if (shouldMoveNaturally(point)) {
+                Microbot.naturalMouse.moveTo(point.getX(), point.getY());
+            }
+            handleClick(emit, point, false, false, mayPress);
+        });
+
+        return this;
     }
 
     public Mouse click(int x, int y) {

@@ -364,6 +364,18 @@ public interface MicrobotConfig extends Config
 		return true;
 	}
 
+	@ConfigItem(
+		keyName = "dismissWelcomeAfterManualLogin",
+		name = "Click 'Click here to play' after logging in by hand",
+		description = "When you log in yourself with no plugin running, Microbot clicks the welcome screen for you.",
+		position = 13,
+		section = generalSection
+	)
+	default boolean dismissWelcomeAfterManualLogin()
+	{
+		return false;
+	}
+
 	@ConfigSection(
 		name = "World hop limit",
 		description = "Pace world hops so the per-IP login limit (\"Too many login attempts\") is never reached",
