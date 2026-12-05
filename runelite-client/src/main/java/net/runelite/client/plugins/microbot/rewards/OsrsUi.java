@@ -33,6 +33,7 @@ final class OsrsUi
 	static final Color WHITE = Color.WHITE;
 	static final Color GREEN = new Color(0x0DC10D);
 	static final Color RED = new Color(0xFF0000);
+	static final Color WARN = ORANGE;
 	static final Color CYAN = new Color(0x00FFFF);
 	static final Color GREY = new Color(0xC8C8C8);
 	static final Color MUTED = new Color(0x9F9F9F);

@@ -93,7 +93,7 @@ final class RewardsChipOverlay extends Overlay
 
 	static BufferedImage draw(OsrsUi ui, PixelArt art, RewardsState s)
 	{
-		String streak = String.valueOf(s.streak);
+		String streak = s.atRisk ? s.streak + "!" : String.valueOf(s.streak);
 		String prisms = OsrsUi.stack(s.prisms);
 		boolean boosted = !s.boosts.isEmpty();
 		int streakW = ui.text.width(streak, OsrsText.Face.P11);
@@ -106,7 +106,7 @@ final class RewardsChipOverlay extends Overlay
 		OsrsUi.widgetBox(g, 0, 0, w, HEIGHT);
 		g.drawImage(art.flame(s.flameTier, 15, 0), 4, 3, null);
 		int x = 19;
-		ui.text.draw(g, streak, x, 15, OsrsText.Face.P11, s.atRisk ? OsrsUi.RED : OsrsUi.YELLOW, OsrsUi.SHADOW, OsrsText.Align.LEFT);
+		ui.text.draw(g, streak, x, 15, OsrsText.Face.P11, s.atRisk ? OsrsUi.WARN : OsrsUi.YELLOW, OsrsUi.SHADOW, OsrsText.Align.LEFT);
 		x += streakW + 6;
 		g.drawImage(prismIcon(art), x, 4, null);
 		x += 17;

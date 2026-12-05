@@ -186,9 +186,10 @@ public final class CelebrationOverlay extends Overlay
 		}
 		if (show != CelebrationQueue.Show.TOAST && host.scriptRunning())
 		{
+			boolean open = scene.size == OsrsScene.Size.MINOR;
 			scene = new OsrsScene(scene.c, host.state(), OsrsScene.Mode.TOAST, PixelArt.get(), ui(), scene.override);
 			show = CelebrationQueue.Show.TOAST;
-			startedAt = now;
+			startedAt = open ? now - Math.min(now - startedAt, OsrsScene.POPUP_IN_MS * 1_000_000L) : now;
 		}
 		long begun = System.nanoTime();
 		double ms = (now - startedAt) / 1_000_000.0 * Math.max(1, scene.duration() / LONGEST_MS);
