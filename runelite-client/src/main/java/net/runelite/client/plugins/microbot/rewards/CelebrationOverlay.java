@@ -2,18 +2,20 @@ package net.runelite.client.plugins.microbot.rewards;
 
 import java.awt.Dimension;
 import java.awt.Graphics2D;
+import java.awt.Rectangle;
 import java.time.Instant;
 import java.util.List;
-import java.util.function.BooleanSupplier;
-import java.util.function.IntSupplier;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayLayer;
 import net.runelite.client.ui.overlay.OverlayPosition;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public final class CelebrationOverlay extends Overlay
 {
+	private static final Logger log = LoggerFactory.getLogger(CelebrationOverlay.class);
 	static final long SLOW_FRAME_NANOS = 20_000_000L;
 	static final int SLOW_FRAMES = 2;
 	static final long MAX_NANOS = 8_200_000_000L;
@@ -31,8 +33,6 @@ public final class CelebrationOverlay extends Overlay
 
 		String mode();
 
-		String theme();
-
 		RewardsState state();
 
 		Instant now();
@@ -48,27 +48,27 @@ public final class CelebrationOverlay extends Overlay
 
 	private final CelebrationQueue queue;
 	private final Host host;
-	private final IntSupplier width;
-	private final IntSupplier height;
+	private final Supplier<Rectangle> view;
 	private final LongSupplier clock;
-	private final Supplier<RewardsArt> art;
+	private final Supplier<GameAssets> assets;
 	private volatile boolean work;
-	private Particles particles;
-	private CelebrationScene scene;
+	private OsrsUi ui;
+	private OsrsScene scene;
+	private Celebration starting;
+	private CelebrationQueue.Show startingShow;
 	private CelebrationQueue.Show show;
 	private long startedAt;
 	private long pausedAt;
 	private int slow;
 	private String toastOverride;
 
-	CelebrationOverlay(CelebrationQueue queue, Host host, IntSupplier width, IntSupplier height, LongSupplier clock, Supplier<RewardsArt> art)
+	CelebrationOverlay(CelebrationQueue queue, Host host, Supplier<Rectangle> view, LongSupplier clock, Supplier<GameAssets> assets)
 	{
 		this.queue = queue;
 		this.host = host;
-		this.width = width;
-		this.height = height;
+		this.view = view;
 		this.clock = clock;
-		this.art = art;
+		this.assets = assets;
 		setPosition(OverlayPosition.DYNAMIC);
 		setLayer(OverlayLayer.ABOVE_WIDGETS);
 		setPriority(PRIORITY_HIGHEST);
@@ -102,10 +102,6 @@ public final class CelebrationOverlay extends Overlay
 			scene = null;
 			show = null;
 		}
-		if (particles != null)
-		{
-			particles.clear();
-		}
 	}
 
 	synchronized void toast(String text)
@@ -118,13 +114,18 @@ public final class CelebrationOverlay extends Overlay
 	{
 		if (!work && scene == null)
 		{
-			particles = null;
+			ui = null;
 		}
 	}
 
 	boolean holdsResources()
 	{
-		return particles != null;
+		return ui != null;
+	}
+
+	OsrsScene scene()
+	{
+		return scene;
 	}
 
 	@Override
@@ -134,8 +135,32 @@ public final class CelebrationOverlay extends Overlay
 		{
 			return null;
 		}
-		frame(graphics);
+		try
+		{
+			frame(graphics);
+		}
+		catch (RuntimeException e)
+		{
+			log.warn("A rewards celebration failed to draw; skipping it", e);
+			recover();
+		}
 		return null;
+	}
+
+	private synchronized void recover()
+	{
+		if (scene != null)
+		{
+			end();
+		}
+		else if (starting != null)
+		{
+			Celebration failed = starting;
+			CelebrationQueue.Show was = startingShow;
+			starting = null;
+			startingShow = null;
+			host.finished(failed, was);
+		}
 	}
 
 	private synchronized void frame(Graphics2D graphics)
@@ -161,17 +186,13 @@ public final class CelebrationOverlay extends Overlay
 		}
 		if (show != CelebrationQueue.Show.TOAST && host.scriptRunning())
 		{
-			scene = new CelebrationScene(scene.c, host.state(), CelebrationScene.Mode.TOAST, art.get(), null, host.theme(), scene.override);
+			scene = new OsrsScene(scene.c, host.state(), OsrsScene.Mode.TOAST, PixelArt.get(), ui(), scene.override);
 			show = CelebrationQueue.Show.TOAST;
 			startedAt = now;
-			if (particles != null)
-			{
-				particles.clear();
-			}
 		}
 		long begun = System.nanoTime();
 		double ms = (now - startedAt) / 1_000_000.0 * Math.max(1, scene.duration() / LONGEST_MS);
-		boolean going = now - startedAt < MAX_NANOS && scene.draw(graphics, width.getAsInt(), height.getAsInt(), ms);
+		boolean going = now - startedAt < MAX_NANOS && scene.draw(graphics, view.get(), ms);
 		long spent = System.nanoTime() - begun;
 		if (spent > SLOW_FRAME_NANOS && !scene.calmed())
 		{
@@ -196,7 +217,7 @@ public final class CelebrationOverlay extends Overlay
 		{
 			return false;
 		}
-		if ((clock.getAsLong() - startedAt) / 1_000_000L < art.get().tokens.durationMs("skipAfter"))
+		if ((clock.getAsLong() - startedAt) / 1_000_000L < RewardsTokens.get().durationMs("skipAfter"))
 		{
 			return false;
 		}
@@ -260,21 +281,28 @@ public final class CelebrationOverlay extends Overlay
 		return queue.peek(instant);
 	}
 
+	private OsrsUi ui()
+	{
+		if (ui == null)
+		{
+			ui = new OsrsUi(assets.get());
+		}
+		return ui;
+	}
+
 	private void start(Celebration celebration, CelebrationQueue.Show decided, long now, String text)
 	{
-		if (particles == null && decided == CelebrationQueue.Show.FULL)
-		{
-			RewardsArt made = art.get();
-			particles = new Particles(made.tokens);
-			particles.emberGlow(made.glow(made.spark, 12));
-		}
-		CelebrationScene.Mode mode = decided == CelebrationQueue.Show.FULL ? CelebrationScene.Mode.FULL
-			: decided == CelebrationQueue.Show.TOAST ? CelebrationScene.Mode.TOAST : CelebrationScene.Mode.CALM;
-		scene = new CelebrationScene(celebration, host.state(), mode, art.get(), mode == CelebrationScene.Mode.FULL ? particles : null, host.theme(), text);
+		starting = celebration;
+		startingShow = decided;
+		OsrsScene.Mode mode = decided == CelebrationQueue.Show.FULL ? OsrsScene.Mode.FULL
+			: decided == CelebrationQueue.Show.TOAST ? OsrsScene.Mode.TOAST : OsrsScene.Mode.CALM;
+		scene = new OsrsScene(celebration, host.state(), mode, PixelArt.get(), ui(), text);
 		show = decided;
 		startedAt = now;
 		pausedAt = 0;
 		slow = 0;
+		starting = null;
+		startingShow = null;
 		host.started(celebration, decided);
 	}
 
@@ -284,10 +312,6 @@ public final class CelebrationOverlay extends Overlay
 		CelebrationQueue.Show was = show;
 		scene = null;
 		show = null;
-		if (particles != null)
-		{
-			particles.clear();
-		}
 		host.finished(done, was);
 	}
 }

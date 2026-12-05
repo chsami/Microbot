@@ -1,5 +1,9 @@
 package net.runelite.client.plugins.microbot.rewards;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import java.util.Map;
+
 final class Ease
 {
 	private final double x1;
@@ -83,5 +87,36 @@ final class Ease
 	static double window(double ms, double start, double length)
 	{
 		return clamp((ms - start) / length);
+	}
+
+	static double ease(RewardsTokens tokens, Map<String, Ease> curves, String name, double p)
+	{
+		double q = Ease.clamp(p);
+		if ("linear".equals(name))
+		{
+			return q;
+		}
+		if ("spring".equals(name))
+		{
+			return Ease.spring(q * 0.9, tokens.spring());
+		}
+		if ("bounce2".equals(name))
+		{
+			JsonArray segments = tokens.at("easing", "bounce2", "segments").getAsJsonArray();
+			for (JsonElement item : segments)
+			{
+				JsonArray s = item.getAsJsonArray();
+				double a = s.get(0).getAsDouble();
+				double b = s.get(1).getAsDouble();
+				if (q <= b)
+				{
+					double inner = ease(tokens, curves, s.get(2).getAsString(), (q - a) / (b - a));
+					return s.get(3).getAsDouble() + (s.get(4).getAsDouble() - s.get(3).getAsDouble()) * inner;
+				}
+			}
+			return 1;
+		}
+		Ease curve = curves.computeIfAbsent(name, n -> new Ease(tokens.bezier(n)));
+		return curve.at(q);
 	}
 }

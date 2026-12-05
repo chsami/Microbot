@@ -3,6 +3,8 @@ package net.runelite.client.plugins.microbot.rewards;
 import com.google.gson.JsonObject;
 import com.google.inject.Provides;
 import java.awt.Canvas;
+import java.awt.Graphics2D;
+import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
@@ -14,6 +16,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -24,12 +27,16 @@ import net.runelite.client.RuneLite;
 import net.runelite.client.RuneLiteProperties;
 import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
+import net.runelite.api.GameState;
+import net.runelite.api.Player;
 import net.runelite.api.events.ChatMessage;
 import net.runelite.api.events.FocusChanged;
+import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.events.PluginChanged;
+import net.runelite.client.game.ItemManager;
 import net.runelite.client.input.MouseAdapter;
 import net.runelite.client.input.MouseManager;
 import net.runelite.client.plugins.Plugin;
@@ -68,6 +75,7 @@ public class RewardsPlugin extends Plugin
 	static final int RISK_HOUR = 20;
 	static final String TEST_MODE = "microbot.test.mode";
 	static final long SCRIPT_CHECK_NANOS = 1_000_000_000L;
+	static final long LEAGUE_NANOS = 120_000_000_000L;
 	private static final Logger log = LoggerFactory.getLogger(RewardsPlugin.class);
 
 	@Inject
@@ -103,6 +111,12 @@ public class RewardsPlugin extends Plugin
 	@Inject
 	private MouseManager mouseManager;
 
+	@Inject
+	private ClientThread clientThread;
+
+	@Inject
+	private ItemManager itemManager;
+
 	private volatile ScheduledExecutorService executor;
 	private volatile RewardsApi api;
 	private volatile RewardsOutbox outbox;
@@ -113,7 +127,10 @@ public class RewardsPlugin extends Plugin
 	private volatile NavigationButton button;
 	private volatile RewardsState current;
 	private volatile long heldVersion = -1;
-	private volatile RewardsSounds sounds;
+	private volatile GameAssets assets = GameAssets.NONE;
+	private volatile JsonObject leagueBoard;
+	private volatile long leagueAt;
+	private volatile String fuelKey;
 	private ScheduledFuture<?> nextPoll;
 	private ScheduledFuture<?> release;
 	private ScheduledFuture<?> wake;
@@ -152,8 +169,9 @@ public class RewardsPlugin extends Plugin
 			log.info("Microbot Rewards is off for this run");
 			return;
 		}
-		overlay = new CelebrationOverlay(queue, new Host(), client::getCanvasWidth, client::getCanvasHeight, System::nanoTime, RewardsArt::get);
-		chip = new RewardsChipOverlay(RewardsArt::get);
+		assets = new ClientAssets(client, clientThread, itemManager, this::assetsArrived);
+		overlay = new CelebrationOverlay(queue, new Host(), this::viewport, System::nanoTime, () -> assets);
+		chip = new RewardsChipOverlay(() -> assets);
 		overlayManager.add(overlay);
 		overlayManager.add(chip);
 		mouseManager.registerMouseListener(skipper);
@@ -179,6 +197,35 @@ public class RewardsPlugin extends Plugin
 		}
 		overlay = null;
 		chip = null;
+		assets = GameAssets.NONE;
+	}
+
+	private void assetsArrived()
+	{
+		RewardsPanel shown = panel;
+		RewardsSection summary = section;
+		SwingUtilities.invokeLater(() ->
+		{
+			if (shown != null)
+			{
+				shown.repaint();
+			}
+			if (summary != null)
+			{
+				summary.repaint();
+			}
+		});
+	}
+
+	Rectangle viewport()
+	{
+		int w = client.getViewportWidth();
+		int h = client.getViewportHeight();
+		if (w <= 0 || h <= 0)
+		{
+			return new Rectangle(0, 0, client.getCanvasWidth(), client.getCanvasHeight());
+		}
+		return new Rectangle(client.getViewportXOffset(), client.getViewportYOffset(), w, h);
 	}
 
 	private boolean turnedOff()
@@ -197,7 +244,7 @@ public class RewardsPlugin extends Plugin
 			RewardsSection summary = section;
 			if (summary == null)
 			{
-				summary = new RewardsSection(RewardsArt.get(), this::openFromCloud, this::turnOn);
+				summary = new RewardsSection(() -> assets, this::openFromCloud, this::turnOn);
 				section = summary;
 				cloudPanel.setRewards(summary);
 			}
@@ -231,7 +278,6 @@ public class RewardsPlugin extends Plugin
 		executor = made;
 		api = RewardsApi.create(linkToken, microbotApi.apiUrl(), okHttpClient, appVersion());
 		outbox = new RewardsOutbox(new File(RuneLite.RUNELITE_DIR, "microbot").toPath().resolve(RewardsOutbox.FILE));
-		sounds = new RewardsSounds(RewardsTokens.get().masterGain());
 		chip.enabled(configBool(RewardsConfig.OVERLAY, false));
 		made.execute(() ->
 		{
@@ -253,12 +299,7 @@ public class RewardsPlugin extends Plugin
 		nextPoll = null;
 		release = null;
 		wake = null;
-		RewardsSounds quiet = sounds;
-		sounds = null;
-		if (quiet != null)
-		{
-			quiet.close();
-		}
+		forgetAccount();
 		queue.clear();
 		if (overlay != null)
 		{
@@ -511,6 +552,7 @@ public class RewardsPlugin extends Plugin
 		}
 		if (outbox.owner(api.tokenOwner()))
 		{
+			forgetAccount();
 			log.info("Microbot Rewards: a different account signed in; dropped the events it had not sent yet");
 		}
 		try
@@ -533,6 +575,7 @@ public class RewardsPlugin extends Plugin
 			{
 				sent = false;
 			}
+			refreshLeague();
 			apply(api.state());
 			if (sent)
 			{
@@ -559,6 +602,27 @@ public class RewardsPlugin extends Plugin
 		catch (IOException e)
 		{
 			backoff("Can't reach Microbot right now; trying again soon");
+		}
+	}
+
+	private void refreshLeague()
+	{
+		if (!panelShowing() || leagueAt != 0 && System.nanoTime() - leagueAt < LEAGUE_NANOS)
+		{
+			return;
+		}
+		leagueAt = System.nanoTime();
+		try
+		{
+			JsonObject board = api.league();
+			if (running)
+			{
+				leagueBoard = board.has("members") ? board : null;
+			}
+		}
+		catch (IOException e)
+		{
+			log.debug("Could not read the league board: {}", e.getMessage());
 		}
 	}
 
@@ -654,7 +718,7 @@ public class RewardsPlugin extends Plugin
 		{
 			return;
 		}
-		RewardsState next = RewardsState.parse(json);
+		RewardsState next = RewardsState.parse(json, leagueBoard);
 		if (next.gated())
 		{
 			gated();
@@ -704,8 +768,16 @@ public class RewardsPlugin extends Plugin
 		return lead + ": check in or switch a script on yourself";
 	}
 
+	private void forgetAccount()
+	{
+		leagueBoard = null;
+		leagueAt = 0;
+		fuelKey = null;
+	}
+
 	private void gated()
 	{
+		forgetAccount();
 		current = null;
 		heldVersion = -1;
 		if (chip != null)
@@ -741,7 +813,7 @@ public class RewardsPlugin extends Plugin
 		RewardsPanel shown = panel;
 		if (shown == null)
 		{
-			shown = new RewardsPanel(new Actions(), RewardsArt.get());
+			shown = new RewardsPanel(new Actions(), assets);
 			panel = shown;
 			NavigationButton made = NavigationButton.builder()
 				.tooltip("Microbot Rewards")
@@ -756,7 +828,7 @@ public class RewardsPlugin extends Plugin
 		RewardsSection summary = section;
 		if (summary == null)
 		{
-			summary = new RewardsSection(RewardsArt.get(), this::openFromCloud, this::turnOn);
+			summary = new RewardsSection(() -> assets, this::openFromCloud, this::turnOn);
 			section = summary;
 			cloudPanel.setRewards(summary);
 		}
@@ -815,8 +887,9 @@ public class RewardsPlugin extends Plugin
 	static BufferedImage icon()
 	{
 		BufferedImage image = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
-		java.awt.Graphics2D g = image.createGraphics();
-		RewardsArt.get().flame(g, "blaze", 8, 15.5, 16, 0, 0, 0);
+		BufferedImage flame = PixelArt.get().flame("blaze", 16, 0);
+		Graphics2D g = image.createGraphics();
+		g.drawImage(flame, (16 - flame.getWidth()) / 2, 16 - flame.getHeight(), null);
 		g.dispose();
 		return image;
 	}
@@ -879,12 +952,6 @@ public class RewardsPlugin extends Plugin
 			return RewardsPlugin.this.mode();
 		}
 
-		@Override
-		public String theme()
-		{
-			RewardsState s = current;
-			return s == null ? null : s.theme;
-		}
 
 		@Override
 		public RewardsState state()
@@ -901,18 +968,36 @@ public class RewardsPlugin extends Plugin
 		@Override
 		public void started(Celebration celebration, CelebrationQueue.Show show)
 		{
-			RewardsSounds playing = sounds;
-			if (playing == null || !configBool(RewardsConfig.SOUND, false) || show == CelebrationQueue.Show.TOAST)
+			RewardsTokens tokens = RewardsTokens.get();
+			boolean sound = show != CelebrationQueue.Show.TOAST && configBool(RewardsConfig.SOUND, false);
+			int[] effects = sound ? GameEffects.sounds(tokens, celebration) : new int[0];
+			int spotanim = show == CelebrationQueue.Show.FULL ? GameEffects.spotanim(tokens, celebration) : -1;
+			boolean script = RewardsPlugin.this.scriptRunning();
+			String chat = script ? null : CelebrationText.chat(celebration, current, tokens);
+			if (effects.length == 0 && spotanim < 0 && chat == null)
 			{
 				return;
 			}
-			String sound = RewardsSounds.soundFor(celebration.kind, celebration);
-			if (sound == null)
+			clientThread.invoke(() ->
 			{
-				return;
-			}
-			JsonObject reward = RewardsState.object(celebration.data, "reward");
-			playing.play(sound, reward == null ? null : RewardsState.text(reward, "rarity"));
+				if (client.getGameState() != GameState.LOGGED_IN)
+				{
+					return;
+				}
+				for (int id : effects)
+				{
+					client.playSoundEffect(id);
+				}
+				Player me = client.getLocalPlayer();
+				if (spotanim >= 0 && me != null)
+				{
+					me.createSpotAnim(GameEffects.SPOTANIM_KEY, spotanim, 0, 0);
+				}
+				if (chat != null)
+				{
+					client.addChatMessage(ChatMessageType.GAMEMESSAGE, "", chat, null);
+				}
+			});
 		}
 
 		@Override
@@ -992,7 +1077,7 @@ public class RewardsPlugin extends Plugin
 		@Override
 		public void opened()
 		{
-			if (running && System.nanoTime() - polledAt > 30_000_000_000L)
+			if (running && (System.nanoTime() - polledAt > 30_000_000_000L || leagueAt == 0))
 			{
 				pollSoon();
 			}
@@ -1057,6 +1142,46 @@ public class RewardsPlugin extends Plugin
 				catch (IOException e)
 				{
 					note("Can't reach Microbot right now");
+				}
+				pollSoon();
+			});
+		}
+
+		@Override
+		public void fuel()
+		{
+			String key = fuelKey == null ? "fuel:" + UUID.randomUUID() : fuelKey;
+			fuelKey = key;
+			run(() ->
+			{
+				String text;
+				boolean done = false;
+				try
+				{
+					JsonObject response = api.fuel(key);
+					fuelKey = null;
+					done = true;
+					text = RewardsState.bool(response, "alreadyFueled", false) ? "You already fuelled the bar this week" : "You fuelled the community bar";
+				}
+				catch (RewardsApi.Failure f)
+				{
+					if (f.code >= 400 && f.code < 500 && f.code != 429)
+					{
+						fuelKey = null;
+						done = "limit_reached".equals(f.errorCode);
+					}
+					text = "insufficient_prisms".equals(f.errorCode) ? "Not enough Prisms to fuel the bar" : "limit_reached".equals(f.errorCode) ? "You already fuelled the bar this week" : "The bar couldn't be fuelled; try again";
+				}
+				catch (IOException e)
+				{
+					text = "Can't reach Microbot right now";
+				}
+				String shown = text;
+				boolean fuelled = done;
+				RewardsPanel p = panel;
+				if (p != null)
+				{
+					SwingUtilities.invokeLater(() -> p.fuelled(shown, fuelled));
 				}
 				pollSoon();
 			});

@@ -123,7 +123,7 @@ public class RewardsApiTest
 		assertTrue(s.quests.get(2).pendingHuman);
 		assertEquals("ch_12", s.firstChest().id);
 		assertEquals("steel", s.league.tier);
-		assertEquals("neon", RewardsTokens.get().theme(s.theme).name);
+		assertEquals("theme_neon", s.theme);
 		assertEquals(1, s.pending.size());
 		assertEquals("emulator", s.pending.get(0).origin);
 		assertEquals(15, s.sparksToGoal());
@@ -157,7 +157,7 @@ public class RewardsApiTest
 		assertTrue(RewardsSection.tooltip(s).contains("A chest is waiting"));
 		RewardsState none = RewardsState.parse(RewardsFixtures.json("{'enabled': true, 'stateVersion': 1, 'quests': []}"));
 		assertEquals("Start a streak today", RewardsSection.streakLine(none));
-		RewardsSection section = new RewardsSection(RewardsArt.get(), () -> { }, () -> { });
+		RewardsSection section = new RewardsSection(() -> GameAssets.NONE, () -> { }, () -> { });
 		section.show(s);
 		section.setSize(RewardsPanel.WIDTH, RewardsSection.HEIGHT);
 		BufferedImage image = new BufferedImage(RewardsPanel.WIDTH, RewardsSection.HEIGHT, BufferedImage.TYPE_INT_ARGB);

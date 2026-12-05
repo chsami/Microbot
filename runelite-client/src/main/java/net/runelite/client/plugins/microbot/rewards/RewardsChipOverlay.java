@@ -1,12 +1,7 @@
 package net.runelite.client.plugins.microbot.rewards;
 
-import java.awt.BasicStroke;
-import java.awt.Color;
 import java.awt.Dimension;
-import java.awt.FontMetrics;
-import java.awt.GradientPaint;
 import java.awt.Graphics2D;
-import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.util.function.Supplier;
 import net.runelite.client.ui.overlay.Overlay;
@@ -15,17 +10,19 @@ import net.runelite.client.ui.overlay.OverlayPosition;
 
 final class RewardsChipOverlay extends Overlay
 {
-	static final int HEIGHT = 28;
+	static final int HEIGHT = 22;
 
-	private final Supplier<RewardsArt> art;
+	private final Supplier<GameAssets> assets;
 	private volatile boolean enabled;
 	private volatile RewardsState state;
+	private OsrsUi ui;
 	private BufferedImage image;
 	private RewardsState drawn;
+	private boolean drawnReal;
 
-	RewardsChipOverlay(Supplier<RewardsArt> art)
+	RewardsChipOverlay(Supplier<GameAssets> assets)
 	{
-		this.art = art;
+		this.assets = assets;
 		setPosition(OverlayPosition.TOP_RIGHT);
 		setLayer(OverlayLayer.ABOVE_WIDGETS);
 		setPriority(PRIORITY_LOW);
@@ -40,6 +37,7 @@ final class RewardsChipOverlay extends Overlay
 			{
 				image = null;
 				drawn = null;
+				ui = null;
 			}
 		}
 	}
@@ -59,63 +57,71 @@ final class RewardsChipOverlay extends Overlay
 		}
 		BufferedImage shown = image(s);
 		graphics.drawImage(shown, 0, 0, null);
-		if (s.atRisk)
-		{
-			double pulse = 0.5 + 0.5 * Math.sin(System.nanoTime() / 1e9 * Math.PI * 2 / 1.6);
-			RewardsArt made = art.get();
-			graphics.setColor(RewardsArt.alpha(made.atRisk, 0.4 + 0.6 * pulse));
-			graphics.setStroke(new BasicStroke(2f));
-			graphics.draw(new RoundRectangle2D.Double(1, 1, shown.getWidth() - 2, shown.getHeight() - 2, HEIGHT, HEIGHT));
-		}
 		return new Dimension(shown.getWidth(), shown.getHeight());
 	}
 
-	private synchronized BufferedImage image(RewardsState s)
+	synchronized BufferedImage image(RewardsState s)
 	{
-		if (image != null && drawn == s)
+		if (ui == null)
+		{
+			ui = new OsrsUi(assets.get());
+		}
+		boolean real = ui.assets.sprite(OsrsUi.STONE_BG) != null;
+		if (image != null && drawn == s && drawnReal == real)
 		{
 			return image;
 		}
-		RewardsArt made = art.get();
+		image = draw(ui, PixelArt.get(), s);
+		drawn = s;
+		drawnReal = real;
+		return image;
+	}
+
+	static BufferedImage prismIcon(PixelArt art)
+	{
+		BufferedImage full = art.prism(1);
+		BufferedImage small = new BufferedImage(15, 14, BufferedImage.TYPE_INT_ARGB);
+		for (int y = 0; y < 14; y++)
+		{
+			for (int x = 0; x < 15; x++)
+			{
+				small.setRGB(x, y, full.getRGB(2 + x * 2, 2 + y * 2));
+			}
+		}
+		return small;
+	}
+
+	static BufferedImage draw(OsrsUi ui, PixelArt art, RewardsState s)
+	{
 		String streak = String.valueOf(s.streak);
-		String prisms = String.valueOf(s.prisms);
-		BufferedImage probe = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
-		Graphics2D p = probe.createGraphics();
-		p.setFont(CelebrationScene.LABEL);
-		FontMetrics fm = p.getFontMetrics();
-		int width = 8 + 20 + fm.stringWidth(streak) + 10 + 18 + fm.stringWidth(prisms) + 10 + (s.chests.isEmpty() ? 0 : 10);
-		p.dispose();
-		BufferedImage next = new BufferedImage(width, HEIGHT, BufferedImage.TYPE_INT_ARGB);
-		Graphics2D g = next.createGraphics();
-		RewardsArt.smooth(g);
-		RoundRectangle2D pill = new RoundRectangle2D.Double(0.5, 0.5, width - 1, HEIGHT - 1, HEIGHT, HEIGHT);
-		g.setPaint(new GradientPaint(0, 0, RewardsArt.alpha(made.panelHi, 0.95), 0, HEIGHT, RewardsArt.alpha(made.panel, 0.95)));
-		g.fill(pill);
-		g.setColor(RewardsArt.alpha(made.ink, 0.9));
-		g.draw(pill);
-		double fill = s.goal <= 0 ? 0 : Math.min(1, s.todaySparks / (double) s.goal);
-		g.setColor(RewardsArt.alpha(made.tokens.color("goalA"), 0.9));
-		g.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-		g.draw(new java.awt.geom.Arc2D.Double(4, 4, HEIGHT - 8, HEIGHT - 8, 90, -360 * fill, java.awt.geom.Arc2D.OPEN));
-		String tier = s.flameTier == null ? RewardsArt.flameTier(s.streak) : s.flameTier;
-		made.flame(g, tier, 14, HEIGHT - 6, 18, 0, 0, 0);
-		g.setFont(CelebrationScene.LABEL);
-		g.setColor(Color.WHITE);
-		int x = 28;
-		g.drawString(streak, x, 18);
-		x += g.getFontMetrics().stringWidth(streak) + 10;
-		made.prism(g, x, 6, 15);
-		x += 18;
-		g.drawString(prisms, x, 18);
-		x += g.getFontMetrics().stringWidth(prisms) + 6;
+		String prisms = OsrsUi.stack(s.prisms);
+		boolean boosted = !s.boosts.isEmpty();
+		int streakW = ui.text.width(streak, OsrsText.Face.P11);
+		int prismW = ui.text.width(prisms, OsrsText.Face.P11);
+		int w = 19 + streakW + 6 + 17 + prismW + 6 + (boosted ? ui.text.width("2x", OsrsText.Face.P11) + 6 : 0) + (s.chests.isEmpty() ? 4 : 10);
+		w = Math.max(64, w);
+		BufferedImage out = new BufferedImage(w, HEIGHT, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D g = out.createGraphics();
+		ui.stone(g, 0, 0, w, HEIGHT);
+		OsrsUi.widgetBox(g, 0, 0, w, HEIGHT);
+		g.drawImage(art.flame(s.flameTier, 15, 0), 4, 3, null);
+		int x = 19;
+		ui.text.draw(g, streak, x, 15, OsrsText.Face.P11, s.atRisk ? OsrsUi.RED : OsrsUi.YELLOW, OsrsUi.SHADOW, OsrsText.Align.LEFT);
+		x += streakW + 6;
+		g.drawImage(prismIcon(art), x, 4, null);
+		x += 17;
+		ui.text.draw(g, prisms, x, 15, OsrsText.Face.P11, OsrsUi.stackColour(s.prisms), OsrsUi.SHADOW, OsrsText.Align.LEFT);
+		x += prismW + 6;
+		if (boosted)
+		{
+			ui.text.draw(g, "2x", x, 15, OsrsText.Face.P11, OsrsUi.GREEN, OsrsUi.SHADOW, OsrsText.Align.LEFT);
+		}
 		if (!s.chests.isEmpty())
 		{
-			g.setColor(made.spark);
-			g.fill(new java.awt.geom.Ellipse2D.Double(x, 10, 7, 7));
+			g.setColor(OsrsUi.ORANGE);
+			g.fillRect(w - 9, 3, 5, 5);
 		}
 		g.dispose();
-		image = next;
-		drawn = s;
-		return next;
+		return out;
 	}
 }

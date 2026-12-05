@@ -20,7 +20,7 @@ final class RewardsFixtures
 			+ "'wallet': {'sparksTotal': 5120, 'prisms': 340},"
 			+ "'today': {'day': '2026-12-04', 'sparks': 25, 'goal': 40, 'goalMet': false, 'humanSeen': true, 'surfaces': ['client']},"
 			+ "'streak': {'current': 23, 'longest': 41, 'today': 'pending', 'flameTier': 'blaze', 'freezes': 1, 'maxFreezes': 2, 'atRisk': true, 'repair': null, 'nextMilestone': 30, 'week': []},"
-			+ "'quests': [{'slot': 1, 'key': 'checkin', 'difficulty': 'easy', 'title': 'Check in on any surface', 'target': 1, 'progress': 1, 'done': true, 'pendingHuman': false, 'chest': {'id': 'ch_12', 'tier': 'wooden', 'opened': false}},"
+			+ "'quests': [{'slot': 1, 'key': 'checkin', 'difficulty': 'easy', 'title': 'Check in today', 'target': 1, 'progress': 1, 'done': true, 'pendingHuman': false, 'chest': {'id': 'ch_12', 'tier': 'wooden', 'opened': false}},"
 			+ "{'slot': 2, 'key': 'manual_start', 'difficulty': 'medium', 'title': 'Start a script yourself', 'target': 2, 'progress': 1, 'done': false, 'pendingHuman': false, 'chest': {'id': 'ch_13', 'tier': 'iron', 'opened': false}},"
 			+ "{'slot': 3, 'key': 'sparks_50', 'difficulty': 'hard', 'title': 'Earn 50 Sparks', 'target': 50, 'progress': 50, 'done': false, 'pendingHuman': true, 'chest': {'id': 'ch_14', 'tier': 'gold', 'opened': false}}],"
 			+ "'chests': [{'id': 'ch_12', 'tier': 'wooden', 'source': 'quest', 'expiresAt': '2026-12-11T00:00:00Z'}],"

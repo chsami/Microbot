@@ -7,7 +7,9 @@ import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public final class RewardsState
 {
@@ -40,9 +42,19 @@ public final class RewardsState
 	public final boolean reminderOffer;
 	public final String theme;
 	public final String title;
+	public final String frame;
+	public final String bitColorKey;
+	public final JsonObject bitColor;
+	public final Map<String, Integer> bySource;
+	public final Map<String, Integer> capsLeft;
+	public final List<String> week;
+	public final NextUp nextUp;
+	public final Community community;
+	public final List<Member> board;
+	public final String handle;
 	public final List<Celebration> pending;
 
-	private RewardsState(JsonObject o)
+	private RewardsState(JsonObject o, JsonObject leagueBoard)
 	{
 		enabled = bool(o, "enabled", false);
 		reason = text(o, "reason");
@@ -56,12 +68,14 @@ public final class RewardsState
 		goal = (int) number(today, "goal", 40);
 		goalMet = bool(today, "goalMet", false);
 		humanSeen = bool(today, "humanSeen", false);
+		bySource = counts(object(today, "bySource"));
+		capsLeft = counts(object(today, "capsLeft"));
 		JsonObject s = object(o, "streak");
 		streak = (int) number(s, "current", 0);
 		longest = (int) number(s, "longest", 0);
 		streakToday = text(s, "today");
 		String tier = text(s, "flameTier");
-		flameTier = tier == null ? RewardsArt.flameTier(streak) : tier;
+		flameTier = tier == null ? PixelArt.flameTier(streak) : tier;
 		freezes = (int) number(s, "freezes", 0);
 		maxFreezes = (int) number(s, "maxFreezes", 2);
 		atRisk = bool(s, "atRisk", false);
@@ -69,6 +83,12 @@ public final class RewardsState
 		JsonObject earnBack = object(r, "earnBack");
 		repair = r == null ? null : new Repair(instant(text(r, "until")), (int) number(r, "costPrisms", 300), (int) number(r, "lostStreak", 0),
 			earnBack != null && bool(earnBack, "available", false), earnBack != null && bool(earnBack, "goalMet", false), (int) number(earnBack, "questsDone", 0));
+		List<String> days = new ArrayList<>();
+		for (JsonObject d : objects(s, "week"))
+		{
+			days.add(text(d, "status"));
+		}
+		week = Collections.unmodifiableList(days);
 		nextMilestone = s != null && s.has("nextMilestone") && !s.get("nextMilestone").isJsonNull() ? s.get("nextMilestone").getAsInt() : null;
 		List<Quest> q = new ArrayList<>();
 		for (JsonObject item : objects(o, "quests"))
@@ -92,10 +112,19 @@ public final class RewardsState
 		}
 		boosts = Collections.unmodifiableList(b);
 		JsonObject l = object(o, "league");
+		JsonObject season = object(l, "season");
 		league = l == null ? null : new League(text(l, "tier"), (int) number(l, "rank", 0), text(l, "zone"), instant(text(l, "endsAt")), (int) number(l, "cohortSize", 0),
-			bool(l, "ranked", false));
+			bool(l, "ranked", false), text(l, "board"), (int) number(l, "sparks", 0), integer(l, "promotionLine"), integer(l, "demotionLine"),
+			season == null ? null : new Season((int) number(season, "number", 0), (int) number(season, "week", 0), (int) number(season, "weeks", 8)));
 		JsonObject m = object(o, "monthly");
-		monthly = m == null ? null : new Monthly(text(m, "key"), (int) number(m, "progress", 0), (int) number(m, "target", 0), bool(m, "done", false));
+		monthly = m == null ? null : new Monthly(text(m, "month"), text(m, "key"), (int) number(m, "progress", 0), (int) number(m, "target", 0), bool(m, "done", false));
+		JsonObject n = object(o, "nextUp");
+		nextUp = n == null || text(n, "label") == null ? null : new NextUp(text(n, "kind"), text(n, "key"), text(n, "label"), (int) number(n, "remaining", 0), (int) number(n, "target", 0));
+		JsonObject cm = object(o, "community");
+		JsonObject fuel = object(cm, "fuel");
+		community = cm == null ? null : new Community(text(cm, "week"), (int) number(cm, "sparks", 0), (int) number(cm, "target", 0), (int) number(cm, "participants", 0), bool(cm, "joined", false),
+			bool(cm, "reached", false), instant(text(cm, "endsAt")), text(cm, "chestTier"), fuel == null ? null : new Fuel((int) number(fuel, "price", 100), (int) number(fuel, "sparks", 50),
+			bool(fuel, "used", false), (int) number(fuel, "total", 0)));
 		JsonObject settings = object(o, "settings");
 		celebrations = settings == null || text(settings, "celebrations") == null ? "full" : text(settings, "celebrations");
 		sound = bool(settings, "sound", false);
@@ -103,6 +132,22 @@ public final class RewardsState
 		JsonObject equipped = object(o, "equipped");
 		theme = text(equipped, "theme");
 		title = text(equipped, "title");
+		frame = text(equipped, "frame");
+		bitColorKey = text(equipped, "bitColor");
+		bitColor = object(o, "bitColor");
+		List<Member> rows = new ArrayList<>();
+		String me = null;
+		for (JsonObject item : objects(leagueBoard, "members"))
+		{
+			Member row = new Member((int) number(item, "rank", rows.size() + 1), text(item, "name"), number(item, "sparks", 0), bool(item, "isMe", false), bool(item, "isPacer", false));
+			rows.add(row);
+			if (row.me && row.name != null)
+			{
+				me = row.name;
+			}
+		}
+		board = Collections.unmodifiableList(rows);
+		handle = me;
 		List<Celebration> p = new ArrayList<>();
 		for (JsonObject item : objects(o, "pendingCelebrations"))
 		{
@@ -117,7 +162,50 @@ public final class RewardsState
 
 	public static RewardsState parse(JsonObject o)
 	{
-		return new RewardsState(o == null ? new JsonObject() : o);
+		return parse(o, null);
+	}
+
+	public static RewardsState parse(JsonObject o, JsonObject leagueBoard)
+	{
+		return new RewardsState(o == null ? new JsonObject() : o, leagueBoard);
+	}
+
+	public int weekMet()
+	{
+		int met = 0;
+		int from = Math.max(0, week.size() - 7);
+		for (int i = from; i < week.size(); i++)
+		{
+			String d = week.get(i);
+			if ("met".equals(d) || "frozen".equals(d) || "repaired".equals(d))
+			{
+				met++;
+			}
+		}
+		return week.isEmpty() ? Math.min(7, streak) : met;
+	}
+
+	static Map<String, Integer> counts(JsonObject o)
+	{
+		Map<String, Integer> out = new LinkedHashMap<>();
+		if (o == null)
+		{
+			return Collections.unmodifiableMap(out);
+		}
+		for (String key : o.keySet())
+		{
+			out.put(key, (int) number(o, key, 0));
+		}
+		return Collections.unmodifiableMap(out);
+	}
+
+	static Integer integer(JsonObject o, String key)
+	{
+		if (o == null || !o.has(key) || o.get(key).isJsonNull() || !o.get(key).isJsonPrimitive())
+		{
+			return null;
+		}
+		return (int) number(o, key, 0);
 	}
 
 	public boolean gated()
@@ -322,9 +410,19 @@ public final class RewardsState
 		public final Instant endsAt;
 		public final int cohortSize;
 		public final boolean ranked;
+		public final String board;
+		public final int sparks;
+		public final Integer promotionLine;
+		public final Integer demotionLine;
+		public final Season season;
 
-		League(String tier, int rank, String zone, Instant endsAt, int cohortSize, boolean ranked)
+		League(String tier, int rank, String zone, Instant endsAt, int cohortSize, boolean ranked, String board, int sparks, Integer promotionLine, Integer demotionLine, Season season)
 		{
+			this.board = board;
+			this.sparks = sparks;
+			this.promotionLine = promotionLine;
+			this.demotionLine = demotionLine;
+			this.season = season;
 			this.tier = tier;
 			this.rank = rank;
 			this.zone = zone;
@@ -334,15 +432,109 @@ public final class RewardsState
 		}
 	}
 
+	public static final class Season
+	{
+		public final int number;
+		public final int week;
+		public final int weeks;
+
+		Season(int number, int week, int weeks)
+		{
+			this.number = number;
+			this.week = week;
+			this.weeks = weeks;
+		}
+	}
+
+	public static final class NextUp
+	{
+		public final String kind;
+		public final String key;
+		public final String label;
+		public final int remaining;
+		public final int target;
+
+		NextUp(String kind, String key, String label, int remaining, int target)
+		{
+			this.kind = kind;
+			this.key = key;
+			this.label = label;
+			this.remaining = remaining;
+			this.target = target;
+		}
+	}
+
+	public static final class Fuel
+	{
+		public final int price;
+		public final int sparks;
+		public final boolean used;
+		public final int total;
+
+		Fuel(int price, int sparks, boolean used, int total)
+		{
+			this.price = price;
+			this.sparks = sparks;
+			this.used = used;
+			this.total = total;
+		}
+	}
+
+	public static final class Community
+	{
+		public final String week;
+		public final int sparks;
+		public final int target;
+		public final int participants;
+		public final boolean joined;
+		public final boolean reached;
+		public final Instant endsAt;
+		public final String chestTier;
+		public final Fuel fuel;
+
+		Community(String week, int sparks, int target, int participants, boolean joined, boolean reached, Instant endsAt, String chestTier, Fuel fuel)
+		{
+			this.week = week;
+			this.sparks = sparks;
+			this.target = target;
+			this.participants = participants;
+			this.joined = joined;
+			this.reached = reached;
+			this.endsAt = endsAt;
+			this.chestTier = chestTier;
+			this.fuel = fuel;
+		}
+	}
+
+	public static final class Member
+	{
+		public final int rank;
+		public final String name;
+		public final long sparks;
+		public final boolean me;
+		public final boolean pacer;
+
+		Member(int rank, String name, long sparks, boolean me, boolean pacer)
+		{
+			this.rank = rank;
+			this.name = name == null ? "?" : name;
+			this.sparks = sparks;
+			this.me = me;
+			this.pacer = pacer;
+		}
+	}
+
 	public static final class Monthly
 	{
+		public final String month;
 		public final String key;
 		public final int progress;
 		public final int target;
 		public final boolean done;
 
-		Monthly(String key, int progress, int target, boolean done)
+		Monthly(String month, String key, int progress, int target, boolean done)
 		{
+			this.month = month;
 			this.key = key;
 			this.progress = progress;
 			this.target = target;

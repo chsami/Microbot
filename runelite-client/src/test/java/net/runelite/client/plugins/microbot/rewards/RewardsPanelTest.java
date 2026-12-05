@@ -1,5 +1,6 @@
 package net.runelite.client.plugins.microbot.rewards;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -22,6 +23,7 @@ public class RewardsPanelTest
 	static final class FakeActions implements RewardsPanel.Actions
 	{
 		final AtomicInteger checkins = new AtomicInteger();
+		final AtomicInteger fuels = new AtomicInteger();
 		final List<String> reminders = new ArrayList<>();
 		boolean checked;
 		boolean low;
@@ -47,6 +49,12 @@ public class RewardsPanelTest
 		@Override
 		public void repair()
 		{
+		}
+
+		@Override
+		public void fuel()
+		{
+			fuels.incrementAndGet();
 		}
 
 		@Override
@@ -123,7 +131,7 @@ public class RewardsPanelTest
 		RewardsPanel[] made = new RewardsPanel[1];
 		SwingUtilities.invokeAndWait(() ->
 		{
-			made[0] = new RewardsPanel(actions, RewardsArt.get());
+			made[0] = new RewardsPanel(actions, GameAssets.NONE);
 			made[0].show(RewardsState.parse(RewardsFixtures.state(10, "")));
 		});
 		RewardsPanel panel = made[0];
@@ -143,7 +151,7 @@ public class RewardsPanelTest
 		BufferedImage image = new BufferedImage(RewardsPanel.WIDTH + 20, 780, BufferedImage.TYPE_INT_RGB);
 		SwingUtilities.invokeAndWait(() ->
 		{
-			RewardsPanel panel = new RewardsPanel(actions, RewardsArt.get());
+			RewardsPanel panel = new RewardsPanel(actions, GameAssets.NONE);
 			JsonObject offered = RewardsFixtures.state(10, "");
 			JsonObject offers = new JsonObject();
 			offers.addProperty("streakReminder", true);
@@ -181,7 +189,7 @@ public class RewardsPanelTest
 		RewardsPanel[] made = new RewardsPanel[1];
 		SwingUtilities.invokeAndWait(() ->
 		{
-			made[0] = new RewardsPanel(actions, RewardsArt.get());
+			made[0] = new RewardsPanel(actions, GameAssets.NONE);
 			made[0].show(RewardsState.parse(RewardsFixtures.state(10, "")));
 		});
 		assertFalse("no offer without offers.streakReminder", made[0].reminderOffered());
@@ -204,7 +212,7 @@ public class RewardsPanelTest
 		RewardsPanel[] other = new RewardsPanel[1];
 		SwingUtilities.invokeAndWait(() ->
 		{
-			other[0] = new RewardsPanel(actions, RewardsArt.get());
+			other[0] = new RewardsPanel(actions, GameAssets.NONE);
 			other[0].show(RewardsState.parse(offered));
 			other[0].clickNotNow();
 		});
@@ -213,19 +221,62 @@ public class RewardsPanelTest
 	}
 
 	@Test
-	public void flatButtonsKeepReadableContrast()
+	public void stoneButtonsKeepReadableContrast()
 	{
-		assertTrue(contrast(RewardsPanel.MUTED, new Color(0x282828)) >= 4.5);
-		assertTrue(contrast(FlatButton.TEXT, FlatButton.FILL) >= 4.5);
-		assertTrue(contrast(FlatButton.PRIMARY_TEXT, FlatButton.PRIMARY_FILL) >= 4.5);
-		assertTrue(contrast(FlatButton.PRIMARY_TEXT, FlatButton.PRIMARY_HOVER) >= 4.5);
-		FlatButton button = new FlatButton("Open chest", true);
-		assertEquals(FlatButton.PRIMARY_FILL, button.fill());
+		assertTrue(contrast(RewardsPanel.MUTED, OsrsUi.STONE) >= 4.5);
+		assertTrue(contrast(OsrsUi.ORANGE, OsrsUi.STEEL_FILL) >= 4.5);
+		assertTrue(contrast(OsrsUi.WHITE, OsrsUi.STEEL_FILL) >= 4.5);
+		StoneButton button = new StoneButton(new OsrsUi(GameAssets.NONE), "Open chest", true);
+		assertEquals(OsrsUi.ORANGE, button.textColour());
 		button.setEnabled(false);
-		assertEquals(FlatButton.DISABLED_FILL, button.fill());
-		assertEquals(FlatButton.DISABLED_TEXT, button.textColour());
+		assertEquals(StoneButton.DISABLED_TEXT, button.textColour());
 		assertFalse(button.isContentAreaFilled());
-		assertEquals(FlatButton.HEIGHT, button.getPreferredSize().height);
+		assertEquals(StoneButton.HEIGHT, button.getPreferredSize().height);
+	}
+
+	@Test
+	public void theFuelButtonShowsOnceAWeekAndSendsOneRequest() throws Exception
+	{
+		FakeActions actions = new FakeActions();
+		JsonObject json = RewardsFixtures.state(10, "");
+		json.add("community", RewardsFixtures.json("{'week': '2026-W49', 'sparks': 900, 'target': 1200, 'participants': 4, 'joined': true, 'reached': false,"
+			+ "'chestTier': 'gold', 'fuel': {'price': 100, 'sparks': 50, 'used': false, 'total': 0}}"));
+		json.getAsJsonObject("wallet").addProperty("prisms", 250);
+		RewardsState s = RewardsState.parse(json);
+		RewardsPanel[] made = new RewardsPanel[1];
+		SwingUtilities.invokeAndWait(() ->
+		{
+			made[0] = new RewardsPanel(actions, GameAssets.NONE);
+			made[0].show(s);
+			made[0].clickFuel();
+		});
+		assertEquals("the first click only asks to confirm", 0, actions.fuels.get());
+		SwingUtilities.invokeAndWait(() ->
+		{
+			made[0].clickFuel();
+			made[0].clickFuel();
+		});
+		assertEquals("the second click spends, a third while it is sending does nothing", 1, actions.fuels.get());
+		assertEquals(null, made[0].communityNote(s));
+		JsonObject used = RewardsFixtures.state(10, "");
+		used.add("community", RewardsFixtures.json("{'sparks': 950, 'target': 1200, 'participants': 4, 'chestTier': 'gold', 'fuel': {'price': 100, 'sparks': 50, 'used': true, 'total': 50}}"));
+		RewardsState after = RewardsState.parse(used);
+		SwingUtilities.invokeAndWait(() -> made[0].fuelled("You fuelled the community bar", true));
+		assertFalse("a fuelled week hides the button before the next update", made[0].fuelShown());
+		SwingUtilities.invokeAndWait(() -> made[0].show(after));
+		assertFalse(made[0].fuelShown());
+		assertEquals("You fuelled the bar this week (+50)", made[0].communityNote(after));
+	}
+
+	@Test
+	public void theTodayBreakdownReadsTheState()
+	{
+		assertEquals("Today: Client 12 \u00B7 Scripts 30", RewardsPanel.sourceLine(java.util.Map.of("client", 12, "automation", 30)));
+		assertEquals("Scripts can earn 10 more Sparks today", RewardsPanel.capsLine(java.util.Map.of("automation", 10)));
+		assertEquals("Script Sparks are maxed for today", RewardsPanel.capsLine(java.util.Map.of("automation", 0)));
+		RewardsState s = RewardsState.parse(RewardsFixtures.state(3, ""));
+		assertEquals("50 / 50 \u00B7 check in or switch a script on yourself", RewardsPanel.questStatus(s.quests.get(2)));
+		assertEquals(null, RewardsPanel.sourceLine(java.util.Map.of()));
 	}
 
 	private static double contrast(Color a, Color b)
@@ -261,7 +312,7 @@ public class RewardsPanelTest
 	public void bitAndTheGoalLineFollowTheDay()
 	{
 		RewardsState risky = RewardsState.parse(RewardsFixtures.state(10, ""));
-		assertEquals(RewardsArt.Pose.WORRIED, RewardsPanel.pose(risky));
+		assertEquals(PixelArt.Pose.WORRIED, RewardsPanel.pose(risky));
 		assertEquals("Your streak needs 15 more Sparks today", RewardsPanel.goalNote(risky));
 		assertEquals("today: at risk", RewardsPanel.todayLine(risky));
 		RewardsState botOnly = RewardsState.parse(RewardsFixtures.json("{'enabled': true, 'stateVersion': 2, 'today': {'sparks': 45, 'goal': 40, 'goalMet': true, 'humanSeen': false},"
@@ -269,25 +320,22 @@ public class RewardsPanelTest
 		assertEquals("Bots alone don't keep your streak: check in", RewardsPanel.goalNote(botOnly));
 		RewardsState done = RewardsState.parse(RewardsFixtures.json("{'enabled': true, 'stateVersion': 2, 'today': {'sparks': 45, 'goal': 40, 'goalMet': true, 'humanSeen': true},"
 			+ "'streak': {'current': 3, 'longest': 3, 'today': 'met', 'atRisk': false}}"));
-		assertEquals(RewardsArt.Pose.CHEER, RewardsPanel.pose(done));
+		assertEquals(PixelArt.Pose.CHEER, RewardsPanel.pose(done));
 		assertEquals("today: done", RewardsPanel.todayLine(done));
 	}
 
 	@Test
-	public void soundsAreShortAndQuiet()
+	public void soundEffectsComeFromTheOsrsTokens()
 	{
-		float gain = RewardsTokens.get().masterGain();
-		assertEquals(0.251, gain, 0.01);
-		for (String kind : new String[]{"chime", "whoosh", "tick", "fanfare", "ice", "zap", "stinger"})
-		{
-			short[] pcm = RewardsSounds.synth(kind, "legendary", gain);
-			assertTrue(kind + " " + pcm.length, pcm.length > 100 && pcm.length < RewardsSounds.RATE * 3);
-			int peak = 0;
-			for (short s : pcm)
-			{
-				peak = Math.max(peak, Math.abs(s));
-			}
-			assertTrue(kind + " peak " + peak, peak > 100 && peak <= Short.MAX_VALUE * gain + 2);
-		}
+		RewardsTokens tokens = RewardsTokens.get();
+		Celebration legendary = Celebration.chestOpen(RewardsFixtures.chest("gold", "prismatic", true, "prisms", 400, "legendary"));
+		assertArrayEquals(new int[]{50, 2655, 2396}, GameEffects.sounds(tokens, legendary));
+		Celebration promoted = RewardsFixtures.parsed("c1", "league_result", "server", 1, "2026-12-04T20:59:59Z", "{'tier': 'iron', 'newTier': 'steel', 'result': 'promoted', 'rank': 1}");
+		assertArrayEquals(new int[]{4218, 2930}, GameEffects.sounds(tokens, promoted));
+		Celebration daily = RewardsFixtures.parsed("c3", "daily_goal", "client", 3, "2026-12-04T20:59:59Z", "{'sparks': 45, 'goal': 40}");
+		assertArrayEquals(new int[0], GameEffects.sounds(tokens, daily));
+		assertEquals(-1, GameEffects.spotanim(tokens, daily));
+		Celebration year = RewardsFixtures.parsed("c4", "streak_milestone", "client", 1, "2026-12-04T20:59:59Z", "{'days': 365}");
+		assertEquals(GameEffects.BIG_FIREWORKS, GameEffects.spotanim(tokens, year));
 	}
 }

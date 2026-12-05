@@ -159,6 +159,18 @@ public final class RewardsApi
 		return call("PUT", "/settings", changes.toString());
 	}
 
+	JsonObject league() throws IOException
+	{
+		return call("GET", "/league", null);
+	}
+
+	JsonObject fuel(String idempotencyKey) throws IOException
+	{
+		JsonObject body = new JsonObject();
+		body.addProperty("idempotencyKey", idempotencyKey);
+		return call("POST", "/community/fuel", body.toString());
+	}
+
 	private JsonObject call(String method, String path, String body) throws IOException
 	{
 		Optional<String> current = token();
