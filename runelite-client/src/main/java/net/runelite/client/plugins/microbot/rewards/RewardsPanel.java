@@ -897,7 +897,10 @@ final class RewardsPanel extends PluginPanel
 			text.add(new Bar(q));
 			text.add(gap(3));
 			String line = q.done ? "Done" : q.pendingHuman ? "Check in or switch a script on yourself" : q.progress + " / " + q.target;
-			text.add(small(line, q.pendingHuman ? art.atRisk : q.done ? art.tokens.color("success") : MUTED));
+			JLabel action = small(line, q.pendingHuman ? art.atRisk : q.done ? art.tokens.color("success") : MUTED);
+			String[] statusLines = wrap(line, action.getFontMetrics(action.getFont()), TITLE_WIDTH);
+			action.setText(statusLines.length == 1 ? statusLines[0] : "<html>" + html(statusLines[0]) + "<br>" + html(statusLines[1]) + "</html>");
+			text.add(action);
 			if (q.pendingHuman)
 			{
 				setToolTipText("Reached. It completes once you check in or switch a script on yourself today: bots alone don't finish quests");
