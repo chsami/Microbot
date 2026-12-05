@@ -257,6 +257,80 @@ public final class RewardsTokens
 		return values;
 	}
 
+	public JsonElement at(String... path)
+	{
+		JsonElement at = root;
+		for (String step : path)
+		{
+			if (at == null || !at.isJsonObject())
+			{
+				return null;
+			}
+			at = at.getAsJsonObject().get(step);
+		}
+		return at;
+	}
+
+	public double num(String... path)
+	{
+		JsonElement value = at(path);
+		if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber())
+		{
+			throw new IllegalStateException("no number at " + String.join(".", path));
+		}
+		return value.getAsDouble();
+	}
+
+	public double num(double fallback, String... path)
+	{
+		JsonElement value = at(path);
+		return value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber() ? fallback : value.getAsDouble();
+	}
+
+	public double[] nums(String... path)
+	{
+		JsonElement value = at(path);
+		if (value == null || !value.isJsonArray())
+		{
+			throw new IllegalStateException("no numbers at " + String.join(".", path));
+		}
+		JsonArray array = value.getAsJsonArray();
+		double[] values = new double[array.size()];
+		for (int i = 0; i < values.length; i++)
+		{
+			values[i] = array.get(i).getAsDouble();
+		}
+		return values;
+	}
+
+	public String str(String... path)
+	{
+		JsonElement value = at(path);
+		return value == null || !value.isJsonPrimitive() ? null : value.getAsString();
+	}
+
+	public Color paint(JsonElement value)
+	{
+		if (value == null || value.isJsonNull())
+		{
+			return Color.WHITE;
+		}
+		if (value.isJsonArray())
+		{
+			JsonArray array = value.getAsJsonArray();
+			int alpha = array.size() > 3 ? (int) Math.round(array.get(3).getAsDouble() * 255) : 255;
+			return new Color(array.get(0).getAsInt(), array.get(1).getAsInt(), array.get(2).getAsInt(), Math.max(0, Math.min(255, alpha)));
+		}
+		String text = value.getAsString().trim();
+		JsonElement named = root.getAsJsonObject("color").get(text);
+		return named != null ? parse(named.getAsString()) : parse(text);
+	}
+
+	public Color paint(String... path)
+	{
+		return paint(at(path));
+	}
+
 	private JsonObject particles()
 	{
 		return root.getAsJsonObject("particles");

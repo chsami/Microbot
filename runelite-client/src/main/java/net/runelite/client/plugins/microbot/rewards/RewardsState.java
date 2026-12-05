@@ -37,6 +37,7 @@ public final class RewardsState
 	public final Monthly monthly;
 	public final String celebrations;
 	public final boolean sound;
+	public final boolean reminderOffer;
 	public final String theme;
 	public final String title;
 	public final List<Celebration> pending;
@@ -98,6 +99,7 @@ public final class RewardsState
 		JsonObject settings = object(o, "settings");
 		celebrations = settings == null || text(settings, "celebrations") == null ? "full" : text(settings, "celebrations");
 		sound = bool(settings, "sound", false);
+		reminderOffer = bool(object(o, "offers"), "streakReminder", false);
 		JsonObject equipped = object(o, "equipped");
 		theme = text(equipped, "theme");
 		title = text(equipped, "title");

@@ -200,7 +200,7 @@ final class CelebrationQueue
 
 	static boolean toastKind(String kind)
 	{
-		return "boost_started".equals(kind) || "prism_rain".equals(kind);
+		return "boost_started".equals(kind);
 	}
 
 	static Show decide(String kind, String mode, boolean focused, boolean canvasShowing, boolean scriptRunning, boolean lowCpu, boolean slowFrames)

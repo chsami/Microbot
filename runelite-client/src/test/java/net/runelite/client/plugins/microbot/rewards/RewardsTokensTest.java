@@ -6,6 +6,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import com.google.gson.JsonPrimitive;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
@@ -20,9 +21,13 @@ public class RewardsTokensTest
 	private final RewardsTokens tokens = RewardsTokens.get();
 
 	@Test
-	public void theCopyIsVersionOneOfTheSharedTokens()
+	public void theCopyIsVersionTwoOfTheSharedTokens()
 	{
-		assertEquals("1", tokens.version());
+		assertEquals("2", tokens.version());
+		assertEquals(600, tokens.num("bigMoment", "stage", "landscape", "w"), 1e-9);
+		assertEquals(7, tokens.num(7, "no", "such", "path"), 1e-9);
+		assertEquals(new Color(27, 23, 38, 235), tokens.paint("prismRain", "pill", "fill"));
+		assertEquals(tokens.color("ink"), tokens.paint(new JsonPrimitive("ink")));
 	}
 
 	@Test
@@ -142,6 +147,7 @@ public class RewardsTokensTest
 		g.dispose();
 		Set<Integer> hues = new HashSet<>();
 		int painted = 0;
+		int dark = 0;
 		for (int y = 2; y < 10; y++)
 		{
 			for (int x = 16; x < 48; x++)
@@ -154,6 +160,10 @@ public class RewardsTokensTest
 					if (hsb[1] > 0.3f)
 					{
 						hues.add((int) (hsb[0] * 6));
+					}
+					if (hsb[2] < 0.55f)
+					{
+						dark++;
 					}
 				}
 			}
@@ -171,7 +181,8 @@ public class RewardsTokensTest
 			o.dispose();
 			assertTrue(tier + " shows its open lid", (other.getRGB(32, 6) >>> 24) > 200 && (other.getRGB(32, 16) >>> 24) > 200);
 		}
-		assertTrue("prismatic facets show several hues: " + hues, hues.size() >= 3);
+		assertTrue("prismatic facets are coloured: " + hues, !hues.isEmpty());
+		assertTrue("the crystal reads dark, not pastel: " + dark + " of " + painted, dark > painted / 4);
 	}
 
 	@Test

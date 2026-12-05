@@ -16,8 +16,8 @@ public final class CelebrationOverlay extends Overlay
 {
 	static final long SLOW_FRAME_NANOS = 20_000_000L;
 	static final int SLOW_FRAMES = 2;
-	static final long MAX_NANOS = 4_500_000_000L;
-	static final double LONGEST_MS = 4000;
+	static final long MAX_NANOS = 8_200_000_000L;
+	static final double LONGEST_MS = 7700;
 
 	interface Host
 	{

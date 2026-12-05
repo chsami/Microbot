@@ -37,6 +37,10 @@ public class CelebrationSceneTest
 		all.add(parsed("b1", "streak_lost", "server", 2, "2026-12-04T20:59:59Z", "{'lost': 23, 'repairUntil': '2026-12-06T23:00:00Z'}"));
 		all.add(parsed("b2", "streak_repaired", "server", 2, "2026-12-04T20:59:59Z", "{'streak': 23}"));
 		all.add(parsed("b3", "boost_started", "server", 4, "2026-12-04T20:59:59Z", "{'kind': 'spark2x', 'endsAt': '2026-12-04T21:14:59Z', 'reason': 'chest'}"));
+		all.add(Celebration.chestOpen(RewardsFixtures.chest("iron", "gold", true, "prisms", 120, "epic")));
+		all.add(Celebration.chestOpen(RewardsFixtures.chest("iron", "iron", false, "boost", 0, "rare")));
+		all.add(parsed("b5", "league_result", "server", 1, "2026-12-04T20:59:59Z", "{'week': '2026-W49', 'tier': 'rune', 'newTier': 'dragon', 'rank': 1, 'result': 'champion', 'prisms': 100}"));
+		all.add(parsed("b6", "prism_rain", "server", 1, "2026-12-04T20:59:59Z", "{'amount': 100, 'reason': 'welcome'}"));
 		all.add(parsed("b4", "monthly_badge", "server", 2, "2026-12-04T20:59:59Z", "{'month': '2026-12', 'key': 'frost'}"));
 		return all;
 	}
@@ -69,7 +73,7 @@ public class CelebrationSceneTest
 				Particles particles = new Particles(RewardsTokens.get());
 				CelebrationScene scene = new CelebrationScene(c, state, mode, RewardsArt.get(), mode == CelebrationScene.Mode.FULL ? particles : null, state.theme, null);
 				long duration = scene.duration();
-				assertTrue(c.kind + " " + duration, duration >= 1200 && duration <= 6000);
+				assertTrue(c.kind + " " + duration, duration >= 1200 && duration <= CelebrationOverlay.LONGEST_MS);
 				for (double ms = 0; ms < duration; ms += 50)
 				{
 					BufferedImage image = new BufferedImage(W, H, BufferedImage.TYPE_INT_ARGB);
@@ -137,8 +141,8 @@ public class CelebrationSceneTest
 		assertEquals("What you do yourself counts double for 15 min", CelebrationText.subtitle(all.get(13), state));
 		assertEquals("Streak milestone", CelebrationText.reason("streak_milestone"));
 		assertEquals("From the Microbot team", CelebrationText.reason("admin.adjust:12"));
-		assertEquals("December badge", CelebrationText.title(all.get(14), state));
-		assertEquals("Frost challenge complete", CelebrationText.subtitle(all.get(14), state));
+		assertEquals("December badge", CelebrationText.title(all.get(18), state));
+		assertEquals("Frost challenge complete", CelebrationText.subtitle(all.get(18), state));
 		assertEquals("+3 more rewards · open the Rewards panel", CelebrationText.more(3));
 	}
 }

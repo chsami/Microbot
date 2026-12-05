@@ -240,6 +240,8 @@ final class CelebrationText
 				return "Monthly challenge";
 			case "admin":
 				return "From the Microbot team";
+			case "welcome":
+				return "Welcome gift";
 			default:
 				return "Reward";
 		}

@@ -5,6 +5,7 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FontMetrics;
 import java.awt.GradientPaint;
@@ -13,9 +14,7 @@ import java.awt.Graphics2D;
 import java.awt.event.HierarchyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
-import java.awt.geom.Arc2D;
 import java.awt.geom.Ellipse2D;
-import java.awt.geom.Path2D;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.time.Duration;
@@ -45,9 +44,10 @@ final class RewardsPanel extends PluginPanel
 	static final int WIDTH = PluginPanel.PANEL_WIDTH - 20;
 	static final int FPS = 30;
 	static final long AWAKE_NANOS = 8_000_000_000L;
-	static final int TITLE_WIDTH = WIDTH - 90;
+	static final int TITLE_WIDTH = WIDTH - 54;
 	private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("EEE HH:mm", Locale.ENGLISH);
-	private static final Color MUTED = ColorScheme.LIGHT_GRAY_COLOR.darker();
+	static final Color MUTED = new Color(0xADADAD);
+	static final int REMINDER_DONE_MS = 1200;
 
 	interface Actions
 	{
@@ -58,6 +58,10 @@ final class RewardsPanel extends PluginPanel
 		void openChest(String id);
 
 		void repair();
+
+		void remindMe();
+
+		void dismissReminder();
 
 		void openHub();
 
@@ -85,12 +89,19 @@ final class RewardsPanel extends PluginPanel
 	private final Hero hero = new Hero();
 	private final Goal goal = new Goal();
 	private final JPanel quests = column();
-	private final JButton checkin = new JButton("Check in for today");
-	private final JButton openChest = new JButton("Open chest");
+	private final JButton checkin = new FlatButton("Check in for today");
+	private final JButton openChest = new FlatButton("Open chest", true);
 	private final JLabel chestNote = small("", MUTED);
 	private final JPanel repairCard = column();
 	private final JLabel repairText = small("", ColorScheme.TEXT_COLOR);
-	private final JButton repair = new JButton();
+	private final JButton repair = new FlatButton("", true);
+	private final JPanel reminderRow = column();
+	private final JButton remindMe = new FlatButton("Remind me at 20:00 if at risk", true);
+	private final JLabel notNow = small("Not now", new Color(0xCFC8DC));
+	private final JLabel reminderOn = small("Reminder on", Color.WHITE);
+	private final Timer reminderDone;
+	private boolean reminderAnswered;
+	private boolean reminderOnWanted;
 	private final JLabel league = small("", ColorScheme.TEXT_COLOR);
 	private final JLabel leagueNote = small("", MUTED);
 	private final JLabel monthly = small("", ColorScheme.TEXT_COLOR);
@@ -124,6 +135,33 @@ final class RewardsPanel extends PluginPanel
 		body.add(gap(6));
 		body.add(hero);
 		body.add(gap(8));
+		remindMe.setAlignmentX(LEFT_ALIGNMENT);
+		remindMe.setToolTipText("Remind me at 20:00 your local time if my streak is at risk");
+		remindMe.addActionListener(e -> remind(true));
+		notNow.setAlignmentX(LEFT_ALIGNMENT);
+		notNow.setHorizontalAlignment(JLabel.RIGHT);
+		notNow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 16));
+		notNow.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+		notNow.setToolTipText("Hide this offer. You can turn the reminder on later on the Rewards hub");
+		notNow.addMouseListener(new MouseAdapter()
+		{
+			@Override
+			public void mouseClicked(MouseEvent e)
+			{
+				remind(false);
+			}
+		});
+		reminderRow.add(gap(6));
+		reminderRow.add(remindMe);
+		reminderRow.add(gap(2));
+		reminderRow.add(notNow);
+		reminderRow.add(reminderOn);
+		reminderOn.setVisible(false);
+		reminderRow.setVisible(false);
+		body.add(reminderRow);
+		reminderDone = new Timer(REMINDER_DONE_MS, e -> reminderRow.setVisible(false));
+		reminderDone.setRepeats(false);
+		body.add(gap(8));
 		body.add(goal);
 		body.add(gap(6));
 		checkin.setAlignmentX(LEFT_ALIGNMENT);
@@ -156,13 +194,13 @@ final class RewardsPanel extends PluginPanel
 		body.add(gap(4));
 		body.add(monthly);
 		body.add(gap(10));
-		JButton hub = new JButton("Open Rewards hub");
+		JButton hub = new FlatButton("Open Rewards hub");
 		hub.setToolTipText("Your full streak calendar, league table, achievements and shop on the Microbot dashboard");
 		hub.setAlignmentX(LEFT_ALIGNMENT);
 		hub.addActionListener(e -> actions.openHub());
 		body.add(hub);
 		body.add(gap(10));
-		JButton settingsToggle = new JButton("Settings");
+		JButton settingsToggle = new FlatButton("Settings");
 		settingsToggle.setAlignmentX(LEFT_ALIGNMENT);
 		settingsToggle.addActionListener(e ->
 		{
@@ -195,7 +233,7 @@ final class RewardsPanel extends PluginPanel
 		chipBox.addActionListener(e -> actions.chip(chipBox.isSelected()));
 		settingsBody.add(chipBox);
 		settingsBody.add(small("<html>Celebrations play only in the focused client: small notes while a script runs, still cards when the game runs slowly. A click on the game skips one after a moment.</html>", MUTED));
-		JButton off = new JButton("Turn Microbot Rewards off");
+		JButton off = new FlatButton("Turn Microbot Rewards off");
 		off.setAlignmentX(LEFT_ALIGNMENT);
 		off.setToolTipText("Hides this panel and the Rewards card and sends nothing more. Turn it back on from the card under Microbot Cloud");
 		off.addActionListener(e -> actions.turnOff());
@@ -319,6 +357,75 @@ final class RewardsPanel extends PluginPanel
 		chestNote.setText(text == null ? "" : text);
 	}
 
+	private void remind(boolean on)
+	{
+		if (reminderAnswered)
+		{
+			return;
+		}
+		reminderAnswered = true;
+		remindMe.setVisible(false);
+		notNow.setVisible(false);
+		reminderOn.setForeground(MUTED);
+		reminderOn.setText(on ? "Turning the reminder on…" : "Hiding the offer…");
+		reminderOn.setVisible(true);
+		reminderOnWanted = on;
+		if (on)
+		{
+			actions.remindMe();
+		}
+		else
+		{
+			actions.dismissReminder();
+		}
+		revalidate();
+	}
+
+	void reminderSaved(boolean ok)
+	{
+		if (!reminderAnswered)
+		{
+			return;
+		}
+		if (ok)
+		{
+			if (reminderOnWanted)
+			{
+				reminderOn.setForeground(art.tokens.color("success"));
+				reminderOn.setText("Reminder on");
+				reminderDone.restart();
+			}
+			else
+			{
+				reminderRow.setVisible(false);
+			}
+		}
+		else
+		{
+			reminderAnswered = false;
+			remindMe.setVisible(true);
+			notNow.setVisible(true);
+			reminderOn.setForeground(art.atRisk);
+			reminderOn.setText("<html>" + (reminderOnWanted ? "Couldn't turn the reminder on, try again" : "Couldn't reach Microbot, try again") + "</html>");
+		}
+		revalidate();
+	}
+
+	boolean reminderOffered()
+	{
+		return reminderRow.isVisible() && remindMe.isVisible();
+	}
+
+	void clickRemindMe()
+	{
+		remindMe.doClick(0);
+	}
+
+	void clickNotNow()
+	{
+		remind(false);
+	}
+
 	private void repairNow()
 	{
 		repair.setEnabled(false);
@@ -335,6 +442,17 @@ final class RewardsPanel extends PluginPanel
 		state = next;
 		RewardsState s = next;
 		checkin.setVisible(!actions.checkedInToday() && !checkinDone(s));
+		if (s == null && reminderAnswered)
+		{
+			reminderAnswered = false;
+			remindMe.setVisible(true);
+			notNow.setVisible(true);
+			reminderOn.setVisible(false);
+		}
+		if (!reminderAnswered)
+		{
+			reminderRow.setVisible(s != null && s.reminderOffer);
+		}
 		quests.removeAll();
 		if (s == null)
 		{
@@ -761,8 +879,7 @@ final class RewardsPanel extends PluginPanel
 			setBackground(ColorScheme.DARKER_GRAY_COLOR);
 			setBorder(BorderFactory.createEmptyBorder(5, 6, 5, 6));
 			setAlignmentX(LEFT_ALIGNMENT);
-			setMaximumSize(new Dimension(Integer.MAX_VALUE, 70));
-			add(new Ring(q), BorderLayout.WEST);
+			setMaximumSize(new Dimension(Integer.MAX_VALUE, 76));
 			JPanel text = new JPanel();
 			text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
 			text.setOpaque(false);
@@ -776,6 +893,9 @@ final class RewardsPanel extends PluginPanel
 				title.setToolTipText(full);
 			}
 			text.add(title);
+			text.add(gap(3));
+			text.add(new Bar(q));
+			text.add(gap(3));
 			String line = q.done ? "Done" : q.pendingHuman ? "Check in or switch a script on yourself" : q.progress + " / " + q.target;
 			text.add(small(line, q.pendingHuman ? art.atRisk : q.done ? art.tokens.color("success") : MUTED));
 			if (q.pendingHuman)
@@ -788,14 +908,16 @@ final class RewardsPanel extends PluginPanel
 		}
 	}
 
-	private final class Ring extends JComponent
+	private final class Bar extends JComponent
 	{
 		private final RewardsState.Quest quest;
 
-		Ring(RewardsState.Quest quest)
+		Bar(RewardsState.Quest quest)
 		{
 			this.quest = quest;
-			setPreferredSize(new Dimension(22, 22));
+			setAlignmentX(LEFT_ALIGNMENT);
+			setPreferredSize(new Dimension(TITLE_WIDTH, 4));
+			setMaximumSize(new Dimension(Integer.MAX_VALUE, 4));
 		}
 
 		@Override
@@ -803,21 +925,14 @@ final class RewardsPanel extends PluginPanel
 		{
 			Graphics2D g = (Graphics2D) graphics.create();
 			RewardsArt.smooth(g);
-			double y = (getHeight() - 18) / 2.0;
-			g.setStroke(new BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-			g.setColor(art.panel);
-			g.draw(new Ellipse2D.Double(2, y, 18, 18));
-			g.setColor(quest.done ? art.tokens.color("success") : art.spark);
-			g.draw(new Arc2D.Double(2, y, 18, 18, 90, -360 * quest.fraction(), Arc2D.OPEN));
-			if (quest.done)
+			int w = getWidth();
+			g.setColor(new Color(0x3A3A3A));
+			g.fill(new RoundRectangle2D.Double(0, 0, w, 4, 4, 4));
+			double fill = quest.done ? 1 : quest.fraction();
+			if (fill > 0)
 			{
-				Path2D tick = new Path2D.Double();
-				tick.moveTo(6.5, y + 9);
-				tick.lineTo(9.5, y + 12.5);
-				tick.lineTo(15.5, y + 5.5);
-				g.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-				g.setColor(Color.WHITE);
-				g.draw(tick);
+				g.setColor(quest.done ? art.tokens.color("success") : quest.pendingHuman ? art.atRisk : art.spark);
+				g.fill(new RoundRectangle2D.Double(0, 0, Math.max(4, w * fill), 4, 4, 4));
 			}
 			g.dispose();
 		}

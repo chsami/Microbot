@@ -1,5 +1,8 @@
 package net.runelite.client.plugins.microbot.rewards;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -24,6 +27,7 @@ final class Particles
 	static final int EMBER = 6;
 	static final int LINE = 7;
 	static final int SPARKLE = 8;
+	static final int SPARK = 9;
 
 	private final int capacity;
 	private final float gravity;
@@ -52,10 +56,12 @@ final class Particles
 	private final AffineTransform saved = new AffineTransform();
 	private final BasicStroke thin = new BasicStroke(0.18f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
 	private BufferedImage emberGlow;
+	private float fadeLast = 0.3f;
 
 	Particles(RewardsTokens tokens)
 	{
 		this(tokens.pool(), tokens.gravity(), tokens.drag(), tokens.lifeMs());
+		fadeLast = (float) tokens.num(0.3, "burst", "fadeLast");
 	}
 
 	Particles(int capacity, float gravity, float drag, int[] lifeMs)
@@ -87,6 +93,16 @@ final class Particles
 	int capacity()
 	{
 		return capacity;
+	}
+
+	float x(int i)
+	{
+		return x[i];
+	}
+
+	float y(int i)
+	{
+		return y[i];
 	}
 
 	void clear()
@@ -121,6 +137,104 @@ final class Particles
 			shape[slot] = shapes[rng.nextInt(shapes.length)];
 			color[slot] = palette[rng.nextInt(palette.length)];
 		}
+	}
+
+	private int slot(SplittableRandom rng)
+	{
+		return count < capacity ? count++ : rng.nextInt(capacity);
+	}
+
+	private void put(int slot, float px, float py, float pvx, float pvy, double lifeMs, float s, int kind, Color c, float w, SplittableRandom rng, double spinDegPerS)
+	{
+		x[slot] = px;
+		y[slot] = py;
+		vx[slot] = pvx;
+		vy[slot] = pvy;
+		age[slot] = 0;
+		life[slot] = (float) (lifeMs / 1000.0);
+		spin[slot] = (float) (rng.nextDouble() * Math.PI * 2);
+		turn[slot] = (float) Math.toRadians(spinDegPerS);
+		size[slot] = s;
+		weight[slot] = w;
+		shape[slot] = kind;
+		color[slot] = c;
+	}
+
+	private static double between(SplittableRandom rng, double[] range)
+	{
+		return range[0] + rng.nextDouble() * (range[1] - range[0]);
+	}
+
+	void spread(SplittableRandom rng, RewardsTokens tokens, float cx, float cy, int n, double scale, Color[] palette, int[] themeShapes)
+	{
+		double[] speed = tokens.nums("burst", "speedUps");
+		double[] spinRange = tokens.nums("burst", "spinDegPerS");
+		double jitter = tokens.num("burst", "startJitterU") * scale;
+		float w = (float) (tokens.num("burst", "gravityUps2") * scale / gravity);
+		JsonArray mix = tokens.at("burst", "mix").getAsJsonArray();
+		for (int i = 0; i < n; i++)
+		{
+			double a = 2 * Math.PI * (i + rng.nextDouble()) / n;
+			double sp = (speed[0] + (speed[1] - speed[0]) * Math.pow(rng.nextDouble(), 0.7)) * scale;
+			double pick = rng.nextDouble();
+			double acc = 0;
+			JsonObject chosen = mix.get(mix.size() - 1).getAsJsonObject();
+			for (JsonElement item : mix)
+			{
+				acc += item.getAsJsonObject().get("share").getAsDouble();
+				if (pick <= acc)
+				{
+					chosen = item.getAsJsonObject();
+					break;
+				}
+			}
+			String kind = chosen.get("shape").getAsString();
+			int drawn = "spark".equals(kind) ? SPARK : "star".equals(kind) ? STAR : themeShapes[rng.nextInt(themeShapes.length)];
+			double s = between(rng, nums(chosen, "sizeU")) * scale;
+			double life = between(rng, nums(chosen, "lifeMs"));
+			float jx = (float) ((rng.nextDouble() - 0.5) * jitter);
+			float jy = (float) ((rng.nextDouble() - 0.5) * jitter);
+			put(slot(rng), cx + jx, cy + jy, (float) (Math.cos(a) * sp), (float) (Math.sin(a) * sp), life, (float) s, drawn, palette[rng.nextInt(palette.length)], w, rng,
+				between(rng, spinRange));
+		}
+	}
+
+	void stars(SplittableRandom rng, RewardsTokens tokens, float cx, float cy, double scale, Color[] palette)
+	{
+		int n = (int) tokens.num("burst", "starBurst", "n");
+		double[] speed = tokens.nums("burst", "starBurst", "speedUps");
+		double[] sizes = tokens.nums("burst", "starBurst", "sizeU");
+		double[] lives = tokens.nums("burst", "starBurst", "lifeMs");
+		for (int i = 0; i < n; i++)
+		{
+			double a = 2 * Math.PI * (i + rng.nextDouble()) / n;
+			double sp = between(rng, speed) * scale;
+			put(slot(rng), cx, cy, (float) (Math.cos(a) * sp), (float) (Math.sin(a) * sp), between(rng, lives), (float) (between(rng, sizes) * scale), STAR,
+				palette[rng.nextInt(palette.length)], 0f, rng, between(rng, tokens.nums("burst", "spinDegPerS")));
+		}
+	}
+
+	void cannon(SplittableRandom rng, RewardsTokens tokens, float cx, float cy, double angleDeg, double scale, Color[] palette)
+	{
+		int n = (int) tokens.num("burst", "cannons", "n");
+		double spread = tokens.num("burst", "cannons", "spreadDeg");
+		double[] speed = tokens.nums("burst", "cannons", "speedUps");
+		double[] sizes = tokens.nums("burst", "cannons", "sizeU");
+		double[] lives = tokens.nums("burst", "cannons", "lifeMs");
+		float w = (float) (tokens.num("burst", "cannons", "gravityUps2") * scale / gravity);
+		for (int i = 0; i < n; i++)
+		{
+			double a = Math.toRadians(angleDeg + (rng.nextDouble() * 2 - 1) * spread);
+			double sp = between(rng, speed) * scale;
+			put(slot(rng), cx, cy, (float) (Math.cos(a) * sp), (float) (Math.sin(a) * sp), between(rng, lives), (float) (between(rng, sizes) * scale * 1.6),
+				i % 2 == 0 ? RECT : CIRCLE, palette[i % palette.length], w, rng, (rng.nextDouble() * 2 - 1) * 400);
+		}
+	}
+
+	private static double[] nums(JsonObject o, String key)
+	{
+		JsonArray a = o.getAsJsonArray(key);
+		return new double[]{a.get(0).getAsDouble(), a.get(1).getAsDouble()};
 	}
 
 	void update(float seconds)
@@ -179,7 +293,7 @@ final class Particles
 		for (int i = 0; i < count; i++)
 		{
 			float remaining = 1 - age[i] / life[i];
-			float alpha = remaining < 0.3f ? remaining / 0.3f : 1f;
+			float alpha = remaining < fadeLast ? remaining / fadeLast : 1f;
 			if (additive)
 			{
 				alpha *= 0.85f;
@@ -187,6 +301,19 @@ final class Particles
 			g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, Math.max(0f, Math.min(1f, alpha))));
 			g.setColor(color[i]);
 			float s = size[i];
+			if (shape[i] == SPARK)
+			{
+				float glow = s * 1.8f;
+				g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, Math.max(0f, Math.min(1f, alpha * 0.45f))));
+				oval.setFrame(x[i] - glow, y[i] - glow, glow * 2, glow * 2);
+				g.fill(oval);
+				g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, Math.max(0f, Math.min(1f, alpha))));
+				g.setColor(Color.WHITE);
+				float core = Math.max(0.6f, s * 0.55f);
+				oval.setFrame(x[i] - core, y[i] - core, core * 2, core * 2);
+				g.fill(oval);
+				continue;
+			}
 			if (shape[i] == EMBER && emberGlow != null)
 			{
 				int r = Math.round(s * 2.2f);
