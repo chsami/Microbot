@@ -58,6 +58,7 @@ import net.runelite.client.plugins.microbot.util.shop.Rs2Shop;
 import net.runelite.client.plugins.microbot.util.tabs.Rs2Tab;
 import net.runelite.client.plugins.microbot.util.widget.Rs2Widget;
 import net.runelite.client.plugins.microbot.util.security.HopBudget;
+import net.runelite.client.plugins.microbot.util.security.LoginFinisher;
 import net.runelite.client.plugins.microbot.util.security.LoginManager;
 import net.runelite.client.plugins.microbot.util.security.MembershipRecorder;
 import net.runelite.client.ui.ClientToolbar;
@@ -508,6 +509,8 @@ public class MicrobotPlugin extends Plugin
 	   {
 		   Rs2Bank.onLoginScreen();
 	   }
+	   LoginFinisher.onGameState(gameStateChanged.getGameState(), LoginManager.getLastKnownGameState(),
+		   microbotConfig.dismissWelcomeAfterManualLogin());
 	   // update last known game state to track login/logout transitions
 	   LoginManager.setLastKnownGameState(gameStateChanged.getGameState());
 	}
@@ -852,6 +855,13 @@ public class MicrobotPlugin extends Plugin
 		}
 
 		membershipRecorder.onGameTick(Microbot.getClient(), configManager, executor);
+		LoginFinisher.onGameTick(Microbot.getClient());
+	}
+
+	@Subscribe
+	public void onClientTick(ClientTick event)
+	{
+		LoginFinisher.onClientTick(Microbot.getClient());
 	}
 
 	@Subscribe(priority = 100)
