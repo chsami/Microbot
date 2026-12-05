@@ -11,3 +11,4 @@
 - [Release E2E Smoke Test](RELEASE_E2E.md)
 - [Entity Guides](entity-guides/README.md)
 - [Gallery](gallery.md)
+- [Microbot Rewards](rewards.md)

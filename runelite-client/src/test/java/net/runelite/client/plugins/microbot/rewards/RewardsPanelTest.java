@@ -1,0 +1,196 @@
+package net.runelite.client.plugins.microbot.rewards;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import java.awt.Graphics2D;
+import java.awt.event.MouseEvent;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.util.concurrent.atomic.AtomicInteger;
+import javax.imageio.ImageIO;
+import javax.swing.SwingUtilities;
+import org.junit.Test;
+
+public class RewardsPanelTest
+{
+	static final class FakeActions implements RewardsPanel.Actions
+	{
+		final AtomicInteger checkins = new AtomicInteger();
+		boolean checked;
+		boolean low;
+
+		@Override
+		public void checkin()
+		{
+			checkins.incrementAndGet();
+			checked = true;
+		}
+
+		@Override
+		public boolean checkedInToday()
+		{
+			return checked;
+		}
+
+		@Override
+		public void openChest(String id)
+		{
+		}
+
+		@Override
+		public void repair()
+		{
+		}
+
+		@Override
+		public void openHub()
+		{
+		}
+
+		@Override
+		public void celebrations(RewardsConfig.Celebrations mode)
+		{
+		}
+
+		@Override
+		public RewardsConfig.Celebrations celebrations()
+		{
+			return RewardsConfig.Celebrations.FULL;
+		}
+
+		@Override
+		public void sound(boolean on)
+		{
+		}
+
+		@Override
+		public boolean sound()
+		{
+			return false;
+		}
+
+		@Override
+		public void chip(boolean on)
+		{
+		}
+
+		@Override
+		public boolean chip()
+		{
+			return false;
+		}
+
+		@Override
+		public boolean lowCpu()
+		{
+			return low;
+		}
+
+		@Override
+		public void opened()
+		{
+		}
+	}
+
+	@Test
+	public void aClickAnywhereInThePanelChecksInOncePerDay() throws Exception
+	{
+		FakeActions actions = new FakeActions();
+		RewardsPanel[] made = new RewardsPanel[1];
+		SwingUtilities.invokeAndWait(() ->
+		{
+			made[0] = new RewardsPanel(actions, RewardsArt.get());
+			made[0].show(RewardsState.parse(RewardsFixtures.state(10, "")));
+		});
+		RewardsPanel panel = made[0];
+		SwingUtilities.invokeAndWait(() ->
+		{
+			panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_PRESSED, 0, 0, 5, 5, 1, false, MouseEvent.BUTTON1));
+			panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_PRESSED, 0, 0, 5, 5, 1, false, MouseEvent.BUTTON1));
+		});
+		assertEquals(1, actions.checkins.get());
+		assertFalse("a hidden panel runs no timer", panel.animating());
+	}
+
+	@Test
+	public void thePanelDrawsTheStreakGoalAndQuests() throws Exception
+	{
+		FakeActions actions = new FakeActions();
+		BufferedImage image = new BufferedImage(RewardsPanel.WIDTH + 20, 720, BufferedImage.TYPE_INT_RGB);
+		SwingUtilities.invokeAndWait(() ->
+		{
+			RewardsPanel panel = new RewardsPanel(actions, RewardsArt.get());
+			panel.show(RewardsState.parse(RewardsFixtures.state(10, "")));
+			panel.setSize(RewardsPanel.WIDTH + 20, 720);
+			layout(panel);
+			Graphics2D g = image.createGraphics();
+			panel.paint(g);
+			g.dispose();
+			panel.stop();
+		});
+		File out = new File("build", "rewards-frames");
+		out.mkdirs();
+		ImageIO.write(image, "png", new File(out, "panel.png"));
+		int bright = 0;
+		for (int y = 0; y < 200; y++)
+		{
+			for (int x = 0; x < image.getWidth(); x++)
+			{
+				int rgb = image.getRGB(x, y);
+				if (((rgb >> 16) & 0xFF) > 200)
+				{
+					bright++;
+				}
+			}
+		}
+		assertTrue("flame, number and Bit are drawn: " + bright, bright > 100);
+	}
+
+	private static void layout(java.awt.Container c)
+	{
+		c.doLayout();
+		for (java.awt.Component child : c.getComponents())
+		{
+			if (child instanceof java.awt.Container)
+			{
+				layout((java.awt.Container) child);
+			}
+		}
+	}
+
+	@Test
+	public void bitAndTheGoalLineFollowTheDay()
+	{
+		RewardsState risky = RewardsState.parse(RewardsFixtures.state(10, ""));
+		assertEquals(RewardsArt.Pose.WORRIED, RewardsPanel.pose(risky));
+		assertEquals("Your streak needs 15 more Sparks today", RewardsPanel.goalNote(risky));
+		assertEquals("today: at risk", RewardsPanel.todayLine(risky));
+		RewardsState botOnly = RewardsState.parse(RewardsFixtures.json("{'enabled': true, 'stateVersion': 2, 'today': {'sparks': 45, 'goal': 40, 'goalMet': true, 'humanSeen': false},"
+			+ "'streak': {'current': 3, 'longest': 3, 'today': 'pending', 'atRisk': false}}"));
+		assertEquals("Bots alone don't keep your streak: check in", RewardsPanel.goalNote(botOnly));
+		RewardsState done = RewardsState.parse(RewardsFixtures.json("{'enabled': true, 'stateVersion': 2, 'today': {'sparks': 45, 'goal': 40, 'goalMet': true, 'humanSeen': true},"
+			+ "'streak': {'current': 3, 'longest': 3, 'today': 'met', 'atRisk': false}}"));
+		assertEquals(RewardsArt.Pose.CHEER, RewardsPanel.pose(done));
+		assertEquals("today: done", RewardsPanel.todayLine(done));
+	}
+
+	@Test
+	public void soundsAreShortAndQuiet()
+	{
+		float gain = RewardsTokens.get().masterGain();
+		assertEquals(0.251, gain, 0.01);
+		for (String kind : new String[]{"chime", "whoosh", "tick", "fanfare", "ice", "zap", "stinger"})
+		{
+			short[] pcm = RewardsSounds.synth(kind, "legendary", gain);
+			assertTrue(kind + " " + pcm.length, pcm.length > 100 && pcm.length < RewardsSounds.RATE * 3);
+			int peak = 0;
+			for (short s : pcm)
+			{
+				peak = Math.max(peak, Math.abs(s));
+			}
+			assertTrue(kind + " peak " + peak, peak > 100 && peak <= Short.MAX_VALUE * gain + 2);
+		}
+	}
+}

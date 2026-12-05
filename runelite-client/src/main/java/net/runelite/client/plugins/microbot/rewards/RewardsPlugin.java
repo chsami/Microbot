@@ -1,0 +1,1074 @@
+package net.runelite.client.plugins.microbot.rewards;
+
+import com.google.gson.JsonObject;
+import com.google.inject.Provides;
+import java.awt.Canvas;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.io.IOException;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import javax.inject.Inject;
+import javax.swing.SwingUtilities;
+import net.runelite.client.RuneLite;
+import net.runelite.client.RuneLiteProperties;
+import net.runelite.api.ChatMessageType;
+import net.runelite.api.Client;
+import net.runelite.api.events.ChatMessage;
+import net.runelite.api.events.FocusChanged;
+import net.runelite.client.config.ConfigManager;
+import net.runelite.client.eventbus.Subscribe;
+import net.runelite.client.events.ConfigChanged;
+import net.runelite.client.input.MouseAdapter;
+import net.runelite.client.input.MouseManager;
+import net.runelite.client.plugins.Plugin;
+import net.runelite.client.plugins.PluginDescriptor;
+import net.runelite.client.plugins.PluginManager;
+import net.runelite.client.plugins.microbot.MicrobotApi;
+import net.runelite.client.plugins.microbot.ScriptStarted;
+import net.runelite.client.plugins.microbot.alerts.ClientAlertReporter;
+import net.runelite.client.plugins.microbot.alerts.ClientLinkToken;
+import net.runelite.client.plugins.microbot.ui.MicrobotCloudPanel;
+import net.runelite.client.ui.ClientToolbar;
+import net.runelite.client.ui.ClientUI;
+import net.runelite.client.ui.NavigationButton;
+import net.runelite.client.ui.overlay.OverlayManager;
+import net.runelite.client.util.LinkBrowser;
+import okhttp3.OkHttpClient;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+@PluginDescriptor(
+	name = "Microbot Rewards",
+	description = "Your Microbot streak, daily goal, quests and chests, with celebrations over the game",
+	tags = {"microbot", "rewards", "streak"},
+	alwaysOn = true,
+	hidden = true
+)
+public class RewardsPlugin extends Plugin
+{
+	static final long VISIBLE_POLL_SECONDS = 120;
+	static final long HIDDEN_POLL_SECONDS = 600;
+	static final long GATED_POLL_SECONDS = 3600;
+	static final long RELEASE_SECONDS = 10;
+	static final String HUB_PROPERTY = "microbot.rewards.hub";
+	static final String HUB = "https://dashboard.microbot.cloud/rewards";
+	static final int RISK_HOUR = 20;
+	static final String TEST_MODE = "microbot.test.mode";
+	static final long SCRIPT_CHECK_NANOS = 1_000_000_000L;
+	private static final Logger log = LoggerFactory.getLogger(RewardsPlugin.class);
+
+	@Inject
+	private Client client;
+
+	@Inject
+	private ClientUI clientUI;
+
+	@Inject
+	private ClientToolbar clientToolbar;
+
+	@Inject
+	private OverlayManager overlayManager;
+
+	@Inject
+	private ConfigManager configManager;
+
+	@Inject
+	private ClientLinkToken linkToken;
+
+	@Inject
+	private MicrobotApi microbotApi;
+
+	@Inject
+	private OkHttpClient okHttpClient;
+
+	@Inject
+	private PluginManager pluginManager;
+
+	@Inject
+	private MicrobotCloudPanel cloudPanel;
+
+	@Inject
+	private MouseManager mouseManager;
+
+	private volatile ScheduledExecutorService executor;
+	private volatile RewardsApi api;
+	private volatile RewardsOutbox outbox;
+	private final CelebrationQueue queue = new CelebrationQueue();
+	private CelebrationOverlay overlay;
+	private RewardsChipOverlay chip;
+	private volatile RewardsPanel panel;
+	private volatile NavigationButton button;
+	private volatile RewardsState current;
+	private volatile long heldVersion = -1;
+	private volatile RewardsSounds sounds;
+	private ScheduledFuture<?> nextPoll;
+	private ScheduledFuture<?> release;
+	private ScheduledFuture<?> wake;
+	private volatile boolean running;
+	private volatile int failures;
+	private volatile LocalDate riskToastDay;
+	private volatile long polledAt;
+	private volatile RewardsSection section;
+	private volatile long scriptCheckedAt;
+	private volatile boolean scriptSeen;
+	private final MouseAdapter skipper = new MouseAdapter()
+	{
+		@Override
+		public java.awt.event.MouseEvent mousePressed(java.awt.event.MouseEvent e)
+		{
+			CelebrationOverlay shown = overlay;
+			if (shown != null && shown.working())
+			{
+				shown.skip();
+			}
+			return e;
+		}
+	};
+
+	@Provides
+	RewardsConfig provideConfig(ConfigManager configManager)
+	{
+		return configManager.getConfig(RewardsConfig.class);
+	}
+
+	@Override
+	protected void startUp()
+	{
+		if (RewardsConfig.killed(System.getProperty(RewardsConfig.KILL_SWITCH)) || Boolean.getBoolean(TEST_MODE))
+		{
+			log.info("Microbot Rewards is off for this run");
+			return;
+		}
+		overlay = new CelebrationOverlay(queue, new Host(), client::getCanvasWidth, client::getCanvasHeight, System::nanoTime, RewardsArt::get);
+		chip = new RewardsChipOverlay(RewardsArt::get);
+		overlayManager.add(overlay);
+		overlayManager.add(chip);
+		mouseManager.registerMouseListener(skipper);
+		if (enabled())
+		{
+			begin();
+		}
+	}
+
+	@Override
+	protected void shutDown()
+	{
+		end();
+		if (overlay != null)
+		{
+			overlayManager.remove(overlay);
+			overlayManager.remove(chip);
+			mouseManager.unregisterMouseListener(skipper);
+		}
+		overlay = null;
+		chip = null;
+	}
+
+	private boolean enabled()
+	{
+		return !"false".equalsIgnoreCase(configManager.getConfiguration(RewardsConfig.GROUP, RewardsConfig.ENABLED));
+	}
+
+	private synchronized void begin()
+	{
+		if (running)
+		{
+			return;
+		}
+		running = true;
+		ScheduledExecutorService made = Executors.newSingleThreadScheduledExecutor(runnable ->
+		{
+			Thread thread = new Thread(runnable, "microbot-rewards");
+			thread.setDaemon(true);
+			return thread;
+		});
+		executor = made;
+		api = RewardsApi.create(linkToken, microbotApi.apiUrl(), okHttpClient, appVersion());
+		outbox = new RewardsOutbox(new File(RuneLite.RUNELITE_DIR, "microbot").toPath().resolve(RewardsOutbox.FILE));
+		sounds = new RewardsSounds(RewardsTokens.get().masterGain());
+		chip.enabled(configBool(RewardsConfig.OVERLAY, false));
+		made.execute(() ->
+		{
+			outbox.load();
+			poll();
+		});
+	}
+
+	private synchronized void end()
+	{
+		ManualStarts.clear();
+		running = false;
+		ScheduledExecutorService stopping = executor;
+		executor = null;
+		if (stopping != null)
+		{
+			stopping.shutdownNow();
+		}
+		nextPoll = null;
+		release = null;
+		wake = null;
+		RewardsSounds quiet = sounds;
+		sounds = null;
+		if (quiet != null)
+		{
+			quiet.close();
+		}
+		queue.clear();
+		if (overlay != null)
+		{
+			overlay.stop();
+		}
+		hidePanel();
+		current = null;
+		heldVersion = -1;
+		if (chip != null)
+		{
+			chip.state(null);
+		}
+	}
+
+	private static String appVersion()
+	{
+		String version = RuneLiteProperties.getMicrobotVersion();
+		return version == null || version.trim().isEmpty() ? "client" : "client-" + version.trim();
+	}
+
+	private boolean configBool(String key, boolean fallback)
+	{
+		String value = configManager.getConfiguration(RewardsConfig.GROUP, key);
+		return value == null ? fallback : "true".equalsIgnoreCase(value.trim());
+	}
+
+	private RewardsConfig.Celebrations localMode()
+	{
+		return RewardsConfig.Celebrations.parse(configManager.getConfiguration(RewardsConfig.GROUP, RewardsConfig.CELEBRATIONS));
+	}
+
+	@Subscribe
+	public void onConfigChanged(ConfigChanged event)
+	{
+		if (!RewardsConfig.GROUP.equals(event.getGroup()) || overlay == null)
+		{
+			return;
+		}
+		if (RewardsConfig.ENABLED.equals(event.getKey()))
+		{
+			if (enabled())
+			{
+				begin();
+			}
+			else
+			{
+				end();
+			}
+		}
+		if (RewardsConfig.OVERLAY.equals(event.getKey()))
+		{
+			chip.enabled(configBool(RewardsConfig.OVERLAY, false) && running);
+		}
+	}
+
+	@Subscribe
+	public void onFocusChanged(FocusChanged event)
+	{
+		CelebrationOverlay shown = overlay;
+		if (event.isFocused() && running && shown != null && (shown.playing() || !queue.isEmpty()))
+		{
+			wakeOverlay();
+		}
+	}
+
+	@Subscribe
+	public void onChatMessage(ChatMessage event)
+	{
+		if (!running || event.getType() != ChatMessageType.GAMEMESSAGE)
+		{
+			return;
+		}
+		String quest = RewardsKeys.questFromMessage(event.getMessage());
+		if (quest == null)
+		{
+			return;
+		}
+		long accountHash = client.getAccountHash();
+		if (accountHash == -1)
+		{
+			return;
+		}
+		String questId = RewardsKeys.slug(quest);
+		JsonObject payload = new JsonObject();
+		payload.addProperty("questId", RewardsKeys.text(questId));
+		queueEvent(new RewardsOutbox.Event(RewardsKeys.questComplete(accountHash, questId), "osrs.quest_complete", payload, Instant.now(), tz()));
+	}
+
+	@Subscribe
+	public void onScriptStarted(ScriptStarted event)
+	{
+		if (!running)
+		{
+			return;
+		}
+		String script = ManualStarts.claim(event.getScript(), System.nanoTime());
+		if (script != null)
+		{
+			manualStart(script);
+		}
+	}
+
+	private boolean scriptRunning()
+	{
+		long now = System.nanoTime();
+		if (now - scriptCheckedAt < SCRIPT_CHECK_NANOS)
+		{
+			return scriptSeen;
+		}
+		boolean seen = false;
+		for (Plugin plugin : pluginManager.getPlugins())
+		{
+			if (ClientAlertReporter.isScript(plugin) && pluginManager.isPluginActive(plugin))
+			{
+				seen = true;
+				break;
+			}
+		}
+		scriptSeen = seen;
+		scriptCheckedAt = now;
+		return seen;
+	}
+
+	private void manualStart(String script)
+	{
+		if (!running)
+		{
+			return;
+		}
+		String runId = RewardsKeys.newRunId();
+		JsonObject payload = new JsonObject();
+		payload.addProperty("runId", runId);
+		payload.addProperty("script", RewardsKeys.text(script));
+		queueEvent(new RewardsOutbox.Event(RewardsKeys.manualStart(runId), "script.manual_start", payload, Instant.now(), tz()));
+	}
+
+	private void queueEvent(RewardsOutbox.Event event)
+	{
+		run(() ->
+		{
+			if (!api.signedIn())
+			{
+				return;
+			}
+			if (outbox.add(event))
+			{
+				pollSoon();
+			}
+		});
+	}
+
+	private static String tz()
+	{
+		return ZoneId.systemDefault().getId();
+	}
+
+	private void run(Runnable task)
+	{
+		ScheduledExecutorService ex = executor;
+		if (ex == null)
+		{
+			return;
+		}
+		try
+		{
+			ex.execute(() ->
+			{
+				try
+				{
+					task.run();
+				}
+				catch (RuntimeException e)
+				{
+					log.warn("Rewards task failed", e);
+				}
+			});
+		}
+		catch (java.util.concurrent.RejectedExecutionException e)
+		{
+			return;
+		}
+	}
+
+	private synchronized void schedule(long seconds)
+	{
+		ScheduledExecutorService ex = executor;
+		if (ex == null)
+		{
+			return;
+		}
+		if (nextPoll != null)
+		{
+			nextPoll.cancel(false);
+		}
+		try
+		{
+			nextPoll = ex.schedule(this::pollSafely, seconds, TimeUnit.SECONDS);
+		}
+		catch (java.util.concurrent.RejectedExecutionException e)
+		{
+			nextPoll = null;
+		}
+	}
+
+	private void pollSoon()
+	{
+		schedule(0);
+	}
+
+	private void pollSafely()
+	{
+		try
+		{
+			poll();
+		}
+		catch (RuntimeException e)
+		{
+			log.warn("Rewards poll failed", e);
+			schedule(HIDDEN_POLL_SECONDS);
+		}
+	}
+
+	private void poll()
+	{
+		if (!running)
+		{
+			return;
+		}
+		polledAt = System.nanoTime();
+		if (!api.signedIn())
+		{
+			gated();
+			schedule(HIDDEN_POLL_SECONDS);
+			return;
+		}
+		if (outbox.owner(api.tokenOwner()))
+		{
+			log.info("Microbot Rewards: a different account signed in; dropped the events it had not sent yet");
+		}
+		try
+		{
+			boolean sent = true;
+			try
+			{
+				flush();
+			}
+			catch (RewardsApi.Failure f)
+			{
+				if (f.code == 401 || f.code == 429)
+				{
+					throw f;
+				}
+				sent = false;
+				log.info("Microbot Rewards: sending events failed ({}); they stay queued", f.code);
+			}
+			catch (IOException e)
+			{
+				sent = false;
+			}
+			apply(api.state());
+			if (sent)
+			{
+				failures = 0;
+			}
+			RewardsState s = current;
+			schedule(s == null || s.gated() ? GATED_POLL_SECONDS : panelShowing() || !queue.isEmpty() ? VISIBLE_POLL_SECONDS : HIDDEN_POLL_SECONDS);
+		}
+		catch (RewardsApi.Failure f)
+		{
+			if (f.code == 401)
+			{
+				gated();
+				schedule(GATED_POLL_SECONDS);
+				return;
+			}
+			if (f.code == 429)
+			{
+				schedule(f.retryAfterSeconds);
+				return;
+			}
+			backoff("Microbot Rewards is busy; trying again in a minute");
+		}
+		catch (IOException e)
+		{
+			backoff("Can't reach Microbot right now; trying again soon");
+		}
+	}
+
+	private void backoff(String note)
+	{
+		failures = Math.min(failures + 1, 6);
+		note(note);
+		schedule(Math.min(HIDDEN_POLL_SECONDS, 30L << failures));
+	}
+
+	private void flush() throws IOException
+	{
+		for (int round = 0; round < 4; round++)
+		{
+			List<RewardsOutbox.Event> batch = outbox.batch();
+			if (batch.isEmpty())
+			{
+				return;
+			}
+			JsonObject response;
+			try
+			{
+				response = api.events(batch, Instant.now());
+			}
+			catch (RewardsApi.Failure f)
+			{
+				if (f.code != 400 && f.code != 422)
+				{
+					throw f;
+				}
+				Set<String> refused = new HashSet<>();
+				for (RewardsOutbox.Event e : batch)
+				{
+					refused.add(e.key);
+				}
+				outbox.settled(batch, refused);
+				log.warn("Microbot Rewards refused {} events ({}); dropped them", batch.size(), f.errorCode);
+				continue;
+			}
+			Set<String> settled = new HashSet<>();
+			if (!RewardsState.bool(response, "enabled", false))
+			{
+				for (RewardsOutbox.Event e : batch)
+				{
+					settled.add(e.key);
+				}
+				outbox.settled(batch, settled);
+				return;
+			}
+			for (JsonObject result : RewardsState.objects(response, "results"))
+			{
+				String key = RewardsState.text(result, "idempotencyKey");
+				if (key != null)
+				{
+					settled.add(key);
+				}
+			}
+			if (settled.isEmpty())
+			{
+				return;
+			}
+			outbox.settled(batch, settled);
+			offer(response);
+		}
+	}
+
+	private void offer(JsonObject response)
+	{
+		long version = RewardsState.number(response, "stateVersion", 0);
+		if (version < heldVersion)
+		{
+			return;
+		}
+		List<Celebration> made = new ArrayList<>();
+		for (JsonObject item : RewardsState.objects(response, "celebrations"))
+		{
+			Celebration c = Celebration.parse(item);
+			if (c != null)
+			{
+				made.add(c);
+			}
+		}
+		if (!made.isEmpty())
+		{
+			queue.offer(made, version, Instant.now());
+			wakeOverlay();
+		}
+	}
+
+	void apply(JsonObject json)
+	{
+		if (!running || chip == null)
+		{
+			return;
+		}
+		RewardsState next = RewardsState.parse(json);
+		if (next.gated())
+		{
+			gated();
+			return;
+		}
+		if (next.stateVersion < heldVersion)
+		{
+			return;
+		}
+		heldVersion = next.stateVersion;
+		current = next;
+		chip.state(next);
+		chip.enabled(configBool(RewardsConfig.OVERLAY, false));
+		List<String> ids = new ArrayList<>();
+		for (Celebration c : next.pending)
+		{
+			ids.add(c.id);
+		}
+		queue.reconcile(ids, next.stateVersion);
+		queue.offer(next.pending, next.stateVersion, Instant.now());
+		if (!queue.isEmpty())
+		{
+			wakeOverlay();
+		}
+		riskToast(next);
+		SwingUtilities.invokeLater(() -> showPanel(next));
+	}
+
+	private void riskToast(RewardsState s)
+	{
+		LocalDate today = LocalDate.now();
+		if (!s.atRisk || LocalTime.now().getHour() < RISK_HOUR || today.equals(riskToastDay))
+		{
+			return;
+		}
+		riskToastDay = today;
+		CelebrationOverlay shown = overlay;
+		if (shown != null && !"off".equals(mode()))
+		{
+			shown.toast(RewardsPanel.goalNote(s) + " · open the Rewards panel");
+		}
+	}
+
+	private void gated()
+	{
+		current = null;
+		heldVersion = -1;
+		if (chip != null)
+		{
+			chip.state(null);
+		}
+		hidePanel();
+	}
+
+	private void wakeOverlay()
+	{
+		CelebrationOverlay shown = overlay;
+		if (shown != null)
+		{
+			shown.wake();
+		}
+		synchronized (this)
+		{
+			if (release != null)
+			{
+				release.cancel(false);
+				release = null;
+			}
+		}
+	}
+
+	private void showPanel(RewardsState s)
+	{
+		if (!running)
+		{
+			return;
+		}
+		RewardsPanel shown = panel;
+		if (shown == null)
+		{
+			shown = new RewardsPanel(new Actions(), RewardsArt.get());
+			panel = shown;
+			NavigationButton made = NavigationButton.builder()
+				.tooltip("Microbot Rewards")
+				.icon(icon())
+				.priority(2)
+				.panel(shown)
+				.build();
+			button = made;
+			clientToolbar.addNavigation(made);
+		}
+		shown.show(s);
+		RewardsSection summary = section;
+		if (summary == null)
+		{
+			summary = new RewardsSection(RewardsArt.get(), this::openFromCloud);
+			section = summary;
+			cloudPanel.setRewards(summary);
+		}
+		summary.show(s);
+	}
+
+	private void openFromCloud()
+	{
+		NavigationButton shown = button;
+		if (shown != null)
+		{
+			clientToolbar.openPanel(shown);
+		}
+		new Actions().checkin();
+	}
+
+	private void hidePanel()
+	{
+		SwingUtilities.invokeLater(() ->
+		{
+			NavigationButton shown = button;
+			button = null;
+			if (shown != null)
+			{
+				clientToolbar.removeNavigation(shown);
+			}
+			RewardsPanel old = panel;
+			panel = null;
+			if (old != null)
+			{
+				old.stop();
+			}
+			if (section != null)
+			{
+				section = null;
+				cloudPanel.setRewards(null);
+			}
+		});
+	}
+
+	private boolean panelShowing()
+	{
+		RewardsPanel shown = panel;
+		return shown != null && shown.isShowing();
+	}
+
+	private void note(String text)
+	{
+		RewardsPanel shown = panel;
+		if (shown != null)
+		{
+			SwingUtilities.invokeLater(() -> shown.note(text));
+		}
+	}
+
+	static BufferedImage icon()
+	{
+		BufferedImage image = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+		java.awt.Graphics2D g = image.createGraphics();
+		RewardsArt.get().flame(g, "blaze", 8, 15.5, 16, 0, 0, 0);
+		g.dispose();
+		return image;
+	}
+
+	private String mode()
+	{
+		RewardsState s = current;
+		return CelebrationQueue.strictest(s == null ? "full" : s.celebrations, localMode().wire);
+	}
+
+	private void ack(List<String> ids)
+	{
+		if (ids.isEmpty())
+		{
+			return;
+		}
+		run(() ->
+		{
+			try
+			{
+				api.ack(ids);
+			}
+			catch (IOException e)
+			{
+				log.debug("Could not acknowledge celebrations: {}", e.getMessage());
+			}
+		});
+	}
+
+	private final class Host implements CelebrationOverlay.Host
+	{
+		@Override
+		public boolean focused()
+		{
+			return clientUI.isFocused();
+		}
+
+		@Override
+		public boolean canvasShowing()
+		{
+			Canvas canvas = client.getCanvas();
+			return canvas != null && canvas.isShowing();
+		}
+
+		@Override
+		public boolean scriptRunning()
+		{
+			return RewardsPlugin.this.scriptRunning();
+		}
+
+		@Override
+		public boolean lowCpu()
+		{
+			return false;
+		}
+
+		@Override
+		public String mode()
+		{
+			return RewardsPlugin.this.mode();
+		}
+
+		@Override
+		public String theme()
+		{
+			RewardsState s = current;
+			return s == null ? null : s.theme;
+		}
+
+		@Override
+		public RewardsState state()
+		{
+			return current;
+		}
+
+		@Override
+		public Instant now()
+		{
+			return Instant.now();
+		}
+
+		@Override
+		public void started(Celebration celebration, CelebrationQueue.Show show)
+		{
+			RewardsSounds playing = sounds;
+			if (playing == null || !configBool(RewardsConfig.SOUND, false) || show == CelebrationQueue.Show.TOAST)
+			{
+				return;
+			}
+			String sound = RewardsSounds.soundFor(celebration.kind, celebration);
+			if (sound == null)
+			{
+				return;
+			}
+			JsonObject reward = RewardsState.object(celebration.data, "reward");
+			playing.play(sound, reward == null ? null : RewardsState.text(reward, "rarity"));
+		}
+
+		@Override
+		public void finished(Celebration celebration, CelebrationQueue.Show show)
+		{
+			if (!celebration.local)
+			{
+				List<String> ids = new ArrayList<>();
+				ids.add(celebration.id);
+				ack(ids);
+			}
+		}
+
+		@Override
+		public void collapsed(List<Celebration> celebrations)
+		{
+			List<String> ids = new ArrayList<>();
+			for (Celebration c : celebrations)
+			{
+				ids.add(c.id);
+			}
+			ack(ids);
+		}
+
+		@Override
+		public void idle()
+		{
+			ScheduledExecutorService ex = executor;
+			if (ex == null)
+			{
+				return;
+			}
+			synchronized (RewardsPlugin.this)
+			{
+				try
+				{
+					if (release != null)
+					{
+						release.cancel(false);
+					}
+					CelebrationOverlay shown = overlay;
+					release = shown == null ? null : ex.schedule(shown::release, RELEASE_SECONDS, TimeUnit.SECONDS);
+					Instant due = queue.nextDue();
+					if (wake != null)
+					{
+						wake.cancel(false);
+						wake = null;
+					}
+					if (due != null && shown != null)
+					{
+						long delay = Math.max(1, due.toEpochMilli() - System.currentTimeMillis());
+						wake = ex.schedule(shown::wake, delay, TimeUnit.MILLISECONDS);
+					}
+				}
+				catch (java.util.concurrent.RejectedExecutionException e)
+				{
+					release = null;
+				}
+			}
+		}
+	}
+
+	private final class Actions implements RewardsPanel.Actions
+	{
+		@Override
+		public void checkin()
+		{
+			run(() ->
+			{
+				if (api.signedIn() && outbox.checkin(LocalDate.now(), Instant.now(), tz()))
+				{
+					pollSoon();
+				}
+			});
+		}
+
+		@Override
+		public void opened()
+		{
+			if (running && System.nanoTime() - polledAt > 30_000_000_000L)
+			{
+				pollSoon();
+			}
+		}
+
+		@Override
+		public boolean checkedInToday()
+		{
+			RewardsOutbox box = outbox;
+			return box != null && box.checkedIn(LocalDate.now());
+		}
+
+		@Override
+		public void openChest(String id)
+		{
+			run(() ->
+			{
+				String text;
+				try
+				{
+					JsonObject response = api.openChest(id);
+					JsonObject chest = RewardsState.object(response, "chest");
+					if (chest != null)
+					{
+						queue.offer(List.of(Celebration.chestOpen(chest)), heldVersion, Instant.now());
+						wakeOverlay();
+					}
+					offer(response);
+					text = chest == null ? "" : CelebrationText.reward(chest);
+				}
+				catch (RewardsApi.Failure f)
+				{
+					text = chestFailure(f.errorCode);
+				}
+				catch (IOException e)
+				{
+					text = "Can't reach Microbot right now";
+				}
+				String shown = text;
+				RewardsPanel p = panel;
+				if (p != null)
+				{
+					SwingUtilities.invokeLater(() -> p.chestOpened(shown));
+				}
+				pollSoon();
+			});
+		}
+
+		@Override
+		public void repair()
+		{
+			run(() ->
+			{
+				try
+				{
+					offer(api.repair());
+				}
+				catch (RewardsApi.Failure f)
+				{
+					note("insufficient_prisms".equals(f.errorCode) ? "Not enough Prisms to repair the streak" : "The repair window has closed");
+				}
+				catch (IOException e)
+				{
+					note("Can't reach Microbot right now");
+				}
+				pollSoon();
+			});
+		}
+
+		@Override
+		public void openHub()
+		{
+			LinkBrowser.browse(System.getProperty(HUB_PROPERTY, HUB));
+		}
+
+		@Override
+		public void celebrations(RewardsConfig.Celebrations mode)
+		{
+			configManager.setConfiguration(RewardsConfig.GROUP, RewardsConfig.CELEBRATIONS, mode.name());
+		}
+
+		@Override
+		public RewardsConfig.Celebrations celebrations()
+		{
+			return localMode();
+		}
+
+		@Override
+		public void sound(boolean on)
+		{
+			configManager.setConfiguration(RewardsConfig.GROUP, RewardsConfig.SOUND, String.valueOf(on));
+		}
+
+		@Override
+		public boolean sound()
+		{
+			return configBool(RewardsConfig.SOUND, false);
+		}
+
+		@Override
+		public void chip(boolean on)
+		{
+			configManager.setConfiguration(RewardsConfig.GROUP, RewardsConfig.OVERLAY, String.valueOf(on));
+		}
+
+		@Override
+		public boolean chip()
+		{
+			return configBool(RewardsConfig.OVERLAY, false);
+		}
+
+		@Override
+		public boolean lowCpu()
+		{
+			return false;
+		}
+	}
+
+	static String chestFailure(String code)
+	{
+		if ("expired".equals(code))
+		{
+			return "That chest expired";
+		}
+		if ("not_found".equals(code))
+		{
+			return "That chest is already gone";
+		}
+		if ("not_available".equals(code))
+		{
+			return "Chests can't be opened yet";
+		}
+		return "The chest didn't open; try again";
+	}
+}
