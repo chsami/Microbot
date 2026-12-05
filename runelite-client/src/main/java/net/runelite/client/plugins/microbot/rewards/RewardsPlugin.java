@@ -1063,6 +1063,44 @@ public class RewardsPlugin extends Plugin
 		}
 
 		@Override
+		public void remindMe()
+		{
+			reminder("streakReminder");
+		}
+
+		@Override
+		public void dismissReminder()
+		{
+			reminder("streakReminderOfferDismissed");
+		}
+
+		private void reminder(String key)
+		{
+			run(() ->
+			{
+				JsonObject changes = new JsonObject();
+				changes.addProperty(key, true);
+				boolean saved;
+				try
+				{
+					api.settings(changes);
+					saved = true;
+				}
+				catch (IOException e)
+				{
+					saved = false;
+				}
+				boolean ok = saved;
+				RewardsPanel p = panel;
+				if (p != null)
+				{
+					SwingUtilities.invokeLater(() -> p.reminderSaved(ok));
+				}
+				pollSoon();
+			});
+		}
+
+		@Override
 		public void openHub()
 		{
 			LinkBrowser.browse(System.getProperty(HUB_PROPERTY, HUB));

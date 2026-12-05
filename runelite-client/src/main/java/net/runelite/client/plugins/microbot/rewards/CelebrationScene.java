@@ -1,5 +1,6 @@
 package net.runelite.client.plugins.microbot.rewards;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
@@ -24,10 +25,17 @@ final class CelebrationScene
 
 	static final int TOAST_MS = 3000;
 	static final int CALM_MS = 2600;
+	static final int PRISM_RAIN_MS = 2500;
+	static final double MINOR_MIN = 0.85;
+	static final double MINOR_MAX = 1.4;
+	static final double MINOR_W = 260;
+	static final double MINOR_TOP = 0.07;
 	static final Font TITLE = new Font(Font.SANS_SERIF, Font.BOLD, 17);
 	static final Font BODY = new Font(Font.SANS_SERIF, Font.PLAIN, 12);
 	static final Font BIG = new Font(Font.SANS_SERIF, Font.BOLD, 44);
 	static final Font LABEL = new Font(Font.SANS_SERIF, Font.BOLD, 12);
+	static final Font MINOR_TITLE = new Font(Font.SANS_SERIF, Font.BOLD, 15);
+	static final Font MINOR_BODY = new Font(Font.SANS_SERIF, Font.PLAIN, 11);
 	static final Font TOAST_FONT = new Font(Font.SANS_SERIF, Font.BOLD, 13);
 	static final Color TEXT = new Color(0xF4F1FA);
 	static final Color MUTED = new Color(0xB9B2C9);
@@ -43,19 +51,14 @@ final class CelebrationScene
 	final String override;
 	private final Ease outBack;
 	private final Ease outExpo;
-	private final Ease inOutSine;
-	private final Ease lidPop;
 	private final double[] spring;
+	private final BitActing acting;
+	private final StageScene stage;
+	private StageScene.PrismRain rain;
 	private final long duration;
 	private final boolean[] fired = new boolean[12];
 	private double last;
 	private boolean calmed;
-	private float[] shardX;
-	private float[] shardY;
-	private float[] shardVy;
-	private float[] shardSpin;
-	private float[] shardDelay;
-	private int arrived;
 
 	CelebrationScene(Celebration c, RewardsState state, Mode mode, RewardsArt art, Particles particles, String theme, String override)
 	{
@@ -70,9 +73,10 @@ final class CelebrationScene
 		this.override = override;
 		outBack = new Ease(tokens.bezier("outBack"));
 		outExpo = new Ease(tokens.bezier("outExpo"));
-		inOutSine = new Ease(tokens.bezier("inOutSine"));
-		lidPop = new Ease(tokens.bezier("lidPop"));
 		spring = tokens.spring();
+		acting = new BitActing(tokens);
+		stage = mode != Mode.TOAST && override == null && StageScene.handles(tokens, c)
+			? new StageScene(c, state, art, mode == Mode.FULL ? particles : null, rng, shapes(), mode == Mode.CALM) : null;
 		duration = duration();
 		if (particles != null)
 		{
@@ -86,20 +90,26 @@ final class CelebrationScene
 		{
 			return TOAST_MS;
 		}
+		if (stage != null)
+		{
+			return stage.duration;
+		}
 		if (mode == Mode.CALM)
 		{
-			return Celebration.CHEST_OPEN.equals(c.kind) ? 3200 : CALM_MS;
+			return CALM_MS;
 		}
 		switch (c.kind)
 		{
 			case "league_result":
-				return tokens.durationMs(CelebrationText.bigLeague(c) ? "league_promoted" : "league_calm");
-			case Celebration.CHEST_OPEN:
-				return tokens.durationMs("legendary".equals(rarity()) ? "chest_open_legendary" : "chest_open");
+				return (long) tokens.num(2500, "midMoment", "durationMs", "league_result");
+			case "achievement_tier":
 			case "streak_lost":
-				return 3500;
+			case "streak_repaired":
+				return (long) tokens.num(3000, "midMoment", "durationMs", c.kind);
+			case "prism_rain":
+				return PRISM_RAIN_MS;
 			default:
-				return tokens.durationMs(c.kind);
+				return (long) tokens.num(tokens.durationMs(c.kind), "minorSlot", "durationMs", c.kind);
 		}
 	}
 
@@ -131,14 +141,18 @@ final class CelebrationScene
 			toast(g, w, ms);
 			return true;
 		}
+		if (particles != null && !calmed && mode == Mode.FULL)
+		{
+			particles.update(dt);
+		}
+		if (stage != null)
+		{
+			return stage.draw(g, w, h, ms, calmed);
+		}
 		if (mode == Mode.CALM)
 		{
 			calmCard(g, w, h, ms);
 			return true;
-		}
-		if (particles != null && !calmed)
-		{
-			particles.update(dt);
 		}
 		switch (c.kind)
 		{
@@ -148,14 +162,8 @@ final class CelebrationScene
 			case "streak_extended":
 				streakExtended(g, w, h, ms);
 				break;
-			case "streak_milestone":
-				milestone(g, w, h, ms);
-				break;
 			case "quest_complete":
 				quest(g, w, h, ms);
-				break;
-			case Celebration.CHEST_OPEN:
-				chestOpen(g, w, h, ms);
 				break;
 			case "achievement_tier":
 				achievement(g, w, h, ms);
@@ -175,9 +183,6 @@ final class CelebrationScene
 			case "streak_repaired":
 				repaired(g, w, h, ms);
 				break;
-			case "monthly_badge":
-				monthly(g, w, h, ms);
-				break;
 			default:
 				calmCard(g, w, h, ms);
 				return true;
@@ -187,6 +192,44 @@ final class CelebrationScene
 			particles.draw(g, theme.additive);
 		}
 		return true;
+	}
+
+	private void prismRain(Graphics2D g, int w, int h, double ms)
+	{
+		long amount = c.number("amount", 0);
+		if (rain == null)
+		{
+			rain = new StageScene.PrismRain(tokens, art, c.seed(), amount, state == null ? 0 : state.prisms - amount, CelebrationText.reason(c.text("reason")));
+		}
+		double scale = Math.max(0.5, Math.min(2.4, Math.min(w / 600.0, h / 360.0)));
+		rain.draw(g, w, h, ms, w / 2.0, h * 0.42, scale, exitAlpha(ms));
+	}
+
+	private double minorScale(int w, int h)
+	{
+		return Math.max(MINOR_MIN, Math.min(MINOR_MAX, Math.min(w / 600.0, h / 360.0)));
+	}
+
+	private double minorTop(int h)
+	{
+		return Math.max(MINOR_TOP * h, 8);
+	}
+
+	private void midBackdrop(Graphics2D g, int w, int h, double ms)
+	{
+		JsonArray fill = tokens.at("midMoment", "backdrop", "fill").getAsJsonArray();
+		double a = Math.min(Ease.window(ms, 0, tokens.num(200, "midMoment", "backdrop", "inMs")), 1 - Ease.window(ms, duration - 250, 250));
+		g.setColor(new Color(fill.get(0).getAsInt(), fill.get(1).getAsInt(), fill.get(2).getAsInt(), (int) Math.round(255 * fill.get(3).getAsDouble() * Ease.clamp(a))));
+		g.fill(new Rectangle2D.Double(0, 0, w, h));
+	}
+
+	private void cardBit(Graphics2D k, String role, double ms, double cw, double ch, double height)
+	{
+		BitActing.Frame frame = acting.state(role, ms, calmed);
+		if (frame != null)
+		{
+			art.bit(k, frame, cw / 2 - 30, -ch / 2, height, ms / 1000.0, -cw / 2, 0);
+		}
 	}
 
 	private boolean once(int index, double at, double ms)
@@ -337,12 +380,13 @@ final class CelebrationScene
 	private void dailyGoal(Graphics2D g, int w, int h, double ms)
 	{
 		double cx = w / 2.0;
-		double cy = h * 0.4;
-		double cw = Math.min(370, w - 24);
 		double ch = 104;
+		double cw = 340;
+		double unit = minorScale(w, h) * MINOR_W / cw;
+		double cy = minorTop(h) + ch / 2 * unit;
 		double fill = outExpo.at(Ease.window(ms, 0, 600));
 		double flash = ms > 600 ? Math.max(0, 1 - (ms - 600) / 300) : 0;
-		Graphics2D k = cardSpace(g, cx, cy, enterScale(ms), exitAlpha(ms));
+		Graphics2D k = cardSpace(g, cx, cy, unit * enterScale(ms), exitAlpha(ms));
 		cardBack(k, cw, ch, RewardsArt.mix(art.spark, Color.WHITE, flash * 0.5), 0.5 + flash);
 		double rx = -cw / 2 + 52;
 		ring(k, rx, 0, 34, fill, flash);
@@ -350,13 +394,13 @@ final class CelebrationScene
 		long sparks = c.number("sparks", 0);
 		long goal = c.number("goal", 0);
 		long shown = Math.round(sparks * fill);
-		textLeft(k, CelebrationText.title(c, state), TITLE, TEXT, rx + 48, -8, cw - 150);
-		textLeft(k, shown + "/" + goal + " Sparks today", BODY, MUTED, rx + 48, 14, cw - 150);
+		textLeft(k, CelebrationText.title(c, state), MINOR_TITLE, TEXT, rx + 48, -8, cw - 150);
+		textLeft(k, shown + "/" + goal + " Sparks today", MINOR_BODY, MUTED, rx + 48, 14, cw - 150);
 		art.bit(k, RewardsArt.Pose.CHEER, cw / 2 - 62, -ch / 2 - 30, 56, ms / 1000.0);
 		k.dispose();
 		if (once(0, 600, ms))
 		{
-			float px = (float) (cx + (rx) * enterScale(ms));
+			float px = (float) (cx + rx * unit * enterScale(ms));
 			particles.burst(rng, px, (float) cy, count("daily_goal", 0), 220, 620, -90, 180, palette(), shapes(), 5, 9, 1f);
 		}
 	}
@@ -379,14 +423,15 @@ final class CelebrationScene
 	private void streakExtended(Graphics2D g, int w, int h, double ms)
 	{
 		double cx = w / 2.0;
-		double cy = h * 0.4;
-		double cw = Math.min(370, w - 24);
 		double ch = 112;
+		double cw = 370;
+		double unit = minorScale(w, h) * MINOR_W / cw;
+		double cy = minorTop(h) + ch / 2 * unit;
 		long from = c.number("from", 0);
 		long to = c.number("to", from + 1);
 		String tier = c.text("flameTier") == null ? RewardsArt.flameTier((int) to) : c.text("flameTier");
 		boolean tierChanged = c.flag("tierChanged");
-		Graphics2D k = cardSpace(g, cx, cy, enterScale(ms), exitAlpha(ms));
+		Graphics2D k = cardSpace(g, cx, cy, unit * enterScale(ms), exitAlpha(ms));
 		double flash = tierChanged ? Math.max(0, 1 - Math.abs(ms - 760) / 120.0) : 0;
 		cardBack(k, cw, ch, flameAccent(tier), 0.6 + flash);
 		double fx = -cw / 2 + 50;
@@ -443,7 +488,7 @@ final class CelebrationScene
 		k.dispose();
 		if (once(0, 200, ms))
 		{
-			particles.burst(rng, (float) (cx + fx), (float) (cy + 20), count("streak_extended", 0), 60, 180, -90, 35, art.flameColors(tier, 0), new int[]{Particles.EMBER}, 3,
+			particles.burst(rng, (float) (cx + fx * unit), (float) (cy + 20 * unit), count("streak_extended", 0), 60, 180, -90, 35, art.flameColors(tier, 0), new int[]{Particles.EMBER}, 3,
 				5, -0.12f);
 		}
 	}
@@ -454,81 +499,16 @@ final class CelebrationScene
 		return colors[1];
 	}
 
-	private void milestone(Graphics2D g, int w, int h, double ms)
-	{
-		backdrop(g, w, h, ms, 1);
-		long days = c.number("days", 0);
-		String tier = c.text("flameTier") == null ? RewardsArt.flameTier((int) days) : c.text("flameTier");
-		double cx = w / 2.0;
-		double alpha = exitAlpha(ms);
-		double rise = outBack.at(Ease.window(ms, 0, 700));
-		double baseY = h * 0.36 + (1 - rise) * h * 0.5;
-		double fh = Math.min(170, h * 0.34);
-		Graphics2D f = cardSpace(g, 0, 0, 1, alpha);
-		double wave = Ease.window(ms, 700, 600);
-		if (wave > 0 && wave < 1)
-		{
-			double r = 30 + wave * Math.min(w, h) * 0.45;
-			f.setColor(RewardsArt.alpha(flameAccent(tier), 1 - wave));
-			f.setStroke(new BasicStroke((float) (6 * (1 - wave) + 1)));
-			f.draw(new Ellipse2D.Double(cx - r, baseY - fh * 0.4 - r, 2 * r, 2 * r));
-		}
-		art.rays(f, cx, baseY - fh * 0.45, fh * 1.1, flameAccent(tier), ms / 1000.0, Ease.window(ms, 600, 400));
-		art.halo(f, cx, baseY - fh * 0.4, fh * 0.75, flameAccent(tier), rise);
-		art.flame(f, tier, cx, baseY, fh, ms / 1000.0, 1, 0);
-		long shown = Math.round(days * outExpo.at(Ease.window(ms, 700, 900)));
-		text(f, String.valueOf(shown), BIG, TEXT, cx, baseY + 52);
-		text(f, "day streak!", TITLE, TEXT, cx, baseY + 76);
-		text(f, CelebrationText.subtitle(c, state), BODY, MUTED, cx, baseY + 96);
-		art.bit(f, RewardsArt.Pose.WOW, cx + fh * 0.55, baseY - 64, 64, ms / 1000.0);
-		if (c.text("chestId") != null && ms > 1600)
-		{
-			double t = (ms - 1600) / 1000.0;
-			double y = bounce(t);
-			art.chest(f, "gold", cx - fh * 0.55 - 70, baseY - 70 - y * 120, 72, 0, ms / 1000.0, null);
-		}
-		f.dispose();
-		for (int i = 0; i < 3; i++)
-		{
-			if (once(i, 900 + 250 * i, ms))
-			{
-				double[] spots = {0.18, 0.82, 0.32};
-				float bx = (float) (w * spots[i] + (rng.nextDouble() - 0.5) * 50);
-				float by = (float) (h * (0.14 + rng.nextDouble() * 0.12) + (i == 2 ? h * 0.3 : 0));
-				particles.burst(rng, bx, by, count("streak_milestone", i), 160, 460, 0, 180, palette(), shapes(), 4, 8, 0.45f);
-			}
-		}
-	}
-
-	private static double bounce(double t)
-	{
-		if (t < 0.35)
-		{
-			double p = t / 0.35;
-			return 1 - p * p;
-		}
-		if (t < 0.6)
-		{
-			double p = (t - 0.35) / 0.25;
-			return 0.25 * Math.sin(Math.PI * p);
-		}
-		if (t < 0.75)
-		{
-			double p = (t - 0.6) / 0.15;
-			return 0.08 * Math.sin(Math.PI * p);
-		}
-		return 0;
-	}
-
 	private void quest(Graphics2D g, int w, int h, double ms)
 	{
 		double cx = w / 2.0;
-		double cy = h * 0.4;
-		double cw = Math.min(430, w - 24);
 		double ch = 96;
+		double cw = 340;
+		double unit = minorScale(w, h) * MINOR_W / cw;
+		double cy = minorTop(h) + ch / 2 * unit;
 		String chestTier = c.text("chestTier");
 		Color glow = tokens.rarity(CelebrationText.rarityOfChestTier(chestTier));
-		Graphics2D k = cardSpace(g, cx, cy, enterScale(ms), exitAlpha(ms));
+		Graphics2D k = cardSpace(g, cx, cy, unit * enterScale(ms), exitAlpha(ms));
 		cardBack(k, cw, ch, glow, 0.4 + 0.6 * Ease.window(ms, 500, 250));
 		double rx = -cw / 2 + 40;
 		double fill = outExpo.at(Ease.window(ms, 0, 500));
@@ -551,8 +531,8 @@ final class CelebrationScene
 			t.draw(tick);
 			t.dispose();
 		}
-		textLeft(k, CelebrationText.title(c, state), TITLE, TEXT, rx + 34, -6, cw - 140);
-		textLeft(k, CelebrationText.subtitle(c, state), BODY, MUTED, rx + 34, 14, cw - 140);
+		textLeft(k, CelebrationText.title(c, state), MINOR_TITLE, TEXT, rx + 34, -6, cw - 140);
+		textLeft(k, CelebrationText.subtitle(c, state), MINOR_BODY, MUTED, rx + 34, 14, cw - 140);
 		double hop = 0;
 		if (ms > 750)
 		{
@@ -574,7 +554,7 @@ final class CelebrationScene
 		k.dispose();
 		if (once(0, 750, ms))
 		{
-			particles.burst(rng, (float) (cx + rx), (float) cy, count("quest_complete", 0), 80, 300, -90, 180, new Color[]{Color.WHITE, glow, art.spark},
+			particles.burst(rng, (float) (cx + rx * unit), (float) cy, count("quest_complete", 0), 80, 300, -90, 180, new Color[]{Color.WHITE, glow, art.spark},
 				new int[]{Particles.SPARKLE}, 4, 8, 0.25f);
 		}
 	}
@@ -585,141 +565,9 @@ final class CelebrationScene
 		return reward == null ? "common" : RewardsState.text(reward, "rarity") == null ? "common" : RewardsState.text(reward, "rarity");
 	}
 
-	private void chestOpen(Graphics2D g, int w, int h, double ms)
-	{
-		backdrop(g, w, h, ms, 0.85);
-		String tier = RewardsState.text(c.data, "tier");
-		String finalTier = RewardsState.text(c.data, "finalTier");
-		boolean upgraded = RewardsState.bool(c.data, "upgraded", false) && finalTier != null;
-		String rarity = rarity();
-		Color light = tokens.rarity(rarity);
-		boolean legendary = "legendary".equals(rarity);
-		double cx = w / 2.0;
-		double cy = h * 0.36;
-		double size = Math.min(150, h * 0.3);
-		double alpha = exitAlpha(ms);
-		double in = outBack.at(Ease.window(ms, 0, 450));
-		double wobble = 0;
-		if (ms < 900)
-		{
-			double p = ms / 900.0;
-			wobble = 4 * Math.sin(p * p * Math.PI * 6) * Math.min(1, p * 3);
-		}
-		String shownTier = tier;
-		double shake = 0;
-		if (upgraded && ms >= 900 && ms < 1400)
-		{
-			double p = (ms - 900) / 500.0;
-			shake = 7 * Math.sin(p * Math.PI * 14);
-			shownTier = p < 0.5 ? tier : finalTier;
-		}
-		else if (upgraded && ms >= 1400)
-		{
-			shownTier = finalTier;
-		}
-		double open = lidPop.at(Ease.window(ms, 1400, 350));
-		double seam = ms < 1400 ? 0.04 + 0.03 * Math.sin(ms / 60.0) : 0;
-		Graphics2D k = cardSpace(g, 0, 0, 1, alpha);
-		art.rays(k, cx, cy + size * 0.05, size * 1.6, light, ms / 1000.0, Ease.window(ms, 1400, 300));
-		Graphics2D chest = (Graphics2D) k.create();
-		chest.translate(cx + shake, cy);
-		chest.rotate(Math.toRadians(wobble));
-		chest.scale(Math.max(0.01, in), Math.max(0.01, in));
-		art.chest(chest, shownTier, -size / 2, -size * 0.55, size, Math.max(open, seam), ms / 1000.0, light);
-		chest.dispose();
-		if (upgraded && ms >= 1100 && ms < 1400)
-		{
-			double pulse = 1 - (ms - 1100) / 300.0;
-			art.halo(k, cx, cy - size * 0.05, size * 0.9, tokens.rarity(CelebrationText.rarityOfChestTier(finalTier)), pulse);
-		}
-		if (legendary && ms >= 1400 && ms < 1480)
-		{
-			k.setColor(new Color(255, 255, 255, 220));
-			k.fill(new Rectangle2D.Double(0, 0, w, h));
-		}
-		if (ms >= 1800)
-		{
-			double rise = 0.6 + 0.4 * Ease.spring((ms - 1800) / 1000.0, spring);
-			double cardY = cy + size * 0.62;
-			double cw = Math.min(380, w - 24);
-			double ch = 78;
-			Graphics2D card = cardSpace(k, cx, cardY + (1 - rise) * 40, rise, Ease.window(ms, 1800, 150));
-			cardBack(card, cw, ch, light, 0.9);
-			String letters = rarity.toUpperCase(java.util.Locale.ROOT);
-			card.setFont(LABEL);
-			FontMetrics fm = card.getFontMetrics();
-			double total = 0;
-			for (int i = 0; i < letters.length(); i++)
-			{
-				total += fm.charWidth(letters.charAt(i)) + 3;
-			}
-			double lx = -total / 2;
-			for (int i = 0; i < letters.length(); i++)
-			{
-				double p = Ease.window(ms, 1850 + 30 * i, 120);
-				card.setColor(RewardsArt.alpha(light, p));
-				card.drawString(String.valueOf(letters.charAt(i)), (float) lx, (float) (-14 - 6 * (1 - p)));
-				lx += fm.charWidth(letters.charAt(i)) + 3;
-			}
-			JsonObject reward = RewardsState.object(c.data, "reward");
-			String kind = reward == null ? null : RewardsState.text(reward, "kind");
-			long amount = reward == null ? 0 : RewardsState.number(reward, "amount", 0);
-			String line;
-			if ("prisms".equals(kind))
-			{
-				long counted = Math.round(amount * outExpo.at(Ease.window(ms, 1900, 600)));
-				line = "+" + counted + " Prisms";
-				art.prism(card, -cw / 2 + 18, -2, 26);
-			}
-			else
-			{
-				line = CelebrationText.reward(c.data);
-			}
-			text(card, line, TITLE, TEXT, 0, 12, cw - 64);
-			text(card, CelebrationText.subtitle(c, state), BODY, MUTED, 0, 30, cw - 24);
-			if (legendary)
-			{
-				double sweep = Ease.window(ms, 2000, 700);
-				if (sweep > 0 && sweep < 1)
-				{
-					Graphics2D s = (Graphics2D) card.create();
-					s.clip(new RoundRectangle2D.Double(-cw / 2, -ch / 2, cw, ch, 18, 18));
-					double sx = -cw / 2 - 60 + (cw + 120) * sweep;
-					s.setPaint(new GradientPaint((float) (sx - 30), 0, new Color(255, 224, 138, 0), (float) sx, 0, new Color(255, 236, 180, 150), true));
-					s.fill(new Rectangle2D.Double(sx - 30, -ch / 2, 60, ch));
-					s.dispose();
-				}
-			}
-			card.dispose();
-		}
-		k.dispose();
-		if (once(0, 1400, ms))
-		{
-			Color[] colors = {light, Color.WHITE, light, RewardsArt.lighten(light, 0.4)};
-			particles.burst(rng, (float) cx, (float) (cy - size * 0.1), count("chest_open", 0), 200, 650, -90, 70, colors, new int[]{Particles.STAR, Particles.DIAMOND,
-				Particles.CIRCLE}, 4, 9, 0.8f);
-			JsonObject reward = RewardsState.object(c.data, "reward");
-			if (reward != null && "prisms".equals(RewardsState.text(reward, "kind")))
-			{
-				particles.burst(rng, (float) cx, (float) (cy - size * 0.1), 24, 150, 450, -90, 50, new Color[]{art.prismA, art.prismB}, new int[]{Particles.HEX_PRISM}, 7, 11,
-					0.8f);
-			}
-		}
-		if (legendary)
-		{
-			for (int i = 1; i <= 2; i++)
-			{
-				if (once(i, 1500 + 220 * i, ms))
-				{
-					particles.burst(rng, (float) (cx + (i == 1 ? -1 : 1) * size), (float) (cy - size * 0.4), 60, 150, 420, 0, 180,
-						new Color[]{light, Color.WHITE, new Color(0xFFE08A)}, new int[]{Particles.STAR}, 4, 8, 0.4f);
-				}
-			}
-		}
-	}
-
 	private void achievement(Graphics2D g, int w, int h, double ms)
 	{
+		midBackdrop(g, w, h, ms);
 		double cx = w / 2.0;
 		double cy = h * 0.4;
 		double cw = Math.min(370, w - 24);
@@ -733,6 +581,7 @@ final class CelebrationScene
 		cardBack(k, cw, ch, accent, 0.6);
 		textLeft(k, CelebrationText.title(c, state), TITLE, TEXT, -cw / 2 + 100, -6, cw - 120);
 		textLeft(k, CelebrationText.subtitle(c, state), BODY, art.prismA, -cw / 2 + 100, 14, cw - 120);
+		cardBit(k, "achievement_tier", ms, cw, ch, 48);
 		k.dispose();
 		double fly = outExpo.at(Ease.window(ms, 0, 900));
 		double startX = w - 60;
@@ -775,6 +624,7 @@ final class CelebrationScene
 			double cy = h * 0.4;
 			double cw = Math.min(370, w - 24);
 			double ch = 100;
+			midBackdrop(g, w, h, ms);
 			Graphics2D k = cardSpace(g, cx, cy, enterScale(ms), exitAlpha(ms));
 			cardBack(k, cw, ch, art.panelHi, 0.2);
 			boolean demoted = "demoted".equals(result);
@@ -788,156 +638,22 @@ final class CelebrationScene
 			s.dispose();
 			textLeft(k, CelebrationText.title(c, state), TITLE, TEXT, -cw / 2 + 90, -6, cw - 110);
 			textLeft(k, CelebrationText.subtitle(c, state), BODY, MUTED, -cw / 2 + 90, 14, cw - 110);
+			cardBit(k, "league_result:" + result, ms, cw, ch, 48);
 			k.dispose();
 			return;
 		}
-		backdrop(g, w, h, ms, 1);
-		double baseY = h * 0.66;
-		double colW = Math.min(92, w / 6.0);
-		double[] heights = {h * 0.17, h * 0.24, h * 0.13};
-		double[] xs = {cx - colW * 1.1, cx, cx + colW * 1.1};
-		Graphics2D k = cardSpace(g, 0, 0, 1, exitAlpha(ms));
-		String[] labels = {"2", "1", "3"};
-		for (int i = 0; i < 3; i++)
-		{
-			double rise = outBack.at(Ease.window(ms, 120 * i, 500));
-			double hh = heights[i] * rise;
-			RoundRectangle2D col = new RoundRectangle2D.Double(xs[i] - colW / 2, baseY - hh, colW, hh, 8, 8);
-			Color[] metal = tokens.metal(next);
-			k.setPaint(new GradientPaint((float) (xs[i] - colW / 2), (float) (baseY - hh), metal[0], (float) (xs[i] + colW / 2), (float) baseY,
-				metal[2]));
-			k.fill(col);
-			k.setColor(RewardsArt.alpha(art.ink, 0.9));
-			k.setStroke(new BasicStroke(1.5f));
-			k.draw(col);
-			text(k, labels[i], TITLE, TEXT, xs[i], baseY - hh + 22);
-		}
-		long rank = c.number("rank", 1);
-		int column = rank == 2 ? 0 : rank == 3 ? 2 : 1;
-		double drop = Ease.window(ms, 700, 400);
-		double landY = baseY - heights[column] - 16;
-		double chipY = -40 + (landY + 40) * drop * drop;
-		double squash = drop >= 1 ? 1 + 0.1 * Math.sin(Math.min(1, (ms - 1100) / 250.0) * Math.PI) : 1;
-		Graphics2D chip = (Graphics2D) k.create();
-		chip.translate(xs[column], chipY);
-		chip.scale(1 / squash, squash);
-		RoundRectangle2D pill = new RoundRectangle2D.Double(-30, -14, 60, 28, 28, 28);
-		chip.setColor(art.panelHi);
-		chip.fill(pill);
-		chip.setColor(art.spark);
-		chip.setStroke(new BasicStroke(2f));
-		chip.draw(pill);
-		text(chip, "You", LABEL, TEXT, 0, 5);
-		chip.dispose();
-		double flip = Ease.window(ms, 1200, 700);
-		String shownTier = flip < 0.5 ? tier : next;
-		Graphics2D sh = (Graphics2D) k.create();
-		double sx = cx;
-		double sy = h * 0.2;
-		art.halo(k, sx, sy, 90, tokens.metal(next)[0], Ease.window(ms, 1200, 400));
-		sh.translate(sx, sy);
-		sh.scale(Math.max(0.04, Math.abs(Math.cos(flip * Math.PI))), 1);
-		art.shield(sh, shownTier, -48, -56, 112, ms / 1000.0);
-		sh.dispose();
-		text(k, CelebrationText.title(c, state), TITLE, TEXT, cx, baseY + 30);
-		text(k, CelebrationText.subtitle(c, state), BODY, MUTED, cx, baseY + 50);
-		k.dispose();
-		if (once(0, 800, ms))
-		{
-			int[] counts = tokens.particleCounts("league_promoted");
-			particles.burst(rng, 0, h, counts.length > 0 ? counts[0] : 100, 500, 900, -60, 12, palette(), shapes(), 5, 9, 1f);
-			particles.burst(rng, w, h, counts.length > 1 ? counts[1] : 100, 500, 900, -120, 12, palette(), shapes(), 5, 9, 1f);
-		}
-	}
-
-	private void prismRain(Graphics2D g, int w, int h, double ms)
-	{
-		int[] range = tokens.particleCounts("prism_rain");
-		long amount = c.number("amount", 0);
-		int n = (int) Math.max(range.length > 0 ? range[0] : 30, Math.min(range.length > 1 ? range[1] : 60, amount));
-		if (shardX == null)
-		{
-			shardX = new float[n];
-			shardY = new float[n];
-			shardVy = new float[n];
-			shardSpin = new float[n];
-			shardDelay = new float[n];
-			for (int i = 0; i < n; i++)
-			{
-				shardX[i] = (float) (w * (0.15 + 0.7 * rng.nextDouble()));
-				shardY[i] = (float) (-20 - rng.nextDouble() * 80);
-				shardVy[i] = (float) (60 + rng.nextDouble() * 120);
-				shardSpin[i] = (float) (rng.nextDouble() * Math.PI * 2);
-				shardDelay[i] = (float) (rng.nextDouble() * 300);
-			}
-		}
-		double tx = w - 70;
-		double ty = 34;
-		int landed = 0;
-		Graphics2D k = cardSpace(g, 0, 0, 1, exitAlpha(ms));
-		for (int i = 0; i < shardX.length; i++)
-		{
-			double t = Math.max(0, ms - shardDelay[i]);
-			double fallT = Math.min(t, 900) / 1000.0;
-			double fx = shardX[i];
-			double fy = shardY[i] + shardVy[i] * fallT + 0.5 * 500 * fallT * fallT;
-			double px;
-			double py;
-			double fly = Ease.clamp((t - 900) / 700.0);
-			double e = fly * fly;
-			if (fly <= 0)
-			{
-				px = fx;
-				py = fy;
-			}
-			else
-			{
-				double ctrlX = (fx + tx) / 2;
-				double ctrlY = Math.min(fy, ty) - 120;
-				px = (1 - e) * (1 - e) * fx + 2 * (1 - e) * e * ctrlX + e * e * tx;
-				py = (1 - e) * (1 - e) * fy + 2 * (1 - e) * e * ctrlY + e * e * ty;
-			}
-			if (fly >= 1)
-			{
-				landed++;
-				continue;
-			}
-			Graphics2D s = (Graphics2D) k.create();
-			s.translate(px, py);
-			s.rotate(shardSpin[i] + t / 300.0);
-			double size = 22 * (1 - 0.45 * e);
-			art.prism(s, -size / 2, -size / 2, size);
-			s.dispose();
-		}
-		double pop = landed > arrived ? 1 : 0;
-		arrived = landed;
-		Graphics2D chip = (Graphics2D) k.create();
-		chip.translate(tx, ty);
-		double scale = 1 + 0.15 * pop;
-		chip.scale(scale, scale);
-		RoundRectangle2D pill = new RoundRectangle2D.Double(-46, -16, 92, 32, 32, 32);
-		chip.setColor(RewardsArt.alpha(art.panel, 0.95));
-		chip.fill(pill);
-		chip.setColor(art.prismA);
-		chip.setStroke(new BasicStroke(1.5f));
-		chip.draw(pill);
-		art.prism(chip, -40, -11, 22);
-		long shown = Math.round(amount * (landed / (double) Math.max(1, shardX.length)));
-		textLeft(chip, "+" + shown, TITLE, TEXT, -12, 6, 60);
-		chip.dispose();
-		text(k, CelebrationText.subtitle(c, state), BODY, MUTED, tx, ty + 32);
-		k.dispose();
 	}
 
 	private void freeze(Graphics2D g, int w, int h, double ms)
 	{
 		double cx = w / 2.0;
-		double cy = h * 0.4;
-		double cw = Math.min(400, w - 24);
 		double ch = 104;
+		double cw = 360;
+		double unit = minorScale(w, h) * MINOR_W / cw;
+		double cy = minorTop(h) + ch / 2 * unit;
 		long streak = c.number("streak", 0);
 		String tier = RewardsArt.flameTier((int) streak);
-		Graphics2D k = cardSpace(g, cx, cy, enterScale(ms), exitAlpha(ms));
+		Graphics2D k = cardSpace(g, cx, cy, unit * enterScale(ms), exitAlpha(ms));
 		cardBack(k, cw, ch, art.ice, 0.7);
 		double fx = -cw / 2 + 46;
 		art.flame(k, tier, fx, 34, 70, ms / 1000.0, 0.5, 0);
@@ -970,8 +686,8 @@ final class CelebrationScene
 			d.fill(diamond);
 			d.dispose();
 		}
-		textLeft(k, CelebrationText.title(c, state), TITLE, TEXT, fx + 44, -6, cw - 150);
-		textLeft(k, CelebrationText.subtitle(c, state), BODY, art.iceHi, fx + 44, 14, cw - 150);
+		textLeft(k, CelebrationText.title(c, state), MINOR_TITLE, TEXT, fx + 44, -6, cw - 150);
+		textLeft(k, CelebrationText.subtitle(c, state), MINOR_BODY, art.iceHi, fx + 44, 14, cw - 150);
 		double tile = Ease.window(ms, 400, 400);
 		RoundRectangle2D day = new RoundRectangle2D.Double(cw / 2 - 52, -18, 34, 34, 8, 8);
 		k.setColor(RewardsArt.mix(art.panelHi.darker(), art.ice, tile));
@@ -987,13 +703,14 @@ final class CelebrationScene
 		k.dispose();
 		if (once(0, 100, ms))
 		{
-			particles.burst(rng, (float) cx, (float) (cy - 80), count("freeze_used", 0), 20, 120, 90, 80, new Color[]{art.iceHi, art.ice, Color.WHITE},
+			particles.burst(rng, (float) cx, (float) (cy - ch / 2 * unit), count("freeze_used", 0), 20, 120, 90, 80, new Color[]{art.iceHi, art.ice, Color.WHITE},
 				new int[]{Particles.SNOWFLAKE}, 8, 12, 0.08f);
 		}
 	}
 
 	private void lost(Graphics2D g, int w, int h, double ms)
 	{
+		midBackdrop(g, w, h, ms);
 		double cx = w / 2.0;
 		double cy = h * 0.4;
 		double cw = Math.min(390, w - 24);
@@ -1004,12 +721,13 @@ final class CelebrationScene
 		art.flame(k, RewardsArt.flameTier((int) lost), -cw / 2 + 42, 34, 64, ms / 1000.0, 1 - Ease.window(ms, 0, 600), Ease.window(ms, 0, 600));
 		textLeft(k, CelebrationText.title(c, state), TITLE, TEXT, -cw / 2 + 80, -6, cw - 96);
 		textLeft(k, CelebrationText.subtitle(c, state), BODY, MUTED, -cw / 2 + 80, 14, cw - 96);
-		art.bit(k, RewardsArt.Pose.SAD, cw / 2 - 60, -ch / 2 - 30, 52, ms / 1000.0);
+		cardBit(k, "streak_lost", ms, cw, ch, 48);
 		k.dispose();
 	}
 
 	private void repaired(Graphics2D g, int w, int h, double ms)
 	{
+		midBackdrop(g, w, h, ms);
 		double cx = w / 2.0;
 		double cy = h * 0.4;
 		double cw = Math.min(370, w - 24);
@@ -1029,43 +747,12 @@ final class CelebrationScene
 		art.flame(k, tier, fx, 34, Math.max(1, 72 * ignite), ms / 1000.0, 1, 1 - Ease.window(ms, 250, 500));
 		textLeft(k, CelebrationText.title(c, state), TITLE, TEXT, fx + 44, -6, cw - 120);
 		textLeft(k, CelebrationText.subtitle(c, state), BODY, MUTED, fx + 44, 14, cw - 120);
+		cardBit(k, "streak_repaired", ms, cw, ch, 48);
 		k.dispose();
 		if (once(0, 300, ms))
 		{
 			particles.burst(rng, (float) (cx + fx), (float) (cy + 20), count("streak_repaired", 0), 60, 200, -90, 40, art.flameColors(tier, 0), new int[]{Particles.EMBER}, 3,
 				5, -0.12f);
-		}
-	}
-
-	private void monthly(Graphics2D g, int w, int h, double ms)
-	{
-		double cx = w / 2.0;
-		double cy = h * 0.4;
-		double cw = Math.min(370, w - 24);
-		double ch = 100;
-		int[] hues = tokens.monthHues();
-		Color hue = RewardsArt.hsl(hues[Math.floorMod(CelebrationText.monthIndex(c.text("month")), hues.length)], .75, .6);
-		Graphics2D k = cardSpace(g, cx, cy, enterScale(ms), exitAlpha(ms));
-		cardBack(k, cw, ch, hue, 0.6);
-		textLeft(k, CelebrationText.title(c, state), TITLE, TEXT, -cw / 2 + 100, -6, cw - 120);
-		textLeft(k, CelebrationText.subtitle(c, state), BODY, MUTED, -cw / 2 + 100, 14, cw - 120);
-		double stamp = outBack.at(Ease.window(ms, 0, 400));
-		double size = 72 * (1.4 - 0.4 * stamp);
-		double mx = -cw / 2 + 50;
-		double ripple = Ease.window(ms, 300, 500);
-		if (ripple > 0 && ripple < 1)
-		{
-			k.setColor(RewardsArt.alpha(hue, 1 - ripple));
-			k.setStroke(new BasicStroke(3f));
-			double r = 36 + 30 * ripple;
-			k.draw(new Ellipse2D.Double(mx - r, -r, 2 * r, 2 * r));
-		}
-		art.monthlyMedallion(k, CelebrationText.monthIndex(c.text("month")), mx - size / 2, -size / 2, size, 1);
-		k.dispose();
-		if (once(0, 400, ms))
-		{
-			particles.burst(rng, (float) (cx + mx), (float) cy, count("monthly_badge", 0), 120, 380, -90, 180, new Color[]{hue, RewardsArt.lighten(hue, 0.4), Color.WHITE},
-				shapes(), 4, 8, 0.6f);
 		}
 	}
 

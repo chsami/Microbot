@@ -287,7 +287,7 @@ public class CelebrationOverlayTest
 		for (int i = 0; i < 3; i++)
 		{
 			frame();
-			clock.addAndGet(2_000_000_000L);
+			clock.addAndGet(2_300_000_000L);
 			frame();
 		}
 		frame();
