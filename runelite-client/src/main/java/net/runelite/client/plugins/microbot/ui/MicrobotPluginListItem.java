@@ -29,6 +29,7 @@ import lombok.Getter;
 import lombok.Setter;
 import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.plugins.microbot.AlwaysOnPlugins;
+import net.runelite.client.plugins.microbot.rewards.ManualStarts;
 import net.runelite.client.plugins.config.SearchablePlugin;
 import net.runelite.client.plugins.microbot.ui.search.MicrobotPluginNames;
 import net.runelite.client.ui.ClientTheme;
@@ -274,10 +275,12 @@ class MicrobotPluginListItem extends JPanel implements SearchablePlugin
 			{
 				if (onOffToggle.isSelected())
 				{
+					ManualStarts.toggledOn(pluginConfig.getPlugin());
 					pluginListPanel.startPlugin(pluginConfig.getPlugin());
 				}
 				else
 				{
+					ManualStarts.forget(pluginConfig.getPlugin());
 					pluginListPanel.stopPlugin(pluginConfig.getPlugin());
 				}
 			});

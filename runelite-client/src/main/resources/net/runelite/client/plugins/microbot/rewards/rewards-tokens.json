@@ -1,0 +1,145 @@
+{
+  "version": "1",
+  "light": "top-left; highlights on top/left edges, shade bottom/right, drop shadow offset (0, 2) blur 4 rgba(0,0,0,.35)",
+  "color": {
+    "spark": "#FFC83D", "prismA": "#39E6E0", "prismB": "#9B6BFF", "glint": "#FFFFFF",
+    "ink": "#1B1726", "panel": "#2A2433", "panelHi": "#3B3350", "outline": "#2A2433",
+    "goalTrack": "#2A2433", "goalA": "#FFC83D", "goalB": "#FF8A00",
+    "success": "#4CD964", "atRisk": "#FFB020", "ice": "#8FD3FF", "iceHi": "#DDF4FF", "repaired": "#E9D9A6", "lost": "#5B6270",
+    "promoteZone": "rgba(76,217,100,.14)", "demoteZone": "rgba(255,69,58,.14)", "pacer": "#8A8F9C"
+  },
+  "flame": {
+    "ember": ["#FFE27A", "#FFB52E", "#FF9600"],
+    "blaze": ["#FFD54A", "#FF8A1F", "#FF5A1F"],
+    "inferno": ["#FFB36B", "#FF6A3D", "#FF2D55"],
+    "azure": ["#BFF3FF", "#2EC5FF", "#7B61FF"],
+    "prismatic": "hue cycle 6000 ms over the three layers, offsets 0/40/80 deg, s 90% l 60%",
+    "out": ["#9AA0AC", "#6B7280", "#5B6270"]
+  },
+  "rarity": { "common": "#B0B8C4", "uncommon": "#4CD964", "rare": "#2F9BFF", "epic": "#B455FF", "legendary": "#FFB020" },
+  "metal": {
+    "bronze":  { "base": "#A56B3A", "light": "#D9A066", "dark": "#5E3A1C" },
+    "iron":    { "base": "#7B7B7B", "light": "#B4B4B4", "dark": "#434343" },
+    "steel":   { "base": "#9AA3A8", "light": "#D6DCDF", "dark": "#5B6367" },
+    "mithril": { "base": "#5A6CC8", "light": "#9CA9F0", "dark": "#2E3A7A" },
+    "adamant": { "base": "#4E8C5A", "light": "#8CC797", "dark": "#2A5233" },
+    "rune":    { "base": "#4FB3C9", "light": "#9BE3F2", "dark": "#22687A" },
+    "dragon":  { "base": "#C8312B", "light": "#F07A6E", "dark": "#6E1410", "rim": "#E8B13A" },
+    "prismatic": { "base": "hue cycle", "light": "#FFFFFF", "dark": "#3B3350" }
+  },
+  "achievementTierMetal": ["bronze", "iron", "steel", "mithril", "adamant", "rune", "dragon", "prismatic"],
+  "easing": {
+    "spring": { "stiffness": 170, "damping": 14, "mass": 1 },
+    "outBack": [0.34, 1.56, 0.64, 1], "outExpo": [0.16, 1, 0.3, 1], "inOutSine": [0.37, 0, 0.63, 1], "lidPop": [0.2, 1.6, 0.4, 1]
+  },
+  "durationMs": {
+    "daily_goal": 3000, "streak_extended": 3500, "streak_milestone": 6000, "quest_complete": 1800, "chest_open": 3200, "chest_open_legendary": 4000,
+    "achievement_tier": 2800, "league_promoted": 5000, "league_calm": 2500, "prism_rain": 1800, "freeze_used": 2500, "streak_repaired": 2500,
+    "boost_started": 1200, "monthly_badge": 3000, "skipAfter": 1200, "reducedFade": 200
+  },
+  "particles": {
+    "poolDashboard": 400, "poolCanvas2d": 150, "gravityPxS2": 900, "drag": 0.985, "lifeMs": [1200, 2400],
+    "counts": { "daily_goal": 60, "streak_extended": 40, "streak_milestone": [80, 80, 80], "quest_complete": 24, "chest_open": 120, "achievement_tier": 32, "league_promoted": [100, 100], "freeze_used": 16, "streak_repaired": 40, "boost_started": 12, "monthly_badge": 40, "prism_rain": [30, 60] }
+  },
+  "themes": {
+    "classic": { "shapes": ["rect", "circle"], "palette": ["#FFC83D", "#FF5A1F", "#39E6E0", "#9B6BFF", "#4CD964"] },
+    "neon": { "shapes": ["line", "circle"], "palette": ["#39E6E0", "#FF2DAA", "#B455FF", "#4CFF7A"], "additive": true },
+    "gilded": { "shapes": ["rect", "star"], "palette": ["#FFE08A", "#E8B13A", "#B97F12", "#FFFFFF"] },
+    "frost": { "shapes": ["snowflake", "diamond"], "palette": ["#DDF4FF", "#8FD3FF", "#2EC5FF", "#FFFFFF"] },
+    "prismatic": { "shapes": ["diamond", "hexPrism"], "palette": "hue cycle" }
+  },
+  "sound": {
+    "masterDbfs": -12,
+    "chime": "sine C6 E6 G6, 80 ms apart, attack 30 ms, decay 400 ms",
+    "whoosh": "noise band-pass sweep 300->2400 Hz, 350 ms",
+    "tick": "triangle 1200 Hz 40 ms, +1 semitone per step",
+    "burst": "chime triad + noise crack 60 ms",
+    "fanfare": "saw through lowpass 2 kHz: G4 C5 E5 G5 120 ms each, then C6 held 500 ms",
+    "stinger": { "common": "G5", "uncommon": "G5 C6", "rare": "C6 E6 G6", "epic": "C6 E6 G6 C7", "legendary": "C6 E6 G6 C7 arpeggio 60 ms + sine tremolo 2093 Hz 1 s" },
+    "ice": "bell partials 2637/3520/4699 Hz, 600 ms decay",
+    "zap": "noise burst 80 ms high-pass 3 kHz"
+  },
+  "art": {
+    "flame": {
+      "viewBox": [32, 40],
+      "outer": "M16 2 C22 10 30 16 28 27 C27 35 21 39 16 39 C11 39 5 35 4 27 C3 19 10 14 16 2 Z",
+      "layers": [{ "scale": 1, "colorIndex": 2 }, { "scale": 0.72, "colorIndex": 1 }, { "scale": 0.45, "colorIndex": 0 }],
+      "anchor": [16, 39],
+      "flicker": { "scaleY": 0.05, "hz": [2.3, 3.1, 4.2], "skewXDeg": 3 },
+      "tierScale": { "ember": 0.8, "blaze": 0.95, "inferno": 1.1, "azure": 1.2, "prismatic": 1.3 },
+      "innerGlow": "radial at (16, 30) r 10, white alpha .35"
+    },
+    "prism": {
+      "viewBox": [24, 24],
+      "top": "M12 2 L21 7 L12 12 L3 7 Z", "left": "M3 7 L12 12 L12 22 L3 17 Z", "right": "M21 7 L12 12 L12 22 L21 17 Z",
+      "fill": { "top": "prismA lightened 30%", "left": "prismA", "right": "prismB" }, "glint": "M7 6 L10 5", "outline": "ink 1"
+    },
+    "bit": {
+      "viewBox": [48, 48],
+      "layers": [
+        { "part": "shadow", "ellipse": [24, 45, 12, 2.5], "fill": "rgba(0,0,0,.3)" },
+        { "part": "feet", "rects": [[15, 38, 7, 5, 2], [26, 38, 7, 5, 2]], "fill": "#7D8497" },
+        { "part": "body", "rect": [8, 10, 32, 30, 14], "fill": "linear #E8ECF4 -> #AEB6C8 (top-left -> bottom-right)", "stroke": "outline 1.5" },
+        { "part": "visor", "rect": [12, 16, 24, 14, 7], "fill": "ink" },
+        { "part": "eyes", "ellipses": [[19, 23, 3, 3.5], [29, 23, 3, 3.5]], "fill": "prismA" },
+        { "part": "cheeks", "circles": [[14, 32, 2], [34, 32, 2]], "fill": "rgba(255,143,163,.6)" },
+        { "part": "antenna", "line": [24, 10, 24, 4], "stroke": "#9AA3B5 2", "tip": [24, 3, 2.5], "tipFill": "spark", "tipGlow": "radial r 6 spark alpha .5" }
+      ],
+      "poses": {
+        "idle": { "blinkEveryMs": 4000 },
+        "cheer": { "eyes": "arcs M16 24 Q19 20 22 24 and M26 24 Q29 20 32 24, stroke prismA 2", "arms": "lines (8,26)->(3,17) and (40,26)->(45,17) stroke #AEB6C8 3", "bounce": "translateY -3 at 3 Hz" },
+        "wow": { "eyes": "circles r 4", "mouth": "circle (24, 35) r 2 fill ink", "antennaTip": "scale 1.4" },
+        "worried": { "eyes": "ry 2.5", "brows": "lines (16,18)->(21,20) and (32,18)->(27,20) stroke prismA 1.5", "tipFill": "atRisk" },
+        "sleepy": { "eyes": "lines (16,24)->(22,24) and (26,24)->(32,24) stroke prismA 2", "tipFill": "lost", "z": "three Z glyphs rising from (36, 12)" },
+        "sad": { "eyes": "ry 3, cy +1", "mouth": "arc M21 36 Q24 33 27 36 stroke ink 1.5", "antenna": "rotate 20 deg about (24, 10)", "tipFill": "lost" }
+      }
+    },
+    "chest": {
+      "viewBox": [64, 56],
+      "lid": "M6 26 V18 Q6 8 32 8 Q58 8 58 18 V26 Z", "base": "rect 6 26 52 24 r 3", "seam": "line y 26",
+      "bands": "rects x 14 and 44, width 6, from y 8 to 50", "lock": "rect 27 22 10 12 r 2 + keyhole circle (32, 27) r 1.6 + rect 31.3 27 1.4 4",
+      "lidHinge": [32, 26], "lidOpenDeg": -115,
+      "tiers": {
+        "wooden": { "body": "#8B5A2B", "bodyLight": "#B07A45", "plankLines": "horizontal every 6 units, #6B4220 1", "bands": "#5C5F66", "lock": "#A9ADB5" },
+        "iron": { "body": "#7B7F87", "bodyLight": "#B4B8C0", "rivets": "circles r 1.2 #C9CDD4 along each band every 6 units", "bands": "#4A4E56", "lock": "#C9CDD4" },
+        "gold": { "body": "linear #FFE08A -> #B97F12", "bands": "#B97F12", "filigree": "two mirrored curls on the lid face: M20 18 C22 12 28 12 28 16 and mirror, stroke #FFF1B8 1.2", "lock": "#FFF1B8" },
+        "prismatic": { "body": "6 facet polygons on lid and 4 on base, fills from the hue cycle at 60 deg steps", "edges": "white alpha .5, 0.75", "bands": "rgba(255,255,255,.35)", "innerGlow": "radial white alpha .4", "lock": "#FFFFFF" }
+      },
+      "rays": "12 wedges of 10 deg from the hinge, rarity colour alpha .35 -> 0, rotate 20 deg/s"
+    },
+    "shield": {
+      "viewBox": [48, 56],
+      "outline": "M24 2 L44 8 Q44 34 24 54 Q4 34 4 8 Z",
+      "fill": "linear metal.light (top-left) -> metal.base (50%) -> metal.dark (bottom-right)",
+      "innerBorder": "same path inset 3, stroke metal.dark 1.5",
+      "ridge": "line (24, 6) -> (24, 50), metal.light 1.5 left of metal.dark 1.5",
+      "emboss": "top-left edge highlight white alpha .4 1px",
+      "dragon": "rim stroke metal.rim 2 + spine metal.dark 3",
+      "label": "tier name under the shield, Cinzel on dashboard, RuneLite bold font in Java, OSRS bold in Emulator"
+    },
+    "medallion": {
+      "viewBox": [64, 64],
+      "ring": "circle (32, 32) r 30 stroke 4, metal per tier; notches every 30 deg for tier >= 4",
+      "disc": "circle r 25, radial panelHi -> panel",
+      "glyphBox": [18, 18, 28, 28], "glyphStroke": "#FFFFFF 2.5 round caps, no fill unless named",
+      "locked": "ring and glyph lost colour, alpha .45",
+      "glyphs": {
+        "wildfire": "flame outer path scaled 0.7",
+        "sage": "lightning bolt M34 18 L26 32 L32 32 L28 46 L40 28 L33 28 Z, fill spark",
+        "quest_hunter": "scroll: rect 22 20 20 24 r 2 with rolled ends (circles r 2 at both top corners) and 3 text lines",
+        "chest_cracker": "chest lid+base paths scaled 0.4, centred",
+        "goal_getter": "target: circles r 10, 6, 2",
+        "perfect_week": "7 dots on a circle r 9, all filled spark",
+        "scripter": "play triangle M28 24 L38 32 L28 40 Z inside brackets < >",
+        "level_climber": "3 steps polyline + up arrow",
+        "adventurer": "compass: circle r 10 + diamond needle, north half spark",
+        "calibrator": "crosshair: circle r 8 + 4 ticks + centre dot",
+        "sharer": "two nodes r 3 joined by a link line, plus a third node",
+        "slayer": "two crossed swords (blade lines + guards)",
+        "league_climber": "shield outline scaled 0.4",
+        "podium": "three bars heights 6/10/8 with a star above the tallest"
+      }
+    },
+    "monthlyBadge": { "base": "medallion with ring hue per month and month glyph (snowflake, ember, droplet, blossom, sprout, sun, wave, wheat, wind, lantern, leaf, frost crystal)", "hues": [200, 15, 180, 330, 110, 45, 195, 35, 160, 25, 20, 210] }
+  }
+}
