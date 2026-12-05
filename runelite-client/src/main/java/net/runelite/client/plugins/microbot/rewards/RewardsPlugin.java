@@ -29,12 +29,14 @@ import net.runelite.api.events.FocusChanged;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
+import net.runelite.client.events.PluginChanged;
 import net.runelite.client.input.MouseAdapter;
 import net.runelite.client.input.MouseManager;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.plugins.PluginManager;
 import net.runelite.client.plugins.microbot.MicrobotApi;
+import net.runelite.client.plugins.microbot.MicrobotConfig;
 import net.runelite.client.plugins.microbot.ScriptStarted;
 import net.runelite.client.plugins.microbot.alerts.ClientAlertReporter;
 import net.runelite.client.plugins.microbot.alerts.ClientLinkToken;
@@ -159,6 +161,10 @@ public class RewardsPlugin extends Plugin
 		{
 			begin();
 		}
+		else if (turnedOff())
+		{
+			showOff();
+		}
 	}
 
 	@Override
@@ -173,6 +179,35 @@ public class RewardsPlugin extends Plugin
 		}
 		overlay = null;
 		chip = null;
+	}
+
+	private boolean turnedOff()
+	{
+		return "false".equalsIgnoreCase(configManager.getConfiguration(RewardsConfig.GROUP, RewardsConfig.ENABLED));
+	}
+
+	private void showOff()
+	{
+		SwingUtilities.invokeLater(() ->
+		{
+			if (running || overlay == null || !turnedOff())
+			{
+				return;
+			}
+			RewardsSection summary = section;
+			if (summary == null)
+			{
+				summary = new RewardsSection(RewardsArt.get(), this::openFromCloud, this::turnOn);
+				section = summary;
+				cloudPanel.setRewards(summary);
+			}
+			summary.off();
+		});
+	}
+
+	private void turnOn()
+	{
+		configManager.setConfiguration(RewardsConfig.GROUP, RewardsConfig.ENABLED, "true");
 	}
 
 	private boolean enabled()
@@ -258,6 +293,11 @@ public class RewardsPlugin extends Plugin
 	@Subscribe
 	public void onConfigChanged(ConfigChanged event)
 	{
+		if (overlay != null && running && MicrobotConfig.configGroup.equals(event.getGroup()) && MicrobotConfig.keyAlertLinkToken.equals(event.getKey()))
+		{
+			pollSoon();
+			return;
+		}
 		if (!RewardsConfig.GROUP.equals(event.getGroup()) || overlay == null)
 		{
 			return;
@@ -271,6 +311,7 @@ public class RewardsPlugin extends Plugin
 			else
 			{
 				end();
+				showOff();
 			}
 		}
 		if (RewardsConfig.OVERLAY.equals(event.getKey()))
@@ -310,6 +351,15 @@ public class RewardsPlugin extends Plugin
 		JsonObject payload = new JsonObject();
 		payload.addProperty("questId", RewardsKeys.text(questId));
 		queueEvent(new RewardsOutbox.Event(RewardsKeys.questComplete(accountHash, questId), "osrs.quest_complete", payload, Instant.now(), tz()));
+	}
+
+	@Subscribe
+	public void onPluginChanged(PluginChanged event)
+	{
+		if (!event.isLoaded())
+		{
+			ManualStarts.forget(event.getPlugin());
+		}
 	}
 
 	@Subscribe
@@ -504,7 +554,7 @@ public class RewardsPlugin extends Plugin
 				schedule(f.retryAfterSeconds);
 				return;
 			}
-			backoff("Microbot Rewards is busy; trying again in a minute");
+			backoff("Microbot Rewards is busy; trying again soon");
 		}
 		catch (IOException e)
 		{
@@ -644,8 +694,14 @@ public class RewardsPlugin extends Plugin
 		CelebrationOverlay shown = overlay;
 		if (shown != null && !"off".equals(mode()))
 		{
-			shown.toast(RewardsPanel.goalNote(s) + " · open the Rewards panel");
+			shown.toast(riskNote(s));
 		}
+	}
+
+	static String riskNote(RewardsState s)
+	{
+		String lead = s.goalMet && !s.humanSeen ? "Bots alone don't keep your streak" : "Your streak needs " + s.sparksToGoal() + " more Sparks today";
+		return lead + ": check in or switch a script on yourself";
 	}
 
 	private void gated()
@@ -700,7 +756,7 @@ public class RewardsPlugin extends Plugin
 		RewardsSection summary = section;
 		if (summary == null)
 		{
-			summary = new RewardsSection(RewardsArt.get(), this::openFromCloud);
+			summary = new RewardsSection(RewardsArt.get(), this::openFromCloud, this::turnOn);
 			section = summary;
 			cloudPanel.setRewards(summary);
 		}
@@ -1052,6 +1108,12 @@ public class RewardsPlugin extends Plugin
 		public boolean lowCpu()
 		{
 			return false;
+		}
+
+		@Override
+		public void turnOff()
+		{
+			configManager.setConfiguration(RewardsConfig.GROUP, RewardsConfig.ENABLED, "false");
 		}
 	}
 

@@ -65,6 +65,18 @@ public final class ManualStarts
 		return owner == null ? null : name(owner);
 	}
 
+	public static void forget(Plugin plugin)
+	{
+		if (plugin == null)
+		{
+			return;
+		}
+		synchronized (PENDING)
+		{
+			PENDING.remove(plugin);
+		}
+	}
+
 	static void clear()
 	{
 		synchronized (PENDING)

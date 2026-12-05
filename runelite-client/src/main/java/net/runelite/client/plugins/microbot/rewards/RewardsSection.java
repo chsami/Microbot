@@ -21,10 +21,13 @@ final class RewardsSection extends JPanel
 	static final int HEIGHT = 40;
 
 	private final RewardsArt art;
+	static final String OFF_TEXT = "Rewards are off · click to turn on";
+
 	private RewardsState state;
+	private boolean off;
 	private boolean hover;
 
-	RewardsSection(RewardsArt art, Runnable open)
+	RewardsSection(RewardsArt art, Runnable open, Runnable turnOn)
 	{
 		this.art = art;
 		setOpaque(false);
@@ -36,7 +39,14 @@ final class RewardsSection extends JPanel
 			@Override
 			public void mouseClicked(MouseEvent e)
 			{
-				open.run();
+				if (off)
+				{
+					turnOn.run();
+				}
+				else if (state != null)
+				{
+					open.run();
+				}
 			}
 
 			@Override
@@ -57,9 +67,23 @@ final class RewardsSection extends JPanel
 
 	void show(RewardsState next)
 	{
+		off = false;
 		state = next;
 		setToolTipText(tooltip(next));
 		repaint();
+	}
+
+	void off()
+	{
+		off = true;
+		state = null;
+		setToolTipText("Microbot Rewards is off on this client: no streak card, Rewards panel or events. Click to turn it back on");
+		repaint();
+	}
+
+	boolean isOff()
+	{
+		return off;
 	}
 
 	RewardsState shown()
@@ -100,7 +124,7 @@ final class RewardsSection extends JPanel
 			return null;
 		}
 		StringBuilder text = new StringBuilder("<html>Microbot Rewards: ").append(streakLine(s).toLowerCase(java.util.Locale.ROOT))
-			.append(", ").append(goalLine(s)).append(" today");
+			.append(", ").append(goalLine(s)).append(" today<br>Prisms: ").append(s.prisms);
 		if (!s.chests.isEmpty())
 		{
 			text.append("<br>A chest is waiting");
@@ -109,14 +133,14 @@ final class RewardsSection extends JPanel
 		{
 			text.append("<br>").append(RewardsPanel.goalNote(s));
 		}
-		return text.append("<br>Click to open your streak, daily goal and quests</html>").toString();
+		return text.append("<br>Click to open your streak, daily goal and quests (counts as today's check-in)</html>").toString();
 	}
 
 	@Override
 	protected void paintComponent(Graphics graphics)
 	{
 		RewardsState s = state;
-		if (s == null)
+		if (s == null && !off)
 		{
 			return;
 		}
@@ -129,6 +153,14 @@ final class RewardsSection extends JPanel
 			RoundRectangle2D card = new RoundRectangle2D.Double(0.5, 0.5, w - 1, h - 1, 8, 8);
 			g.setColor(hover ? ColorScheme.DARK_GRAY_HOVER_COLOR : ColorScheme.DARKER_GRAY_COLOR);
 			g.fill(card);
+			if (s == null)
+			{
+				art.flame(g, "out", 14, 29, 18, 0, 0, 1);
+				g.setFont(PanelFonts.small());
+				g.setColor(hover ? Color.WHITE : ColorScheme.LIGHT_GRAY_COLOR);
+				g.drawString(RewardsPanel.fit(OFF_TEXT, g.getFontMetrics(), Math.max(10, w - 36)), 28, h / 2 + 4);
+				return;
+			}
 			if (s.atRisk)
 			{
 				g.setColor(RewardsArt.alpha(art.atRisk, 0.9));

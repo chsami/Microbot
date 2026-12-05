@@ -92,6 +92,11 @@ public class RewardsPanelTest
 		public void opened()
 		{
 		}
+
+		@Override
+		public void turnOff()
+		{
+		}
 	}
 
 	@Test

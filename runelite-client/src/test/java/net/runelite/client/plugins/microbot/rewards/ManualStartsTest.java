@@ -68,6 +68,15 @@ public class ManualStartsTest
 	}
 
 	@Test
+	public void turningThePluginOffBeforeItsScriptStartsForgetsTheClick()
+	{
+		WoodcuttingPlugin plugin = new WoodcuttingPlugin();
+		ManualStarts.mark(plugin, 0);
+		ManualStarts.forget(plugin);
+		assertNull(ManualStarts.claim(plugin.script, 1));
+	}
+
+	@Test
 	public void aStartLongAfterTheClickIsNotYours()
 	{
 		WoodcuttingPlugin plugin = new WoodcuttingPlugin();

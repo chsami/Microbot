@@ -38,11 +38,11 @@ Events go to `POST /api/rewards/events` with `source: "client"` and the client l
 | `script.manual_start` | you switched a plugin on with your own mouse or key in the Installed list or its settings, and one of its scripts started within 60 s; never a dashboard, agent server, CLI, scheduler or startup start | `run:<uuid>:manual` |
 | `osrs.quest_complete` | the game message "Congratulations, you've completed a quest: ..." | `osrs:quest:<acct12>:<quest slug>` (same key as the Loader) |
 
-Events wait in an outbox (`~/.runelite/microbot/rewards-outbox.json`, at most 200) until the API answers each one; a retry reuses the key, time and payload. The client polls `GET /state` every 2 minutes while the panel shows or a celebration waits, every 10 minutes otherwise, and honours `Retry-After`.
+Events wait in an outbox (`~/.runelite/microbot/rewards-outbox.json`, at most 200) until the API answers each one; a retry reuses the key, time and payload. The client polls `GET /state` right after you link it in Microbot Cloud, every 2 minutes while the panel shows or a celebration waits, every 10 minutes otherwise, and honours `Retry-After`.
 
 ## Settings and flags
 
-Config group `microbotrewards`: `rewardsEnabled`, `rewardsCelebrations` (`FULL`, `REDUCED`, `OFF`), `rewardsOverlay` (the chip, off), `rewardsSound` (off). `-Dmicrobot.rewards=off` turns it off for that run; `-Dmicrobot.rewards.hub=<url>` changes the hub link.
+The panel's Settings has **Turn Microbot Rewards off**: the card shrinks to "Rewards are off · click to turn on", the panel and chip go away and nothing more is sent until you click the card. Config group `microbotrewards`: `rewardsEnabled`, `rewardsCelebrations` (`FULL`, `REDUCED`, `OFF`), `rewardsOverlay` (the chip, off), `rewardsSound` (off). `-Dmicrobot.rewards=off` turns it off for that run; `-Dmicrobot.rewards.hub=<url>` changes the hub link.
 
 ## Code
 

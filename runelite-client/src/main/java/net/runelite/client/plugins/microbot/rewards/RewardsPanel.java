@@ -76,6 +76,8 @@ final class RewardsPanel extends PluginPanel
 		boolean lowCpu();
 
 		void opened();
+
+		void turnOff();
 	}
 
 	private final Actions actions;
@@ -192,7 +194,13 @@ final class RewardsPanel extends PluginPanel
 		chipBox.setBackground(ColorScheme.DARK_GRAY_COLOR);
 		chipBox.addActionListener(e -> actions.chip(chipBox.isSelected()));
 		settingsBody.add(chipBox);
-		settingsBody.add(small("<html>Celebrations play only in the focused client: small notes while a script runs, still cards when the game runs slowly. A click skips one.</html>", MUTED));
+		settingsBody.add(small("<html>Celebrations play only in the focused client: small notes while a script runs, still cards when the game runs slowly. A click on the game skips one after a moment.</html>", MUTED));
+		JButton off = new JButton("Turn Microbot Rewards off");
+		off.setAlignmentX(LEFT_ALIGNMENT);
+		off.setToolTipText("Hides this panel and the Rewards card and sends nothing more. Turn it back on from the card under Microbot Cloud");
+		off.addActionListener(e -> actions.turnOff());
+		settingsBody.add(gap(6));
+		settingsBody.add(off);
 		settingsBody.setVisible(false);
 		body.add(settingsBody);
 		body.add(gap(8));
@@ -326,7 +334,7 @@ final class RewardsPanel extends PluginPanel
 	{
 		state = next;
 		RewardsState s = next;
-		checkin.setVisible(!actions.checkedInToday());
+		checkin.setVisible(!actions.checkedInToday() && !checkinDone(s));
 		quests.removeAll();
 		if (s == null)
 		{
@@ -652,6 +660,22 @@ final class RewardsPanel extends PluginPanel
 		return RewardsArt.Pose.IDLE;
 	}
 
+	static boolean checkinDone(RewardsState s)
+	{
+		if (s == null)
+		{
+			return false;
+		}
+		for (RewardsState.Quest q : s.quests)
+		{
+			if (RewardsKeys.CHECKIN.equals(q.key) && (q.done || q.progress >= q.target))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	static String goalNote(RewardsState s)
 	{
 		if (s.goalMet && !s.humanSeen)
@@ -752,11 +776,11 @@ final class RewardsPanel extends PluginPanel
 				title.setToolTipText(full);
 			}
 			text.add(title);
-			String line = q.done ? "Done" : q.pendingHuman ? "Do one thing yourself" : q.progress + " / " + q.target;
+			String line = q.done ? "Done" : q.pendingHuman ? "Check in or switch a script on yourself" : q.progress + " / " + q.target;
 			text.add(small(line, q.pendingHuman ? art.atRisk : q.done ? art.tokens.color("success") : MUTED));
 			if (q.pendingHuman)
 			{
-				setToolTipText("Reached. It completes once you do something yourself today: bots alone don't finish quests");
+				setToolTipText("Reached. It completes once you check in or switch a script on yourself today: bots alone don't finish quests");
 				title.setToolTipText(getToolTipText());
 			}
 			add(text, BorderLayout.CENTER);

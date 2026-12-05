@@ -280,6 +280,7 @@ class MicrobotPluginListItem extends JPanel implements SearchablePlugin
 				}
 				else
 				{
+					ManualStarts.forget(pluginConfig.getPlugin());
 					pluginListPanel.stopPlugin(pluginConfig.getPlugin());
 				}
 			});

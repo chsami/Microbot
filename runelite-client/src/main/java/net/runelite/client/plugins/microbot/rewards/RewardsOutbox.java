@@ -82,7 +82,7 @@ final class RewardsOutbox
 	private final Path file;
 	private final List<Event> events = new ArrayList<>();
 	private String owner;
-	private String checkinDay;
+	private volatile String checkinDay;
 	private boolean dirty;
 
 	RewardsOutbox(Path file)
@@ -292,7 +292,7 @@ final class RewardsOutbox
 		});
 	}
 
-	synchronized boolean checkedIn(LocalDate today)
+	boolean checkedIn(LocalDate today)
 	{
 		return today.toString().equals(checkinDay);
 	}

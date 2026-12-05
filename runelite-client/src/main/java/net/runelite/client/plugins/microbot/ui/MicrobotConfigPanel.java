@@ -277,6 +277,7 @@ class MicrobotConfigPanel extends MicrobotPluginPanel {
                     ManualStarts.toggledOn(pluginConfig.getPlugin());
                     pluginList.startPlugin(pluginConfig.getPlugin());
                 } else {
+                    ManualStarts.forget(pluginConfig.getPlugin());
                     pluginList.stopPlugin(pluginConfig.getPlugin());
                 }
             });

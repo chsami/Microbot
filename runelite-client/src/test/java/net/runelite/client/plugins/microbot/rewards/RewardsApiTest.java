@@ -157,7 +157,7 @@ public class RewardsApiTest
 		assertTrue(RewardsSection.tooltip(s).contains("A chest is waiting"));
 		RewardsState none = RewardsState.parse(RewardsFixtures.json("{'enabled': true, 'stateVersion': 1, 'quests': []}"));
 		assertEquals("Start a streak today", RewardsSection.streakLine(none));
-		RewardsSection section = new RewardsSection(RewardsArt.get(), () -> { });
+		RewardsSection section = new RewardsSection(RewardsArt.get(), () -> { }, () -> { });
 		section.show(s);
 		section.setSize(RewardsPanel.WIDTH, RewardsSection.HEIGHT);
 		BufferedImage image = new BufferedImage(RewardsPanel.WIDTH, RewardsSection.HEIGHT, BufferedImage.TYPE_INT_ARGB);
@@ -168,5 +168,18 @@ public class RewardsApiTest
 		out.mkdirs();
 		ImageIO.write(image, "png", new File(out, "cloud-section.png"));
 		assertTrue((image.getRGB(14, 14) >>> 24) > 0);
+		assertTrue(RewardsSection.tooltip(s).contains("Prisms: 340"));
+		assertTrue(RewardsPanel.checkinDone(s));
+		assertFalse(RewardsPanel.checkinDone(none));
+		assertEquals("Your streak needs 15 more Sparks today: check in or switch a script on yourself", RewardsPlugin.riskNote(s));
+		section.off();
+		assertTrue(section.isOff());
+		BufferedImage offImage = new BufferedImage(RewardsPanel.WIDTH, RewardsSection.HEIGHT, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D og = offImage.createGraphics();
+		section.paint(og);
+		og.dispose();
+		ImageIO.write(offImage, "png", new File(out, "cloud-section-off.png"));
+		section.show(s);
+		assertFalse(section.isOff());
 	}
 }
