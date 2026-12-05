@@ -1,35 +1,32 @@
 package net.runelite.client.plugins.microbot.rewards;
 
-import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Cursor;
 import java.awt.Dimension;
-import java.awt.FontMetrics;
-import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
-import java.awt.geom.Ellipse2D;
-import java.awt.geom.RoundRectangle2D;
+import java.awt.image.BufferedImage;
+import java.util.function.Supplier;
 import javax.swing.JPanel;
-import net.runelite.client.ui.ColorScheme;
-import net.runelite.client.ui.PanelFonts;
 
 final class RewardsSection extends JPanel
 {
 	static final int HEIGHT = 40;
 
-	private final RewardsArt art;
+	static final Color HOVER = new Color(255, 255, 255, 24);
+	private final Supplier<GameAssets> assets;
+	private OsrsUi ui;
 	static final String OFF_TEXT = "Rewards are off · click to turn on";
 
 	private RewardsState state;
 	private boolean off;
 	private boolean hover;
 
-	RewardsSection(RewardsArt art, Runnable open, Runnable turnOn)
+	RewardsSection(Supplier<GameAssets> assets, Runnable open, Runnable turnOn)
 	{
-		this.art = art;
+		this.assets = assets;
 		setOpaque(false);
 		setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 		setFocusable(false);
@@ -147,68 +144,68 @@ final class RewardsSection extends JPanel
 		Graphics2D g = (Graphics2D) graphics.create();
 		try
 		{
-			RewardsArt.smooth(g);
+			OsrsUi ui = ui();
+			PixelArt art = PixelArt.get();
 			int w = getWidth();
 			int h = getHeight();
-			RoundRectangle2D card = new RoundRectangle2D.Double(0.5, 0.5, w - 1, h - 1, 8, 8);
-			g.setColor(hover ? ColorScheme.DARK_GRAY_HOVER_COLOR : ColorScheme.DARKER_GRAY_COLOR);
-			g.fill(card);
+			ui.stone(g, 0, 0, w, h);
+			OsrsUi.widgetBox(g, 0, 0, w, h);
+			if (hover)
+			{
+				g.setColor(HOVER);
+				g.fillRect(2, 2, w - 4, h - 4);
+			}
 			if (s == null)
 			{
-				art.flame(g, "out", 14, 29, 18, 0, 0, 1);
-				g.setFont(PanelFonts.small());
-				g.setColor(hover ? Color.WHITE : ColorScheme.LIGHT_GRAY_COLOR);
-				g.drawString(RewardsPanel.fit(OFF_TEXT, g.getFontMetrics(), Math.max(10, w - 36)), 28, h / 2 + 4);
+				BufferedImage flame = art.flame("out", 20, 0);
+				g.drawImage(flame, 6, (h - flame.getHeight()) / 2, null);
+				ui.text.draw(g, ui.text.fit(OFF_TEXT, OsrsText.Face.P11, Math.max(10, w - 36)), 30, h / 2 + 4, OsrsText.Face.P11, hover ? OsrsUi.WHITE : OsrsUi.GREY,
+					OsrsUi.SHADOW, OsrsText.Align.LEFT);
 				return;
 			}
 			if (s.atRisk)
 			{
-				g.setColor(RewardsArt.alpha(art.atRisk, 0.9));
-				g.setStroke(new BasicStroke(1.5f));
-				g.draw(card);
+				g.setColor(OsrsUi.RED);
+				g.drawRect(1, 1, w - 3, h - 3);
 			}
-			String tier = s.flameTier == null ? RewardsArt.flameTier(s.streak) : s.flameTier;
-			art.flame(g, tier, 14, 21, 18, 0, 0, s.streak <= 0 ? 1 : 0);
-			g.setFont(PanelFonts.bold());
-			FontMetrics bold = g.getFontMetrics();
-			String prisms = String.valueOf(s.prisms);
-			int prismsWidth = bold.stringWidth(prisms);
-			int right = w - 8;
-			g.setColor(Color.WHITE);
-			g.drawString(prisms, right - prismsWidth, 16);
-			art.prism(g, right - prismsWidth - 16, 4, 13);
-			int textRight = right - prismsWidth - 20;
+			String tier = s.flameTier == null ? PixelArt.flameTier(s.streak) : s.flameTier;
+			BufferedImage flame = art.flame(s.streak <= 0 ? "out" : tier, 20, 0);
+			g.drawImage(flame, 6, (h - flame.getHeight()) / 2, null);
+			String prisms = OsrsUi.stack(s.prisms);
+			int prismsWidth = ui.text.width(prisms, OsrsText.Face.P11);
+			int right = w - 6;
+			ui.text.draw(g, prisms, right, 15, OsrsText.Face.P11, OsrsUi.stackColour(s.prisms), OsrsUi.SHADOW, OsrsText.Align.RIGHT);
+			BufferedImage prism = RewardsChipOverlay.prismIcon(art);
+			g.drawImage(prism, right - prismsWidth - 17, 4, null);
+			int textRight = right - prismsWidth - 21;
 			if (!s.chests.isEmpty())
 			{
-				g.setColor(art.spark);
-				g.fill(new Ellipse2D.Double(textRight - 8, 8, 6, 6));
-				textRight -= 12;
+				g.setColor(OsrsUi.ORANGE);
+				g.fillRect(textRight - 7, 7, 5, 5);
+				textRight -= 11;
 			}
-			g.setColor(s.atRisk ? art.atRisk : Color.WHITE);
-			g.drawString(RewardsPanel.fit(streakLine(s), bold, Math.max(10, textRight - 28)), 28, 16);
-			int barX = 28;
-			int barY = 25;
-			int barH = 6;
-			g.setFont(PanelFonts.small());
-			FontMetrics small = g.getFontMetrics();
+			ui.text.draw(g, ui.text.fit(streakLine(s), OsrsText.Face.B12, Math.max(10, textRight - 30)), 30, 15, OsrsText.Face.B12, s.atRisk ? OsrsUi.RED : OsrsUi.YELLOW,
+				OsrsUi.SHADOW, OsrsText.Align.LEFT);
 			String goal = s.todaySparks + "/" + s.goal;
-			int goalWidth = small.stringWidth(goal);
-			int barW = Math.max(10, w - 8 - goalWidth - 6 - barX);
-			RoundRectangle2D track = new RoundRectangle2D.Double(barX, barY, barW, barH, barH, barH);
-			g.setColor(art.tokens.color("goalTrack").brighter());
-			g.fill(track);
-			double fill = s.goal <= 0 ? 0 : Math.min(1, s.todaySparks / (double) s.goal);
-			if (fill > 0)
-			{
-				g.setPaint(new GradientPaint(barX, 0, art.tokens.color("goalA"), barX + barW, 0, art.tokens.color("goalB")));
-				g.fill(new RoundRectangle2D.Double(barX, barY, Math.max(barH, barW * fill), barH, barH, barH));
-			}
-			g.setColor(s.goalMet ? art.tokens.color("success") : ColorScheme.LIGHT_GRAY_COLOR);
-			g.drawString(goal, w - 8 - goalWidth, barY + barH + 1);
+			int goalWidth = ui.text.width(goal, OsrsText.Face.P11);
+			int barX = 30;
+			int barW = Math.max(10, w - 6 - goalWidth - 6 - barX);
+			OsrsUi.bar(g, barX, 23, barW, 8, s.goal <= 0 ? 0 : s.todaySparks / (double) s.goal);
+			ui.text.draw(g, goal, w - 6, 32, OsrsText.Face.P11, s.goalMet ? OsrsUi.GREEN : OsrsUi.WHITE, OsrsUi.SHADOW, OsrsText.Align.RIGHT);
 		}
 		finally
 		{
 			g.dispose();
 		}
+	}
+
+	private OsrsUi ui()
+	{
+		GameAssets now = assets.get();
+		if (ui == null || ui.assets != now)
+		{
+			ui = new OsrsUi(now);
+		}
+		return ui;
 	}
 }

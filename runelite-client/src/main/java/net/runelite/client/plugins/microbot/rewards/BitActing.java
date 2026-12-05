@@ -19,7 +19,7 @@ final class BitActing
 		double look;
 		double alpha = 1;
 		double arms;
-		RewardsArt.Pose pose = RewardsArt.Pose.IDLE;
+		PixelArt.Pose pose = PixelArt.Pose.IDLE;
 
 		Frame copy()
 		{
@@ -47,19 +47,19 @@ final class BitActing
 		this.tokens = tokens;
 	}
 
-	static RewardsArt.Pose pose(String name)
+	static PixelArt.Pose pose(String name)
 	{
 		if (name == null)
 		{
-			return RewardsArt.Pose.IDLE;
+			return PixelArt.Pose.IDLE;
 		}
 		try
 		{
-			return RewardsArt.Pose.valueOf(name.toUpperCase(Locale.ROOT));
+			return PixelArt.Pose.valueOf(name.toUpperCase(Locale.ROOT));
 		}
 		catch (IllegalArgumentException e)
 		{
-			return RewardsArt.Pose.IDLE;
+			return PixelArt.Pose.IDLE;
 		}
 	}
 
@@ -115,7 +115,7 @@ final class BitActing
 				continue;
 			}
 			String ease = key.has("ease") ? key.get("ease").getAsString() : "linear";
-			double p = Timeline.ease(tokens, curves, ease, (t - prevT) / Math.max(1, at - prevT));
+			double p = Ease.ease(tokens, curves, ease, (t - prevT) / Math.max(1, at - prevT));
 			Frame out = state.copy();
 			for (String field : FIELDS)
 			{
@@ -142,7 +142,7 @@ final class BitActing
 		{
 			return null;
 		}
-		RewardsArt.Pose base = pose(text(role, "pose"));
+		PixelArt.Pose base = pose(text(role, "pose"));
 		String loopName = text(role, "settle");
 		JsonObject loop = loopName == null ? null : obj(tokens.at("bitActing", "loops", loopName));
 		if (still)

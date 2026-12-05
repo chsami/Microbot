@@ -7,6 +7,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.awt.Graphics2D;
+import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 import java.lang.management.ManagementFactory;
 import java.time.Instant;
@@ -64,12 +65,6 @@ public class CelebrationOverlayTest
 		}
 
 		@Override
-		public String theme()
-		{
-			return state.theme;
-		}
-
-		@Override
 		public RewardsState state()
 		{
 			return state;
@@ -109,7 +104,7 @@ public class CelebrationOverlayTest
 	private final CelebrationQueue queue = new CelebrationQueue();
 	private final FakeHost host = new FakeHost();
 	private final AtomicLong clock = new AtomicLong(1_000_000_000L);
-	private final CelebrationOverlay overlay = new CelebrationOverlay(queue, host, () -> W, () -> H, clock::get, RewardsArt::get);
+	private final CelebrationOverlay overlay = new CelebrationOverlay(queue, host, () -> new Rectangle(0, 0, W, H), clock::get, () -> GameAssets.NONE);
 
 	private static int painted(BufferedImage image)
 	{
@@ -166,14 +161,16 @@ public class CelebrationOverlayTest
 	}
 
 	@Test
-	public void aDailyGoalPlaysWithParticlesThenAcksAndGoesIdle()
+	public void aDailyGoalShowsAPopupAtTheTopThenAcksAndGoesIdle()
 	{
 		offer(parsed("c1", "daily_goal", "client", 3, "2026-12-04T20:59:59Z", "{'sparks': 45, 'goal': 40}"));
-		assertEquals("the first frame starts it at 0 ms, before the card has faded in", 0, painted(frame()));
+		BufferedImage first = frame();
+		assertTrue("the popup appears whole on its first frame like a game interface", painted(first) > 300);
 		assertEquals(List.of("daily_goal:FULL"), host.started);
 		clock.addAndGet(700_000_000L);
-		int at700 = painted(frame());
-		assertTrue("card, ring and confetti are drawn: " + at700, at700 > 500);
+		BufferedImage image = frame();
+		assertTrue("the popup sits at the top of the game view", (image.getRGB(W / 2, OsrsScene.POPUP_TOP + 4) >>> 24) == 255);
+		assertEquals("a minor moment leaves the middle of the game alone", 0, image.getRGB(W / 2, H / 2) >>> 24);
 		clock.addAndGet(3_000_000_000L);
 		frame();
 		assertEquals(List.of("c1:FULL"), host.finished);
@@ -246,7 +243,6 @@ public class CelebrationOverlayTest
 		assertEquals(List.of("streak_milestone:TOAST"), host.started);
 		assertEquals("nothing covers the middle of the game", 0, image.getRGB(W / 2, H / 2) >>> 24);
 		assertTrue(painted(image) > 50);
-		assertFalse("a note needs no particles", overlay.holdsResources());
 	}
 
 	@Test
@@ -258,7 +254,6 @@ public class CelebrationOverlayTest
 		clock.addAndGet(600_000_000L);
 		assertTrue(painted(frame()) > 500);
 		assertEquals(List.of("streak_milestone:CARD"), host.started);
-		assertFalse(overlay.holdsResources());
 	}
 
 	@Test
@@ -296,11 +291,26 @@ public class CelebrationOverlayTest
 	}
 
 	@Test
-	public void slowFramesDropTheParticles()
+	public void slowFramesCalmTheScene()
 	{
-		CelebrationScene scene = new CelebrationScene(parsed("c1", "daily_goal", "client", 3, "2026-12-04T20:59:59Z", "{'sparks': 45, 'goal': 40}"), host.state,
-			CelebrationScene.Mode.FULL, RewardsArt.get(), new Particles(RewardsTokens.get()), null, null);
+		OsrsScene scene = new OsrsScene(parsed("c1", "daily_goal", "client", 3, "2026-12-04T20:59:59Z", "{'sparks': 45, 'goal': 40}"), host.state,
+			OsrsScene.Mode.FULL, PixelArt.get(), new OsrsUi(GameAssets.NONE), null);
 		scene.calm();
 		assertTrue(scene.calmed());
+	}
+
+	@Test
+	public void aBigMomentDrawsTheScrollCentredOnTheGameView()
+	{
+		offer(parsed("c1", "streak_milestone", "client", 1, "2026-12-04T20:59:59Z", "{'days': 30, 'flameTier': 'inferno'}"));
+		frame();
+		clock.addAndGet(2_000_000_000L);
+		BufferedImage image = frame();
+		int x = (W - OsrsScene.SCROLL_W) / 2;
+		int y = (H - OsrsScene.SCROLL_H) / 2;
+		assertTrue(overlay.scene().size == OsrsScene.Size.BIG);
+		assertEquals("nothing is drawn left of the scroll", 0, image.getRGB(x - 2, H / 2) >>> 24);
+		assertEquals("nothing is drawn above the scroll", 0, image.getRGB(W / 2, y - 2) >>> 24);
+		assertEquals("the scroll paper is opaque", 255, image.getRGB(W / 2, H / 2) >>> 24);
 	}
 }

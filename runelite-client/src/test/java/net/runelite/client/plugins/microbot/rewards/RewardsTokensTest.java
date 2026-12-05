@@ -1,79 +1,34 @@
 package net.runelite.client.plugins.microbot.rewards;
 
-import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-import com.google.gson.JsonPrimitive;
-import java.awt.Color;
-import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
-import java.util.HashSet;
-import java.util.Set;
-import java.awt.geom.Path2D;
-import java.awt.geom.Rectangle2D;
 import org.junit.Test;
 
 public class RewardsTokensTest
 {
 	private final RewardsTokens tokens = RewardsTokens.get();
+	private final PixelArt art = PixelArt.get();
 
 	@Test
-	public void theCopyIsVersionTwoOfTheSharedTokens()
+	public void theCopiesAreVersionThreeOfTheSharedTokensAndSprites()
 	{
-		assertEquals("2", tokens.version());
-		assertEquals(600, tokens.num("bigMoment", "stage", "landscape", "w"), 1e-9);
-		assertEquals(7, tokens.num(7, "no", "such", "path"), 1e-9);
-		assertEquals(new Color(27, 23, 38, 235), tokens.paint("prismRain", "pill", "fill"));
-		assertEquals(tokens.color("ink"), tokens.paint(new JsonPrimitive("ink")));
+		assertEquals("3", tokens.version());
+		assertEquals("3", art.version());
+		assertEquals(7.0, tokens.num(7, "no", "such", "path"), 0);
+		assertEquals("#B455FF", tokens.str("osrs", "rarity", "epic"));
+		assertEquals(2396, (int) tokens.num("osrs", "sound", "effects", "firework"));
+		assertEquals(1189, (int) tokens.num("osrs", "assets", "kiteshield", "bronze"));
 	}
 
 	@Test
-	public void coloursFlamesAndRaritiesComeFromTheTokens()
+	public void durationsComeFromTheTokens()
 	{
-		assertEquals(new Color(0xFFC83D), tokens.color("spark"));
-		assertEquals(new Color(76, 217, 100, 36), tokens.color("promoteZone"));
-		assertArrayEquals(new Color[]{new Color(0xFFD54A), new Color(0xFF8A1F), new Color(0xFF5A1F)}, tokens.flame("blaze"));
-		assertNull(tokens.flame("prismatic"));
-		assertEquals(new Color(0xFFB020), tokens.rarity("legendary"));
-		assertEquals(new Color(0xE8B13A), tokens.metal("dragon")[3]);
-		assertNull(tokens.metal("prismatic")[1]);
-	}
-
-	@Test
-	public void motionAndParticleNumbersComeFromTheTokens()
-	{
-		assertEquals(3200, tokens.durationMs("chest_open"));
-		assertEquals(150, tokens.pool());
-		assertEquals(900f, tokens.gravity(), 0f);
-		assertArrayEquals(new int[]{80, 80, 80}, tokens.particleCounts("streak_milestone"));
-		assertArrayEquals(new int[]{60}, tokens.particleCounts("daily_goal"));
-		assertArrayEquals(new double[]{0.34, 1.56, 0.64, 1}, tokens.bezier("outBack"), 0);
-		assertTrue(tokens.theme("theme_neon").additive);
-		assertEquals("classic", tokens.theme("nope").name);
-		assertNull(tokens.theme("prismatic").palette);
-	}
-
-	@Test
-	public void everyArtPathParsesInsideItsViewBox()
-	{
-		RewardsArt art = new RewardsArt(tokens);
-		check(art.flameOuter, 32, 40);
-		check(art.prismTop, 24, 24);
-		check(art.prismLeft, 24, 24);
-		check(art.prismRight, 24, 24);
-		check(art.chestLid, 64, 56);
-		check(art.shieldOutline, 48, 56);
-	}
-
-	private static void check(Path2D path, double w, double h)
-	{
-		Rectangle2D box = path.getBounds2D();
-		assertNotNull(box);
-		assertTrue("path has a size: " + box, box.getWidth() > 1 && box.getHeight() > 1);
-		assertTrue("path inside its view box: " + box, box.getMinX() >= 0 && box.getMinY() >= 0 && box.getMaxX() <= w && box.getMaxY() <= h);
+		assertEquals(1200, tokens.durationMs("skipAfter"));
+		assertEquals(6500, (int) tokens.num("bigMoment", "durationMs", "streak_milestone"));
+		assertEquals(3600, (int) tokens.num("midMoment", "durationMs", "chest_open"));
 	}
 
 	@Test
@@ -83,13 +38,6 @@ public class RewardsTokensTest
 		assertEquals(0, outExpo.at(0), 1e-9);
 		assertEquals(1, outExpo.at(1), 1e-9);
 		assertTrue("outExpo is fast early", outExpo.at(0.2) > 0.6);
-		Ease outBack = new Ease(tokens.bezier("outBack"));
-		double peak = 0;
-		for (int i = 0; i <= 100; i++)
-		{
-			peak = Math.max(peak, outBack.at(i / 100.0));
-		}
-		assertTrue("outBack overshoots", peak > 1.05);
 		double spring = Ease.spring(0.25, tokens.spring());
 		assertTrue("spring overshoots like the dashboard's: " + spring, spring > 1.0 && spring < 1.4);
 		assertEquals(1, Ease.spring(3, tokens.spring()), 1e-3);
@@ -98,109 +46,109 @@ public class RewardsTokensTest
 	@Test
 	public void flameTiersFollowTheStreak()
 	{
-		assertEquals("out", RewardsArt.flameTier(0));
-		assertEquals("ember", RewardsArt.flameTier(6));
-		assertEquals("blaze", RewardsArt.flameTier(7));
-		assertEquals("inferno", RewardsArt.flameTier(30));
-		assertEquals("azure", RewardsArt.flameTier(364));
-		assertEquals("prismatic", RewardsArt.flameTier(365));
+		assertEquals("out", PixelArt.flameTier(0));
+		assertEquals("ember", PixelArt.flameTier(6));
+		assertEquals("blaze", PixelArt.flameTier(7));
+		assertEquals("inferno", PixelArt.flameTier(30));
+		assertEquals("azure", PixelArt.flameTier(364));
+		assertEquals("prismatic", PixelArt.flameTier(365));
 	}
 
 	@Test
-	public void theOpenLidAndMonthGlyphsParseInsideTheirViewBoxes()
+	public void everySpriteDecodesWithAnOutline()
 	{
-		RewardsArt art = new RewardsArt(tokens);
-		assertEquals(-115, art.lidOpenDeg, 0);
-		check(art.openShell, 64, 56);
-		check(art.openLining, 64, 56);
-		check(art.openGap, 64, 56);
-		assertEquals(2, art.openBands.length);
-		assertEquals(4, art.openFacets.length);
-		for (Path2D facet : art.openFacets)
+		for (String tier : new String[]{"out", "ember", "blaze", "inferno", "azure", "prismatic"})
 		{
-			check(facet, 64, 56);
+			BufferedImage flame = art.flame(tier, 30, 0);
+			assertTrue(tier + " flame has pixels", opaque(flame) > 40);
 		}
-		assertEquals(12, art.monthGlyphOrder.length);
-		for (String key : art.monthGlyphOrder)
+		for (String tier : OsrsScene.TIERS)
 		{
-			String d = tokens.art("monthlyBadge", "glyphs", key, "d");
-			assertNotNull(key, d);
-			Path2D glyph = SvgPath.parse(d);
-			for (String part : new String[]{"thin", "fill"})
+			for (int k = 1; k <= 3; k++)
 			{
-				String more = tokens.art("monthlyBadge", "glyphs", key, part);
-				if (more != null)
-				{
-					glyph.append(SvgPath.parse(more), false);
-				}
-			}
-			check(glyph, 64, 64);
-		}
-	}
-
-	@Test
-	public void anOpenedPrismaticChestShowsItsLidTiltedBack()
-	{
-		BufferedImage image = new BufferedImage(64, 56, BufferedImage.TYPE_INT_ARGB);
-		Graphics2D g = image.createGraphics();
-		new RewardsArt(tokens).chest(g, "prismatic", 0, 0, 64, 1, 0, null);
-		g.dispose();
-		Set<Integer> hues = new HashSet<>();
-		int painted = 0;
-		int dark = 0;
-		for (int y = 2; y < 10; y++)
-		{
-			for (int x = 16; x < 48; x++)
-			{
-				int argb = image.getRGB(x, y);
-				if ((argb >>> 24) > 200)
-				{
-					painted++;
-					float[] hsb = Color.RGBtoHSB((argb >> 16) & 255, (argb >> 8) & 255, argb & 255, null);
-					if (hsb[1] > 0.3f)
-					{
-						hues.add((int) (hsb[0] * 6));
-					}
-					if (hsb[2] < 0.55f)
-					{
-						dark++;
-					}
-				}
+				BufferedImage casket = art.casket(tier, k);
+				assertEquals(tier + " casket is an inventory-size sprite at " + k + "x", 36 * k, casket.getWidth());
+				assertTrue(tier + " casket has pixels", opaque(casket) > 100 * k * k);
 			}
 		}
-		assertTrue("the lid fills the area above y 10: " + painted, painted > 8 * 32 * 0.8);
-		for (int y = 12; y < 20; y++)
+		for (String metal : new String[]{"bronze", "iron", "steel", "mithril", "adamant", "rune", "dragon"})
 		{
-			assertTrue("the lining reaches down to the mouth at y " + y, (image.getRGB(32, y) >>> 24) > 200);
+			assertTrue(metal + " kite has pixels", opaque(art.kite(metal, 1)) > 100);
 		}
-		for (String tier : new String[]{"wooden", "iron", "gold"})
+		for (long amount : new long[]{1, 3, 10, 30})
 		{
-			BufferedImage other = new BufferedImage(64, 56, BufferedImage.TYPE_INT_ARGB);
-			Graphics2D o = other.createGraphics();
-			new RewardsArt(tokens).chest(o, tier, 0, 0, 64, 1, 0, null);
-			o.dispose();
-			assertTrue(tier + " shows its open lid", (other.getRGB(32, 6) >>> 24) > 200 && (other.getRGB(32, 16) >>> 24) > 200);
+			assertTrue(opaque(art.prism(amount)) > 30);
 		}
-		assertTrue("prismatic facets are coloured: " + hues, !hues.isEmpty());
-		assertTrue("the crystal reads dark, not pastel: " + dark + " of " + painted, dark > painted / 4);
+		for (PixelArt.Pose pose : PixelArt.Pose.values())
+		{
+			assertTrue(pose + " Bit has pixels", opaque(art.bit(pose, 32, null, null)) > 200);
+		}
+		assertNotNull(art.monthMedallion("frost", 64));
+		assertTrue(opaque(art.twinkle(2, null)) > 3);
 	}
 
 	@Test
-	public void theDecemberMedallionDrawsTheFrostCrystal()
+	public void colourwaysAndFramesSnapToTheGamePalette()
 	{
-		RewardsArt art = new RewardsArt(tokens);
-		assertEquals("snowfall", art.monthGlyph(0));
-		assertEquals("frost", art.monthGlyph(11));
-		assertEquals("frost", art.monthGlyph(CelebrationText.monthIndex("2026-12")));
-		assertEquals("frost", art.monthGlyph(-1));
-		BufferedImage image = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
-		Graphics2D g = image.createGraphics();
-		art.monthlyMedallion(g, 11, 0, 0, 64, 1);
-		g.dispose();
-		assertEquals("the crystal's core is iceHi", tokens.color("iceHi").getRGB(), image.getRGB(32, 32));
-		assertEquals("the crystal's arm is white", Color.WHITE.getRGB(), image.getRGB(32, 22));
-		int ring = image.getRGB(32, 2);
-		float hue = Color.RGBtoHSB((ring >> 16) & 255, (ring >> 8) & 255, ring & 255, null)[0] * 360;
-		assertTrue("the December ring is hue 210: " + hue, Math.abs(hue - 210) < 12);
+		assertEquals("snapping is stable", PixelArt.snapHex("#FF981F"), PixelArt.snapHex(PixelArt.snapHex("#FF981F")));
+		BufferedImage classic = art.bit(PixelArt.Pose.IDLE, 32, null, null);
+		BufferedImage mint = art.bit(PixelArt.Pose.IDLE, 32, "bit_mint", null);
+		assertTrue("a colourway recolours Bit", differs(classic, mint));
+		BufferedImage plain = art.profileFrame(null, PixelArt.Pose.IDLE, null, null, null);
+		BufferedImage frost = art.profileFrame("frame_frost", PixelArt.Pose.IDLE, null, null, null);
+		assertEquals(plain.getWidth(), frost.getWidth());
+		assertTrue(plain.getWidth() + "x" + plain.getHeight(), plain.getWidth() >= 48 && plain.getHeight() >= 44);
+		assertTrue("an equipped frame changes the header frame", differs(plain, frost));
+	}
+
+	@Test
+	public void scaleIsWholePixelsOnly()
+	{
+		BufferedImage one = art.casket("gold", 1);
+		BufferedImage three = PixelArt.scale(one, 3);
+		for (int y = 0; y < one.getHeight(); y++)
+		{
+			for (int x = 0; x < one.getWidth(); x++)
+			{
+				int v = one.getRGB(x, y);
+				assertEquals(v, three.getRGB(3 * x, 3 * y));
+				assertEquals(v, three.getRGB(3 * x + 2, 3 * y + 2));
+			}
+		}
+	}
+
+	static int opaque(BufferedImage image)
+	{
+		int n = 0;
+		for (int y = 0; y < image.getHeight(); y++)
+		{
+			for (int x = 0; x < image.getWidth(); x++)
+			{
+				if ((image.getRGB(x, y) >>> 24) == 255)
+				{
+					n++;
+				}
+			}
+		}
+		return n;
+	}
+
+	static boolean differs(BufferedImage a, BufferedImage b)
+	{
+		if (a.getWidth() != b.getWidth() || a.getHeight() != b.getHeight())
+		{
+			return true;
+		}
+		for (int y = 0; y < a.getHeight(); y++)
+		{
+			for (int x = 0; x < a.getWidth(); x++)
+			{
+				if (a.getRGB(x, y) != b.getRGB(x, y))
+				{
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 }

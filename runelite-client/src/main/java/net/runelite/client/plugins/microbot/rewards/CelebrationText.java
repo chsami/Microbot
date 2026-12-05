@@ -4,10 +4,15 @@ import com.google.gson.JsonObject;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.Month;
+import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.TextStyle;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 final class CelebrationText
 {
@@ -117,6 +122,267 @@ final class CelebrationText
 	{
 		String sub = subtitle(c, state);
 		return sub == null || sub.isEmpty() ? title(c, state) : title(c, state) + " · " + sub;
+	}
+
+	static final String[] MONTH_TITLES = {"the Snowbound", "", "the Thawborn", "", "the Sprouting", "", "the Tidecaller", "", "the Galeborn", "", "the Ashwalker", ""};
+	static final String[] BADGES = {"snowfall", "ember", "thaw", "bloom", "sprout", "sunburst", "tide", "harvest", "gale", "lantern", "ash", "frost"};
+
+	static String titleName(String key)
+	{
+		if (key == null || key.isEmpty())
+		{
+			return null;
+		}
+		switch (key)
+		{
+			case "title_rookie":
+				return "the Rookie";
+			case "title_consistent":
+				return "the Consistent";
+			case "title_collector":
+				return "the Collector";
+			case "title_unwavering":
+				return "the Unwavering";
+			case "title_pacer_breaker":
+				return "Pacer Breaker";
+			default:
+				break;
+		}
+		String badge = monthBadge(key);
+		if (badge != null)
+		{
+			if (key.endsWith("_holder"))
+			{
+				return pretty(badge) + " Champion";
+			}
+			for (int i = 0; i < BADGES.length; i++)
+			{
+				if (BADGES[i].equals(badge) && !MONTH_TITLES[i].isEmpty())
+				{
+					return MONTH_TITLES[i];
+				}
+			}
+			return pretty(badge);
+		}
+		return pretty(key);
+	}
+
+	static String monthBadge(String key)
+	{
+		if (key == null || !key.startsWith("title_month_") && !key.startsWith("frame_month_"))
+		{
+			return null;
+		}
+		return key.substring(key.indexOf("month_") + 6).replace("_holder", "");
+	}
+
+	static boolean shopTitle(String key)
+	{
+		return "title_rookie".equals(key) || "title_collector".equals(key);
+	}
+
+	static String popupTitle(Celebration c, RewardsState state)
+	{
+		switch (c.kind)
+		{
+			case "streak_milestone":
+				return c.number("days", 0) + "-day streak!";
+			case Celebration.CHEST_OPEN:
+				return pretty(c.text("finalTier") == null ? c.text("tier") : c.text("finalTier")) + " chest opened";
+			case "league_result":
+				return leagueTitle(c);
+			case "monthly_badge":
+				return "Badge earned!";
+			case "month_recap":
+				return monthName(c.text("month")) + " recap";
+			case "streak_lost":
+				return "Streak ended";
+			case "streak_repaired":
+				return "Streak repaired";
+			case "note":
+				return "Microbot Rewards";
+			default:
+				return c.kind == null ? "Reward" : title(c, state);
+		}
+	}
+
+	static long boostMinutes(Celebration c)
+	{
+		Instant ends = RewardsState.instant(c.text("endsAt"));
+		Instant made = c.createdAt == null ? Instant.now() : c.createdAt;
+		return ends == null ? 15 : Math.max(1, Math.round((ends.getEpochSecond() - made.getEpochSecond()) / 60.0));
+	}
+
+	static List<String[]> weekRows(Celebration c)
+	{
+		List<String[]> rows = new ArrayList<>();
+		rows.add(new String[]{"Final rank", "#" + c.number("rank", 0)});
+		rows.add(new String[]{"Sparks", String.format(Locale.ENGLISH, "%,d", c.number("sparks", 0))});
+		if (c.data.has("daysMet"))
+		{
+			rows.add(new String[]{"Days met", c.number("daysMet", 0) + " / 7"});
+		}
+		if (c.data.has("chestsOpened"))
+		{
+			rows.add(new String[]{"Chests opened", String.valueOf(c.number("chestsOpened", 0))});
+		}
+		return rows;
+	}
+
+	static String weekRecap(Celebration c)
+	{
+		if (!c.data.has("daysMet") && !c.data.has("chestsOpened"))
+		{
+			return null;
+		}
+		long days = c.number("daysMet", 0);
+		long chests = c.number("chestsOpened", 0);
+		StringBuilder b = new StringBuilder();
+		b.append(days == 1 ? "1 day met" : days + " days met");
+		b.append(" · ").append(chests == 1 ? "1 chest" : chests + " chests");
+		JsonObject best = RewardsState.object(c.data, "bestDay");
+		if (best != null && RewardsState.number(best, "sparks", 0) > 0)
+		{
+			b.append(" · best day ").append(RewardsState.number(best, "sparks", 0));
+		}
+		return b.toString();
+	}
+
+	static String seasonLine(Celebration c, RewardsState state)
+	{
+		JsonObject end = RewardsState.object(c.data, "seasonEnd");
+		if (end != null)
+		{
+			return "Season " + (RewardsState.number(end, "season", 0) + 1) + " starts you in " + pretty(RewardsState.text(end, "startTier")) + ".";
+		}
+		RewardsState.Season season = state == null || state.league == null ? null : state.league.season;
+		if (season != null)
+		{
+			return "Season " + season.number + " · week " + season.week + " of " + season.weeks;
+		}
+		long prisms = c.number("prisms", 0);
+		return prisms > 0 ? "+" + prisms + " Prisms" : null;
+	}
+
+	static List<String[]> recapRows(Celebration c)
+	{
+		List<String[]> rows = new ArrayList<>();
+		String month = c.text("month");
+		rows.add(new String[]{"Days met", c.number("daysMet", 0) + " / " + daysIn(month)});
+		rows.add(new String[]{"Sparks", String.format(Locale.ENGLISH, "%,d", c.number("sparks", 0))});
+		rows.add(new String[]{"Longest streak", c.number("longestStreak", 0) + " days"});
+		rows.add(new String[]{"Daily quests", String.valueOf(c.number("quests", 0))});
+		JsonObject badge = RewardsState.object(c.data, "badge");
+		String key = badge == null ? c.text("key") : RewardsState.text(badge, "key");
+		boolean done = badge == null ? c.data.has("badge") && c.flag("badge") : RewardsState.bool(badge, "done", false);
+		rows.add(new String[]{"Badge", done && key != null ? pretty(key) : "-"});
+		return rows;
+	}
+
+	static int daysIn(String month)
+	{
+		try
+		{
+			return YearMonth.parse(month).lengthOfMonth();
+		}
+		catch (RuntimeException e)
+		{
+			return 30;
+		}
+	}
+
+	static String nextMonthName(String month)
+	{
+		try
+		{
+			return YearMonth.parse(month).plusMonths(1).getMonth().getDisplayName(TextStyle.FULL, Locale.ENGLISH);
+		}
+		catch (RuntimeException e)
+		{
+			return "the new month";
+		}
+	}
+
+	static String chat(Celebration c, RewardsState state, RewardsTokens tokens)
+	{
+		String kind = c.kind;
+		String template = tokens.str("osrs", "chat", kind);
+		if (template == null)
+		{
+			return null;
+		}
+		Map<String, String> v = new HashMap<>();
+		for (String key : c.data.keySet())
+		{
+			String value = c.text(key);
+			if (value != null)
+			{
+				v.put(key, value);
+			}
+		}
+		switch (kind)
+		{
+			case "quest_complete":
+			{
+				String title = questTitle(c, state);
+				v.put("title", title == null ? pretty(c.text("key")) : title);
+				v.put("chestTier", pretty(c.text("chestTier")));
+				break;
+			}
+			case Celebration.CHEST_OPEN:
+				v.put("tier", pretty(c.text("finalTier") == null ? c.text("tier") : c.text("finalTier")));
+				v.put("items", reward(c.data).replace("+", "").replace(" · ", " for "));
+				break;
+			case "achievement_tier":
+				v.put("title", title(c, state));
+				break;
+			case "streak_lost":
+			{
+				Instant until = RewardsState.instant(c.text("repairUntil"));
+				if (until == null)
+				{
+					return "Your streak has ended. Start a new one today.";
+				}
+				v.put("repairUntil", LOCAL_TIME.format(LocalDateTime.ofInstant(until, ZoneId.systemDefault())));
+				break;
+			}
+			case "league_result":
+				v.put("tier", pretty(c.text("tier")));
+				break;
+			case "boost_started":
+				v.put("minutes", String.valueOf(boostMinutes(c)));
+				break;
+			case "monthly_badge":
+				v.put("badge", pretty(c.text("key")));
+				break;
+			case "month_recap":
+				v.put("month", monthName(c.text("month")));
+				break;
+			default:
+				break;
+		}
+		StringBuilder out = new StringBuilder();
+		int i = 0;
+		while (i < template.length())
+		{
+			int open = template.indexOf('{', i);
+			int close = open < 0 ? -1 : template.indexOf('}', open);
+			if (open < 0 || close < 0)
+			{
+				out.append(template, i, template.length());
+				break;
+			}
+			out.append(template, i, open);
+			String name = template.substring(open + 1, close);
+			String value = v.get(name);
+			if (value == null)
+			{
+				return null;
+			}
+			out.append(value);
+			i = close + 1;
+		}
+		return out.toString();
 	}
 
 	static String more(int count)
