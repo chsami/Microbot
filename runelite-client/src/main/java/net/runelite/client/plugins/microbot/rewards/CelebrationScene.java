@@ -279,17 +279,31 @@ final class CelebrationScene
 
 	static void text(Graphics2D g, String text, Font font, Color color, double cx, double baseline)
 	{
+		text(g, text, font, color, cx, baseline, Double.MAX_VALUE);
+	}
+
+	static void text(Graphics2D g, String text, Font font, Color color, double cx, double baseline, double maxWidth)
+	{
 		if (text == null || text.isEmpty())
 		{
 			return;
 		}
 		g.setFont(font);
 		FontMetrics fm = g.getFontMetrics();
-		float x = (float) (cx - fm.stringWidth(text) / 2.0);
+		String shown = text;
+		if (fm.stringWidth(shown) > maxWidth)
+		{
+			while (shown.length() > 1 && fm.stringWidth(shown + "…") > maxWidth)
+			{
+				shown = shown.substring(0, shown.length() - 1);
+			}
+			shown = shown + "…";
+		}
+		float x = (float) (cx - fm.stringWidth(shown) / 2.0);
 		g.setColor(new Color(0, 0, 0, 120));
-		g.drawString(text, x, (float) baseline + 1);
+		g.drawString(shown, x, (float) baseline + 1);
 		g.setColor(color);
-		g.drawString(text, x, (float) baseline);
+		g.drawString(shown, x, (float) baseline);
 	}
 
 	static void textLeft(Graphics2D g, String text, Font font, Color color, double x, double baseline, double maxWidth)
@@ -629,7 +643,7 @@ final class CelebrationScene
 		{
 			double rise = 0.6 + 0.4 * Ease.spring((ms - 1800) / 1000.0, spring);
 			double cardY = cy + size * 0.62;
-			double cw = Math.min(300, w - 24);
+			double cw = Math.min(380, w - 24);
 			double ch = 78;
 			Graphics2D card = cardSpace(k, cx, cardY + (1 - rise) * 40, rise, Ease.window(ms, 1800, 150));
 			cardBack(card, cw, ch, light, 0.9);
@@ -663,8 +677,8 @@ final class CelebrationScene
 			{
 				line = CelebrationText.reward(c.data);
 			}
-			text(card, line, TITLE, TEXT, 0, 12);
-			text(card, CelebrationText.subtitle(c, state), BODY, MUTED, 0, 30);
+			text(card, line, TITLE, TEXT, 0, 12, cw - 64);
+			text(card, CelebrationText.subtitle(c, state), BODY, MUTED, 0, 30, cw - 24);
 			if (legendary)
 			{
 				double sweep = Ease.window(ms, 2000, 700);
