@@ -37,6 +37,7 @@ import net.runelite.api.Client;
 import net.runelite.client.RuneLiteProperties;
 import net.runelite.client.RuntimeConfig;
 import net.runelite.client.RuntimeConfigLoader;
+import net.runelite.client.plugins.microbot.util.security.ProfileStartWorld;
 import net.runelite.client.ui.FatalErrorDialog;
 import net.runelite.client.ui.SplashScreen;
 import net.runelite.http.api.worlds.World;
@@ -53,15 +54,19 @@ public class ClientLoader implements Supplier<Client>
 	private final WorldSupplier worldSupplier;
 	private final RuntimeConfigLoader runtimeConfigLoader;
 	private final String javConfigUrl;
+	private final OkHttpClient okHttpClient;
+	private final String profileName;
 
 	private Object client;
 
-	public ClientLoader(OkHttpClient okHttpClient, RuntimeConfigLoader runtimeConfigLoader, String javConfigUrl)
+	public ClientLoader(OkHttpClient okHttpClient, RuntimeConfigLoader runtimeConfigLoader, String javConfigUrl, String profileName)
 	{
 		this.clientConfigLoader = new ClientConfigLoader(okHttpClient);
 		this.worldSupplier = new WorldSupplier(okHttpClient);
 		this.runtimeConfigLoader = runtimeConfigLoader;
 		this.javConfigUrl = javConfigUrl;
+		this.okHttpClient = okHttpClient;
+		this.profileName = profileName;
 	}
 
 	@Override
@@ -85,6 +90,7 @@ public class ClientLoader implements Supplier<Client>
 		{
 			SplashScreen.stage(0, null, "Fetching client config");
 			RSConfig config = downloadConfig();
+			ProfileStartWorld.apply(okHttpClient, profileName, javConfigUrl, config.getClassLoaderProperties(), config.getAppletProperties());
 
 			SplashScreen.stage(.3, "Starting", "Starting Old School RuneScape");
 

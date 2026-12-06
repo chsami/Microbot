@@ -732,7 +732,7 @@ curl -X POST -H 'Content-Type: application/json' \
 
 ```bash
 ./microbot-cli login now --world 360
-./microbot-cli login wait --timeout 60 --world 360
+./microbot-cli login now --world 360 --timeout 120
 ```
 
 **Success response:**

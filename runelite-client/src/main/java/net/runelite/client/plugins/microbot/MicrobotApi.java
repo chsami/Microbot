@@ -566,6 +566,11 @@ public class MicrobotApi {
                 .build();
     }
 
+    public String apiUrl()
+    {
+        return microbotApiUrl;
+    }
+
     private Request.Builder linked(Request.Builder builder)
     {
         clientLinkToken.get().ifPresent(token -> builder.header(ClientLinkToken.HEADER, token));
