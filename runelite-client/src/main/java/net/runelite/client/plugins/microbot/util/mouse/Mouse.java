@@ -12,6 +12,7 @@ import net.runelite.client.plugins.microbot.util.menu.NewMenuEntry;
 import javax.swing.*;
 import java.awt.*;
 import java.util.LinkedList;
+import java.util.function.BooleanSupplier;
 
 @Getter
 public abstract class Mouse {
@@ -63,6 +64,18 @@ public abstract class Mouse {
     public abstract Mouse click(Point point, boolean rightClick);
 
     public abstract Mouse click(Point point, NewMenuEntry entry);
+
+    /**
+     * Clicks {@code point} only if {@code mayPress} still holds immediately before the press. It is asked once, on the
+     * thread that dispatches the click, so it sees the state at that moment even when the click was queued.
+     * Not abstract, so existing subclasses keep compiling: this default asks on the calling thread, then clicks.
+     */
+    public Mouse click(Point point, BooleanSupplier mayPress) {
+        if (point == null || !mayPress.getAsBoolean()) {
+            return this;
+        }
+        return click(point);
+    }
 
     public Mouse quickClick(Point point, NewMenuEntry entry) {
         return click(point, entry);
