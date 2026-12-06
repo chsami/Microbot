@@ -3,9 +3,9 @@
 Comparison of [Skretzo/shortest-path](https://github.com/Skretzo/shortest-path) (upstream) against the Microbot fork.
 Original baseline: `07fca57` ("Data fixes and minor cleanups (#400)"). **Everything below the "Re-baseline" section refers to that old baseline and is partly superseded — read the re-baseline first.**
 
-The maintained plan and ownership boundary are in `docs/walker-roadmap.md`. The machine-readable
-baseline is `scripts/shortest-path-upstream-baseline.json` and can be checked with
-`scripts/check-shortest-path-upstream.py`.
+`docs/walker-roadmap.md`, the machine-readable baselines and the `scripts/*shortest-path*` and
+`scripts/evaluate-walker-*` checkers that the sections below mention were removed in 8ea1785bbc, and
+the Agent Server has no `walker shadow` endpoint. Read those mentions as history, not as tools you can run.
 
 ---
 
