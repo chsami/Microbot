@@ -28,7 +28,6 @@ import net.runelite.client.RuneLiteProperties;
 import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
-import net.runelite.api.Player;
 import net.runelite.api.events.ChatMessage;
 import net.runelite.api.events.FocusChanged;
 import net.runelite.client.callback.ClientThread;
@@ -36,7 +35,6 @@ import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.events.PluginChanged;
-import net.runelite.client.game.ItemManager;
 import net.runelite.client.input.MouseAdapter;
 import net.runelite.client.input.MouseManager;
 import net.runelite.client.plugins.Plugin;
@@ -47,6 +45,7 @@ import net.runelite.client.plugins.microbot.MicrobotConfig;
 import net.runelite.client.plugins.microbot.ScriptStarted;
 import net.runelite.client.plugins.microbot.alerts.ClientAlertReporter;
 import net.runelite.client.plugins.microbot.alerts.ClientLinkToken;
+import net.runelite.client.plugins.microbot.alerts.DeviceLinkFlow;
 import net.runelite.client.plugins.microbot.ui.MicrobotCloudPanel;
 import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.ClientUI;
@@ -115,7 +114,7 @@ public class RewardsPlugin extends Plugin
 	private ClientThread clientThread;
 
 	@Inject
-	private ItemManager itemManager;
+	private DeviceLinkFlow deviceLinkFlow;
 
 	private volatile ScheduledExecutorService executor;
 	private volatile RewardsApi api;
@@ -127,7 +126,6 @@ public class RewardsPlugin extends Plugin
 	private volatile NavigationButton button;
 	private volatile RewardsState current;
 	private volatile long heldVersion = -1;
-	private volatile GameAssets assets = GameAssets.NONE;
 	private volatile JsonObject leagueBoard;
 	private volatile long leagueAt;
 	private volatile String fuelKey;
@@ -149,6 +147,10 @@ public class RewardsPlugin extends Plugin
 			CelebrationOverlay shown = overlay;
 			if (shown != null && shown.working())
 			{
+				if (shown.ctaHit(e.getX(), e.getY()))
+				{
+					SwingUtilities.invokeLater(RewardsPlugin.this::openPanel);
+				}
 				shown.skip();
 			}
 			return e;
@@ -169,9 +171,8 @@ public class RewardsPlugin extends Plugin
 			log.info("Microbot Rewards is off for this run");
 			return;
 		}
-		assets = new ClientAssets(client, clientThread, itemManager, this::assetsArrived);
-		overlay = new CelebrationOverlay(queue, new Host(), this::viewport, System::nanoTime, () -> assets);
-		chip = new RewardsChipOverlay(() -> assets);
+		overlay = new CelebrationOverlay(queue, new Host(), this::viewport, System::nanoTime, CasinoAtlas::get);
+		chip = new RewardsChipOverlay();
 		overlayManager.add(overlay);
 		overlayManager.add(chip);
 		mouseManager.registerMouseListener(skipper);
@@ -197,24 +198,7 @@ public class RewardsPlugin extends Plugin
 		}
 		overlay = null;
 		chip = null;
-		assets = GameAssets.NONE;
-	}
-
-	private void assetsArrived()
-	{
-		RewardsPanel shown = panel;
-		RewardsSection summary = section;
-		SwingUtilities.invokeLater(() ->
-		{
-			if (shown != null)
-			{
-				shown.repaint();
-			}
-			if (summary != null)
-			{
-				summary.repaint();
-			}
-		});
+		CasinoAtlas.get().release();
 	}
 
 	Rectangle viewport()
@@ -241,14 +225,7 @@ public class RewardsPlugin extends Plugin
 			{
 				return;
 			}
-			RewardsSection summary = section;
-			if (summary == null)
-			{
-				summary = new RewardsSection(() -> assets, this::openFromCloud, this::turnOn);
-				section = summary;
-				cloudPanel.setRewards(summary);
-			}
-			summary.off();
+			section().off();
 		});
 	}
 
@@ -546,7 +523,7 @@ public class RewardsPlugin extends Plugin
 		polledAt = System.nanoTime();
 		if (!api.signedIn())
 		{
-			gated();
+			unlinked();
 			schedule(HIDDEN_POLL_SECONDS);
 			return;
 		}
@@ -588,7 +565,7 @@ public class RewardsPlugin extends Plugin
 		{
 			if (f.code == 401)
 			{
-				gated();
+				unlinked();
 				schedule(GATED_POLL_SECONDS);
 				return;
 			}
@@ -787,6 +764,18 @@ public class RewardsPlugin extends Plugin
 		hidePanel();
 	}
 
+	private void unlinked()
+	{
+		gated();
+		SwingUtilities.invokeLater(() ->
+		{
+			if (running && current == null)
+			{
+				section().teaser();
+			}
+		});
+	}
+
 	private void wakeOverlay()
 	{
 		CelebrationOverlay shown = overlay;
@@ -813,7 +802,7 @@ public class RewardsPlugin extends Plugin
 		RewardsPanel shown = panel;
 		if (shown == null)
 		{
-			shown = new RewardsPanel(new Actions(), assets);
+			shown = new RewardsPanel(new Actions());
 			panel = shown;
 			NavigationButton made = NavigationButton.builder()
 				.tooltip("Microbot Rewards")
@@ -825,14 +814,28 @@ public class RewardsPlugin extends Plugin
 			clientToolbar.addNavigation(made);
 		}
 		shown.show(s);
+		section().show(s);
+	}
+
+	private RewardsSection section()
+	{
 		RewardsSection summary = section;
 		if (summary == null)
 		{
-			summary = new RewardsSection(() -> assets, this::openFromCloud, this::turnOn);
+			summary = new RewardsSection(this::openFromCloud, this::turnOn, deviceLinkFlow::start);
 			section = summary;
 			cloudPanel.setRewards(summary);
 		}
-		summary.show(s);
+		return summary;
+	}
+
+	private void openPanel()
+	{
+		NavigationButton shown = button;
+		if (shown != null)
+		{
+			clientToolbar.openPanel(shown);
+		}
 	}
 
 	private void openFromCloud()
@@ -887,9 +890,11 @@ public class RewardsPlugin extends Plugin
 	static BufferedImage icon()
 	{
 		BufferedImage image = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
-		BufferedImage flame = PixelArt.get().flame("blaze", 16, 0);
 		Graphics2D g = image.createGraphics();
-		g.drawImage(flame, (16 - flame.getWidth()) / 2, 16 - flame.getHeight(), null);
+		CasinoDraw.quality(g);
+		CasinoAtlas.Sprite flame = CasinoAtlas.get().meta("flame.blaze.s");
+		double k = flame == null ? 1 : 16.0 / Math.max(flame.boxW, flame.boxH);
+		CasinoAtlas.get().draw(g, "flame.blaze.s", 8, 8, k);
 		g.dispose();
 		return image;
 	}
@@ -969,31 +974,19 @@ public class RewardsPlugin extends Plugin
 		public void started(Celebration celebration, CelebrationQueue.Show show)
 		{
 			RewardsTokens tokens = RewardsTokens.get();
-			boolean sound = show != CelebrationQueue.Show.TOAST && configBool(RewardsConfig.SOUND, false);
-			int[] effects = sound ? GameEffects.sounds(tokens, celebration) : new int[0];
-			int spotanim = show == CelebrationQueue.Show.FULL ? GameEffects.spotanim(tokens, celebration) : -1;
+			if (show == CelebrationQueue.Show.FULL && configBool(RewardsConfig.SOUND, false))
+			{
+				CasinoSound.play(celebration);
+			}
 			boolean script = RewardsPlugin.this.scriptRunning();
 			String chat = script ? null : CelebrationText.chat(celebration, current, tokens);
-			if (effects.length == 0 && spotanim < 0 && chat == null)
+			if (chat == null)
 			{
 				return;
 			}
 			clientThread.invoke(() ->
 			{
-				if (client.getGameState() != GameState.LOGGED_IN)
-				{
-					return;
-				}
-				for (int id : effects)
-				{
-					client.playSoundEffect(id);
-				}
-				Player me = client.getLocalPlayer();
-				if (spotanim >= 0 && me != null)
-				{
-					me.createSpotAnim(GameEffects.SPOTANIM_KEY, spotanim, 0, 0);
-				}
-				if (chat != null)
+				if (client.getGameState() == GameState.LOGGED_IN)
 				{
 					client.addChatMessage(ChatMessageType.GAMEMESSAGE, "", chat, null);
 				}

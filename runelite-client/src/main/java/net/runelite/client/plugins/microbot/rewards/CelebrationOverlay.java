@@ -50,10 +50,11 @@ public final class CelebrationOverlay extends Overlay
 	private final Host host;
 	private final Supplier<Rectangle> view;
 	private final LongSupplier clock;
-	private final Supplier<GameAssets> assets;
+	private final Supplier<CasinoAtlas> atlas;
 	private volatile boolean work;
-	private OsrsUi ui;
-	private OsrsScene scene;
+	private volatile boolean loading;
+	private boolean used;
+	private CasinoScene scene;
 	private Celebration starting;
 	private CelebrationQueue.Show startingShow;
 	private CelebrationQueue.Show show;
@@ -62,13 +63,13 @@ public final class CelebrationOverlay extends Overlay
 	private int slow;
 	private String toastOverride;
 
-	CelebrationOverlay(CelebrationQueue queue, Host host, Supplier<Rectangle> view, LongSupplier clock, Supplier<GameAssets> assets)
+	CelebrationOverlay(CelebrationQueue queue, Host host, Supplier<Rectangle> view, LongSupplier clock, Supplier<CasinoAtlas> atlas)
 	{
 		this.queue = queue;
 		this.host = host;
 		this.view = view;
 		this.clock = clock;
-		this.assets = assets;
+		this.atlas = atlas;
 		setPosition(OverlayPosition.DYNAMIC);
 		setLayer(OverlayLayer.ABOVE_WIDGETS);
 		setPriority(PRIORITY_HIGHEST);
@@ -112,18 +113,19 @@ public final class CelebrationOverlay extends Overlay
 
 	synchronized void release()
 	{
-		if (!work && scene == null)
+		if (!work && scene == null && used)
 		{
-			ui = null;
+			used = false;
+			atlas.get().release();
 		}
 	}
 
 	boolean holdsResources()
 	{
-		return ui != null;
+		return used;
 	}
 
-	OsrsScene scene()
+	CasinoScene scene()
 	{
 		return scene;
 	}
@@ -186,13 +188,17 @@ public final class CelebrationOverlay extends Overlay
 		}
 		if (show != CelebrationQueue.Show.TOAST && host.scriptRunning())
 		{
-			boolean open = scene.size == OsrsScene.Size.MINOR;
-			scene = new OsrsScene(scene.c, host.state(), OsrsScene.Mode.TOAST, PixelArt.get(), ui(), scene.override);
+			boolean open = scene.size == CasinoScene.Size.MINOR;
+			scene = new CasinoScene(scene.c, host.state(), CasinoScene.Mode.TOAST, scene.override);
 			show = CelebrationQueue.Show.TOAST;
-			startedAt = open ? now - Math.min(now - startedAt, OsrsScene.POPUP_IN_MS * 1_000_000L) : now;
+			if (!open)
+			{
+				startedAt = now;
+			}
 		}
 		long begun = System.nanoTime();
 		double ms = (now - startedAt) / 1_000_000.0 * Math.max(1, scene.duration() / LONGEST_MS);
+		used = true;
 		boolean going = now - startedAt < MAX_NANOS && scene.draw(graphics, view.get(), ms);
 		long spent = System.nanoTime() - begun;
 		if (spent > SLOW_FRAME_NANOS && !scene.calmed())
@@ -228,6 +234,11 @@ public final class CelebrationOverlay extends Overlay
 
 	private boolean begin(long now)
 	{
+		if (!ready())
+		{
+			work = false;
+			return false;
+		}
 		if (toastOverride != null && host.focused() && host.canvasShowing())
 		{
 			String text = toastOverride;
@@ -282,22 +293,50 @@ public final class CelebrationOverlay extends Overlay
 		return queue.peek(instant);
 	}
 
-	private OsrsUi ui()
+	private boolean ready()
 	{
-		if (ui == null)
+		CasinoAtlas a = atlas.get();
+		if (a.pagesLoaded("core"))
 		{
-			ui = new OsrsUi(assets.get());
+			return true;
 		}
-		return ui;
+		if (!loading)
+		{
+			loading = true;
+			Thread loader = new Thread(() ->
+			{
+				try
+				{
+					a.preload("core");
+				}
+				catch (RuntimeException e)
+				{
+					log.warn("Could not load the rewards art", e);
+				}
+				finally
+				{
+					loading = false;
+					work = true;
+				}
+			}, "microbot-rewards-art");
+			loader.setDaemon(true);
+			loader.start();
+		}
+		return false;
+	}
+
+	synchronized boolean ctaHit(int x, int y)
+	{
+		return scene != null && show != CelebrationQueue.Show.TOAST && scene.cta.width > 0 && scene.cta.contains(x, y);
 	}
 
 	private void start(Celebration celebration, CelebrationQueue.Show decided, long now, String text)
 	{
 		starting = celebration;
 		startingShow = decided;
-		OsrsScene.Mode mode = decided == CelebrationQueue.Show.FULL ? OsrsScene.Mode.FULL
-			: decided == CelebrationQueue.Show.TOAST ? OsrsScene.Mode.TOAST : OsrsScene.Mode.CALM;
-		scene = new OsrsScene(celebration, host.state(), mode, PixelArt.get(), ui(), text);
+		CasinoScene.Mode mode = decided == CelebrationQueue.Show.FULL ? CasinoScene.Mode.FULL
+			: decided == CelebrationQueue.Show.TOAST || "off".equals(host.mode()) ? CasinoScene.Mode.TOAST : CasinoScene.Mode.CALM;
+		scene = new CasinoScene(celebration, host.state(), mode, text);
 		show = decided;
 		startedAt = now;
 		pausedAt = 0;

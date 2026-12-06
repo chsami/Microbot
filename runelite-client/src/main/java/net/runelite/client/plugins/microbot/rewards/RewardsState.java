@@ -75,7 +75,7 @@ public final class RewardsState
 		longest = (int) number(s, "longest", 0);
 		streakToday = text(s, "today");
 		String tier = text(s, "flameTier");
-		flameTier = tier == null ? PixelArt.flameTier(streak) : tier;
+		flameTier = tier == null ? CasinoScene.flameTierOf(streak) : tier;
 		freezes = (int) number(s, "freezes", 0);
 		maxFreezes = (int) number(s, "maxFreezes", 2);
 		atRisk = bool(s, "atRisk", false);
