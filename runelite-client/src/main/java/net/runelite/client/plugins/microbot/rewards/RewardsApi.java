@@ -171,6 +171,11 @@ public final class RewardsApi
 		return call("GET", "/league", null);
 	}
 
+	JsonObject friends() throws IOException
+	{
+		return call("GET", "/friends", null);
+	}
+
 	JsonObject fuel(String idempotencyKey) throws IOException
 	{
 		JsonObject body = new JsonObject();
