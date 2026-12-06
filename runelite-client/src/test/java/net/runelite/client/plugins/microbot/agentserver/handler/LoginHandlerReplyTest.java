@@ -5,12 +5,16 @@ import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpExchange;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.lang.reflect.Field;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Optional;
+import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicReference;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
+import net.runelite.client.callback.ClientThread;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.util.security.LoginManager;
 import net.runelite.client.plugins.microbot.util.security.LoginOutcome;
@@ -29,9 +33,15 @@ public class LoginHandlerReplyTest {
 	private MockedStatic<LoginManager> loginManager;
 	private Client client;
 	private final AtomicReference<Integer> status = new AtomicReference<>();
+	private Object previousClientThread;
 
 	@Before
-	public void setUp() {
+	public void setUp() throws Exception {
+		// The handler reads game state through the client thread; run those reads inline.
+		ClientThread clientThread = mock(ClientThread.class);
+		when(clientThread.runOnClientThreadOptional(any())).thenAnswer(call ->
+			Optional.ofNullable(((Callable<?>) call.getArgument(0)).call()));
+		previousClientThread = swapClientThread(clientThread);
 		AgentHandler.setTokenSupplier(null);
 		loginManager = mockStatic(LoginManager.class);
 		client = mock(Client.class);
@@ -39,8 +49,17 @@ public class LoginHandlerReplyTest {
 		when(client.getWorld()).thenReturn(301);
 	}
 
+	private static Object swapClientThread(Object value) throws Exception {
+		Field field = Microbot.class.getDeclaredField("clientThread");
+		field.setAccessible(true);
+		Object previous = field.get(null);
+		field.set(null, value);
+		return previous;
+	}
+
 	@After
-	public void tearDown() {
+	public void tearDown() throws Exception {
+		swapClientThread(previousClientThread);
 		loginManager.close();
 		AgentHandler.setTokenSupplier(null);
 	}

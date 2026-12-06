@@ -278,7 +278,8 @@ public class LoginHandler extends AgentHandler {
 	private void putTyped(Map<String, Object> result, LoginStatus status) {
 		result.put("outcome", status.getOutcome().name());
 		result.put("retryable", status.getOutcome().retryable());
-		result.put("currentWorld", status.getWorld() > 0 ? status.getWorld() : client.getWorld());
+		result.put("currentWorld", status.getWorld() > 0 ? status.getWorld()
+			: Microbot.getClientThread().runOnClientThreadOptional(client::getWorld).orElse(-1));
 		result.put("elapsedMs", status.getElapsedMs());
 	}
 
@@ -297,8 +298,9 @@ public class LoginHandler extends AgentHandler {
 		if (status != null) {
 			putTyped(result, status);
 		}
-		if (client.getGameState() == GameState.LOGIN_SCREEN) {
-			int loginIndex = client.getLoginIndex();
+		int loginIndex = Microbot.getClientThread().runOnClientThreadOptional(
+			() -> client.getGameState() == GameState.LOGIN_SCREEN ? client.getLoginIndex() : -1).orElse(-1);
+		if (loginIndex >= 0) {
 			result.put("loginIndex", loginIndex);
 			String loginError = describeLoginIndex(loginIndex);
 			if (loginError != null) {

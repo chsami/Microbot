@@ -235,6 +235,20 @@ public class LoginManagerTurnTest extends LoginManagerTestBase {
         assertEquals(0, LoginManager.currentTurnToken());
     }
 
+    @Test public void inputTakenAfterTheFirstEnterKeepsTheThrottle() {
+        // the first Enter reached the game, which may still answer it: the next login waits out the throttle
+        doAnswer(call -> {
+            human.set(true);
+            return null;
+        }).when(client).setUsername("user");
+        assertFalse(LoginManager.login("user", "", 301));
+        human.set(false);
+
+        assertFalse(LoginManager.login("user", "", 301));
+
+        assertEquals(LoginManager.Refusal.THROTTLED, LoginManager.lastRefusal());
+    }
+
     @Test public void gameAlreadyConnectingWhenInputIsTakenKeepsTheTurn() {
         // a Jagex "Play Now" screen can start the login on the Enter that opens the form
         doAnswer(call -> {

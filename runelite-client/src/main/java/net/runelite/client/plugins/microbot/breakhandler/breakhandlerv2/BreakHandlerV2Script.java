@@ -1442,6 +1442,7 @@ public class BreakHandlerV2Script extends Script {
         // Reset state
         BreakHandlerV2State.setState(BreakHandlerV2State.WAITING_FOR_BREAK);
         Microbot.pauseAllScripts.set(false);
+        loginLatchLogged = false; // singleton: the next run reports a latch again
 
         // Clear timers
         nextBreakTime = null;

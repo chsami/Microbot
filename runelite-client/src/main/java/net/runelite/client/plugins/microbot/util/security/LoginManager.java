@@ -854,6 +854,7 @@ public final class LoginManager {
         }
 
         boolean submitted = false;
+        boolean enterPressed = false;
         try {
             // Input is checked again before every click and key: the user can take the mouse at any point.
             if (inputHeld()) {
@@ -875,6 +876,7 @@ public final class LoginManager {
                 }
                 turn.startedAt = nowMillis.getAsLong();
             }
+            enterPressed = true; // set first: the press below may throw after the key went out
             triggerLoginScreen();
             // Checked again before the fields are written: the user can take the mouse during the first Enter.
             boolean heldBeforeCredentials = inputHeld();
@@ -923,8 +925,11 @@ public final class LoginManager {
                 // Before Enter only this call gives the turn back; after Enter the game's answer does.
                 if (owns(token) && turn.submittedAt == 0) {
                     endTurn();
-                    // Nothing was submitted, so the next attempt need not wait out the throttle.
-                    LAST_LOGIN_ATTEMPT.compareAndSet(claimedAt, previousAttempt);
+                    // Before the first Enter nothing reached the game, so the next attempt need not wait out the throttle.
+                    // After it the game may still answer that Enter untracked, so the throttle stays.
+                    if (!enterPressed) {
+                        LAST_LOGIN_ATTEMPT.compareAndSet(claimedAt, previousAttempt);
+                    }
                 }
             }
         }
@@ -1152,9 +1157,10 @@ public final class LoginManager {
      * {@link #PLAY_NOW_RETRY_MS}. Shared by the click right after Enter and LoginFinisher.
      */
     static boolean clickPlayNow(Client client, long token) {
+        int loginIndex = loginIndexOnClientThread(client);
         synchronized (LOGIN_LOCK) {
             long now = nowMillis.getAsLong();
-            if (!playNowWanted(client, token)
+            if (!playNowWanted(loginIndex, token)
                     || (playNowRequestedFor == token && now - playNowRequestedAt < PLAY_NOW_RETRY_MS)) {
                 return false;
             }
@@ -1168,14 +1174,20 @@ public final class LoginManager {
     }
 
     // Caller holds LOGIN_LOCK. Only field reads: the gesture thread asks it too.
-    private static boolean playNowWanted(Client client, long token) {
-        return owns(token) && playNowClickedFor != token && !inputHeld() && client.getLoginIndex() == 10;
+    private static boolean playNowWanted(int loginIndex, long token) {
+        return owns(token) && playNowClickedFor != token && !inputHeld() && loginIndex == 10;
+    }
+
+    // Read before LOGIN_LOCK is taken, so the lock is never held across the client-thread handoff.
+    private static int loginIndexOnClientThread(Client client) {
+        return Microbot.getClientThread().runOnClientThreadOptional(client::getLoginIndex).orElse(-1);
     }
 
     // Asked on the gesture thread right before the press: the one place a Play Now press is spent.
     private static boolean claimPlayNow(Client client, long token) {
+        int loginIndex = loginIndexOnClientThread(client);
         synchronized (LOGIN_LOCK) {
-            if (!playNowWanted(client, token)) {
+            if (!playNowWanted(loginIndex, token)) {
                 return false;
             }
             playNowClickedFor = token;

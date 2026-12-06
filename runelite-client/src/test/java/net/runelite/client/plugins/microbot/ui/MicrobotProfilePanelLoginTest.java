@@ -92,6 +92,7 @@ public class MicrobotProfilePanelLoginTest extends LoginManagerTestBase {
 
             assertEquals(0, logins.get());
             assertTrue(scheduled.isEmpty());
+            assertTrue(Microbot.status.startsWith("Login not started in time")); // input was free: not blamed on it
         } finally {
             Microbot.status = previousStatus;
         }
