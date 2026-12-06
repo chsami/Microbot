@@ -55,12 +55,28 @@ final class RewardsChipOverlay extends Overlay
 	public Dimension render(Graphics2D graphics)
 	{
 		RewardsState s = state;
-		if (!enabled || s == null || s.gated() || !CasinoAtlas.get().pagesLoaded("core"))
+		if (!enabled || s == null || s.gated())
 		{
 			return null;
 		}
 		int k = CasinoAtlas.deviceScale(graphics) > CasinoAtlas.USE_2X ? 2 : 1;
-		BufferedImage shown = image(s, k);
+		BufferedImage shown;
+		if (CasinoAtlas.get().usable("core"))
+		{
+			shown = image(s, k);
+		}
+		else
+		{
+			CasinoAtlas.get().loadAsync("core");
+			synchronized (this)
+			{
+				shown = image;
+			}
+			if (shown == null)
+			{
+				return null;
+			}
+		}
 		int w = shown.getWidth() / k;
 		int h = shown.getHeight() / k;
 		Object hint = graphics.getRenderingHint(RenderingHints.KEY_INTERPOLATION);

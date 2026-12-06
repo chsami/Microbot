@@ -46,7 +46,8 @@ import net.runelite.client.ui.PluginPanel;
 final class RewardsPanel extends PluginPanel
 {
 	static final int WIDTH = PluginPanel.PANEL_WIDTH - 16;
-	static final int NARROW = 232 - 16;
+	static final int WIDE = 232;
+	static final int NARROW = WIDE - 16;
 	static final int TICK_MS = 125;
 	static final long AWAKE_NANOS = 8_000_000_000L;
 	static final int REMINDER_DONE_MS = 1200;
@@ -139,7 +140,7 @@ final class RewardsPanel extends PluginPanel
 
 	RewardsPanel(Actions actions)
 	{
-		super(false);
+		super();
 		this.actions = actions;
 		checkin = new CasinoButton("Check in for today", CasinoButton.Style.GHOST, 24);
 		openChest = new CasinoButton("Open chest", CasinoButton.Style.CRIMSON, 32);
@@ -264,7 +265,27 @@ final class RewardsPanel extends PluginPanel
 				wake();
 			}
 		});
+		addComponentListener(new java.awt.event.ComponentAdapter()
+		{
+			@Override
+			public void componentResized(java.awt.event.ComponentEvent e)
+			{
+				RewardsState s = state;
+				if (!reminderAnswered && s != null && reminderRow.isVisible() != (s.reminderOffer && wide()))
+				{
+					reminderRow.setVisible(s.reminderOffer && wide());
+					revalidate();
+				}
+			}
+		});
 		show(null);
+	}
+
+	static final String PENDING_HUMAN = "Check in to count it";
+
+	boolean wide()
+	{
+		return (getWidth() > 0 ? getWidth() : PluginPanel.PANEL_WIDTH) >= WIDE;
 	}
 
 	static final String SETTINGS_NOTE = "Celebrations play only in the focused client: small cards while a script runs, still cards when the game runs slowly. A click on the game skips one after a moment.";
@@ -320,6 +341,20 @@ final class RewardsPanel extends PluginPanel
 			this.drawer = drawer;
 			setAlignmentX(LEFT_ALIGNMENT);
 			setOpaque(false);
+			addComponentListener(new java.awt.event.ComponentAdapter()
+			{
+				private int laidOut = RewardsPanel.WIDTH;
+
+				@Override
+				public void componentResized(java.awt.event.ComponentEvent e)
+				{
+					if (getWidth() != laidOut)
+					{
+						laidOut = getWidth();
+						revalidate();
+					}
+				}
+			});
 		}
 
 		void refresh()
@@ -328,16 +363,21 @@ final class RewardsPanel extends PluginPanel
 			repaint();
 		}
 
+		int width()
+		{
+			return getWidth() > 0 ? getWidth() : RewardsPanel.WIDTH;
+		}
+
 		@Override
 		public Dimension getPreferredSize()
 		{
-			return new Dimension(RewardsPanel.WIDTH, sizer.height(state, RewardsPanel.WIDTH));
+			return new Dimension(RewardsPanel.WIDTH, sizer.height(state, width()));
 		}
 
 		@Override
 		public Dimension getMaximumSize()
 		{
-			return new Dimension(Integer.MAX_VALUE, sizer.height(state, RewardsPanel.WIDTH));
+			return new Dimension(Integer.MAX_VALUE, sizer.height(state, width()));
 		}
 
 		@Override
@@ -482,11 +522,6 @@ final class RewardsPanel extends PluginPanel
 		return s == null ? 0 : 66;
 	}
 
-	static String nextMilestoneShort(RewardsState s)
-	{
-		return s.nextMilestone == null ? null : "Next at " + s.nextMilestone;
-	}
-
 	private void paintStreak(Graphics2D g, RewardsState s, int w)
 	{
 		if (s == null)
@@ -516,7 +551,8 @@ final class RewardsPanel extends PluginPanel
 		boolean narrow = w < NARROW;
 		double rx = w - (narrow ? 6 : 8);
 		CasinoDraw.text(g, "Best " + Math.max(s.longest, s.streak), rx, narrow ? 15 : 14, CasinoDraw.Text.of(narrow ? 9 : 9.5, 700, TEXT).right());
-		String next = s.nextMilestone == null ? null : narrow ? "Next " + s.nextMilestone : "Next milestone";
+		String tierAt = s.nextMilestone == null ? null : CelebrationText.pretty(CasinoScene.milestoneTier(s.nextMilestone));
+		String next = s.nextMilestone == null ? null : narrow ? tierAt + " at " + s.nextMilestone : tierAt + " chest";
 		if (next != null)
 		{
 			CasinoDraw.text(g, next, rx, narrow ? 29 : 28, CasinoDraw.Text.of(narrow ? 8.5 : 9, 600, J_MUTED).right());
@@ -797,7 +833,7 @@ final class RewardsPanel extends PluginPanel
 		if (q.pendingHuman && !done)
 		{
 			CasinoDraw.Text pt = CasinoDraw.Text.of(8.5, 700, AT_RISK).left();
-			CasinoDraw.text(g, CasinoDraw.fit("Check in or switch a script on yourself", w - (tx - x) - 6, pt), tx, by + 12, pt);
+			CasinoDraw.text(g, CasinoDraw.fit(PENDING_HUMAN, w - (tx - x) - 6, pt), tx, by + 12, pt);
 		}
 		if (q.chestTier != null)
 		{
@@ -1010,7 +1046,7 @@ final class RewardsPanel extends PluginPanel
 		atlas.draw(g, "prism", 20, 22, .68);
 		CasinoDraw.text(g, "Prisms", 38, 15, CasinoDraw.Text.of(9.5, 700, FADED).left());
 		CasinoDraw.text(g, "free currency", 38, 29, CasinoDraw.Text.of(8.5, 600, J_MUTED).left());
-		int digits = Math.max(4, String.valueOf(Math.max(0, s.prisms)).length());
+		int digits = Math.max(3, String.valueOf(Math.max(0, s.prisms)).length());
 		double cw = digits > 5 ? 12 : 15;
 		double ow = CasinoDraw.odoWidth(digits, cw);
 		CasinoDraw.odo(g, w - 8 - ow / 2, 22, s.prisms, cw, digits);
@@ -1339,7 +1375,7 @@ final class RewardsPanel extends PluginPanel
 		}
 		if (!reminderAnswered)
 		{
-			reminderRow.setVisible(s != null && s.reminderOffer);
+			reminderRow.setVisible(s != null && s.reminderOffer && wide());
 		}
 		RewardsState.Chest chest = s == null ? null : s.firstChest();
 		openChest.setVisible(chest != null);

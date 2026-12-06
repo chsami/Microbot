@@ -52,7 +52,7 @@ public final class CelebrationOverlay extends Overlay
 	private final LongSupplier clock;
 	private final Supplier<CasinoAtlas> atlas;
 	private volatile boolean work;
-	private volatile boolean loading;
+	private boolean listening;
 	private boolean used;
 	private CasinoScene scene;
 	private Celebration starting;
@@ -113,10 +113,22 @@ public final class CelebrationOverlay extends Overlay
 
 	synchronized void release()
 	{
+		release(false);
+	}
+
+	synchronized void release(boolean pages)
+	{
 		if (!work && scene == null && used)
 		{
 			used = false;
-			atlas.get().release();
+			if (pages)
+			{
+				atlas.get().releaseAll();
+			}
+			else
+			{
+				atlas.get().release();
+			}
 		}
 	}
 
@@ -234,10 +246,14 @@ public final class CelebrationOverlay extends Overlay
 
 	private boolean begin(long now)
 	{
-		if (!ready())
+		if (toastOverride != null || !queue.isEmpty())
 		{
 			work = false;
-			return false;
+			if (!ready())
+			{
+				return false;
+			}
+			work = true;
 		}
 		if (toastOverride != null && host.focused() && host.canvasShowing())
 		{
@@ -296,32 +312,20 @@ public final class CelebrationOverlay extends Overlay
 	private boolean ready()
 	{
 		CasinoAtlas a = atlas.get();
-		if (a.pagesLoaded("core"))
+		if (a.usable("core") && a.usable("bits"))
 		{
 			return true;
 		}
-		if (!loading)
+		if (!listening)
 		{
-			loading = true;
-			Thread loader = new Thread(() ->
+			listening = true;
+			a.onLoaded(() ->
 			{
-				try
-				{
-					a.preload("core");
-				}
-				catch (RuntimeException e)
-				{
-					log.warn("Could not load the rewards art", e);
-				}
-				finally
-				{
-					loading = false;
-					work = true;
-				}
-			}, "microbot-rewards-art");
-			loader.setDaemon(true);
-			loader.start();
+				work = true;
+			});
 		}
+		a.loadAsync("core");
+		a.loadAsync("bits");
 		return false;
 	}
 

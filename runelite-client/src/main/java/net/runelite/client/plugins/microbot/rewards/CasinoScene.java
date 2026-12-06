@@ -185,7 +185,7 @@ final class CasinoScene
 			else if (epic && start >= 2750)
 			{
 				start -= 400;
-				end = "settle".equals(track) ? end - 800 : end - 400;
+				end = "settle".equals(track) ? end - 800 : "toCounter".equals(track) ? end - 500 : end - 400;
 			}
 			rows.add(new double[]{start, end, number(r.get(3)), number(r.get(4))});
 			rowTracks.add(track);
@@ -233,10 +233,6 @@ final class CasinoScene
 		if (Double.isNaN(own))
 		{
 			own = tokens.num(Double.NaN, "casino", "moments", momentKey(), "durationMs");
-		}
-		if ("daily".equals(c.kind) && state != null && state.reminderOffer)
-		{
-			own = tokens.num(own, "casino", "moments", "daily", "withOfferMs");
 		}
 		return Double.isNaN(own) ? MINOR_FALLBACK_MS : (long) own;
 	}
@@ -781,7 +777,26 @@ final class CasinoScene
 				}
 			}
 		}
-		return "gold";
+		return milestoneTier((int) c.number("days", 0));
+	}
+
+	static String milestoneTier(int days)
+	{
+		switch (days)
+		{
+			case 3:
+				return "wooden";
+			case 7:
+				return "iron";
+			case 14:
+			case 50:
+			case 150:
+			case 200:
+			case 250:
+				return "gold";
+			default:
+				return days >= 30 && (days == 30 || days == 100 || days == 365 || days > 365 && days % 100 == 0) ? "prismatic" : days < 14 ? "iron" : "gold";
+		}
 	}
 
 	private String milestoneReward(String chestTier)
@@ -1362,10 +1377,8 @@ final class CasinoScene
 			double ha = clamp(fly * 2, 0, 1);
 			CasinoDraw.atlas().draw(g, "glow.gold", hx, hy, 1.8, .3 * ha, 0, 1, 1, true);
 			CasinoDraw.atlas().draw(g, "med.ring." + metal, hx, hy - (1 - fly) * 60, 1.02, ha, 0, Math.max(.05, sx), 1, false);
-			if (family != null && CasinoDraw.atlas().has("med.glyph." + family))
-			{
-				CasinoDraw.atlas().draw(g, "med.glyph." + family, hx, hy - (1 - fly) * 60, 1.02, ha, 0, Math.max(.05, sx), 1, false);
-			}
+			String glyph = family != null && CasinoDraw.atlas().has("med.glyph." + family) ? "med.glyph." + family : "med.glyph.adventurer";
+			CasinoDraw.atlas().draw(g, glyph, hx, hy - (1 - fly) * 60, 1.02, ha, 0, Math.max(.05, sx), 1, false);
 			String numeral = CelebrationText.roman((int) c.number("tier", 1));
 			double tk = still() ? 1 : val("tier.scale", t, 1);
 			if (CasinoDraw.atlas().has("med.tier." + numeral))
@@ -1377,11 +1390,11 @@ final class CasinoScene
 			String name = (title == null ? CelebrationText.pretty(family) : title) + " " + numeral;
 			CasinoDraw.Text tt = CasinoDraw.Text.serif(20, GOLD).left().alpha(ta);
 			tt.gold = true;
-			CasinoDraw.text(g, CasinoDraw.fit(name, 150, tt), textX, 168, tt);
+			CasinoDraw.shrunk(g, name, textX, 168, 158, tt, 13);
 			String metric = c.text("requirement");
 			if (metric != null)
 			{
-				CasinoDraw.text(g, CasinoDraw.fit(metric, 150, CasinoDraw.Text.of(12, 600, FADED)), textX, 192, CasinoDraw.Text.of(12, 600, FADED).left().alpha(ta));
+				CasinoDraw.shrunk(g, metric, textX, 192, 158, CasinoDraw.Text.of(12, 600, FADED).left().alpha(ta), 10);
 			}
 			CasinoDraw.atlas().draw(g, "prism.s", textX + 8, 224, 1.1, ta);
 			CasinoDraw.Text pt = CasinoDraw.Text.of(18, 900, GOLD).left().alpha(ta);
@@ -1400,7 +1413,7 @@ final class CasinoScene
 			CasinoDraw.atlas().draw(g, "flame.out", hx, hy - 16, 80 / 96.0);
 			long lost = c.number("lost", 0);
 			CasinoDraw.flaps(g, hx, hy + 44, String.valueOf(lost), 18, .65);
-			CasinoDraw.text(g, lost + "-day streak ended", textX - 20, 162, CasinoDraw.Text.serif(15, WHITE).left().shadow());
+			CasinoDraw.shrunk(g, lost + "-day streak ended", textX - 20, 162, 178, CasinoDraw.Text.serif(15, WHITE).left().shadow(), 12);
 			java.time.Instant until = RewardsState.instant(c.text("repairUntil"));
 			String line = until == null ? "Start a new one today" : "Repair it until " + java.time.format.DateTimeFormatter.ofPattern("EEE HH:mm", Locale.ENGLISH)
 				.format(java.time.LocalDateTime.ofInstant(until, java.time.ZoneId.systemDefault()));
@@ -1420,7 +1433,7 @@ final class CasinoScene
 			CasinoDraw.atlas().draw(g, "flame." + flameTier(), hx, hy - 6, 82 / 96.0 * relight);
 			long streak = c.number("streak", 0);
 			CasinoDraw.flaps(g, hx, hy + 52, String.valueOf(streak), 16, 1);
-			CasinoDraw.text(g, streak + "-day streak restored", textX - 10, 172, CasinoDraw.Text.serif(17, WHITE).left().shadow());
+			CasinoDraw.shrunk(g, streak + "-day streak restored", textX - 10, 172, 168, CasinoDraw.Text.serif(17, WHITE).left().shadow(), 12);
 			CasinoDraw.text(g, c.flag("earnedBack") ? "Earned back" : "Repaired with Prisms", textX - 10, 196, CasinoDraw.Text.of(12, 600, FADED).left());
 			CasinoDraw.text(g, "Keep it going today", textX - 10, 220, CasinoDraw.Text.of(12, 700, GOLD).left());
 			CasinoDraw.Burst b = new CasinoDraw.Burst();
@@ -1506,7 +1519,7 @@ final class CasinoScene
 		}
 		String title = demoted ? "Moved down to " + CelebrationText.pretty(tier) : unranked ? "Unranked this week" : "Stayed in " + CelebrationText.pretty(tier);
 		CasinoDraw.Text tt = CasinoDraw.Text.serif(18, WHITE).left().shadow();
-		CasinoDraw.text(g, CasinoDraw.fit(title, 160, tt), tx, 170, tt);
+		CasinoDraw.shrunk(g, title, tx, 170, 160, tt, 12);
 		CasinoDraw.Text lt = CasinoDraw.Text.of(12, 600, FADED).left();
 		if (unranked)
 		{
@@ -1591,7 +1604,7 @@ final class CasinoScene
 				CasinoDraw.goldText(g, String.valueOf(sparks), x + 42, y + 43, sparks >= 100 ? 11 : 14, false, 0);
 				title = "Daily goal met";
 				sub = sparks + "/" + goal + " Sparks";
-				extra = state != null ? state.streak + "-day streak · keep it going" : "Keep it going tomorrow";
+				extra = state != null && state.streak > 0 ? state.streak + "-day streak" : "Keep it going tomorrow";
 				break;
 			}
 			case "streak_extended":
@@ -1601,7 +1614,7 @@ final class CasinoScene
 				CasinoDraw.atlas().draw(g, "flame." + tier, x + 40, y + 40, 48 / 96.0);
 				CasinoDraw.num(g, String.valueOf(to), x + 40, y + 48, to >= 100 ? 13 : 16, true, 0, 1);
 				title = to + "-day streak";
-				sub = c.flag("tierChanged") ? "Your flame grew to " + CelebrationText.pretty(c.text("flameTier")) : "Come back tomorrow to keep it burning";
+				sub = c.flag("tierChanged") ? "Your flame grew to " + CelebrationText.pretty(c.text("flameTier")) : "Back tomorrow to keep it lit";
 				int met = state == null ? 0 : state.weekMet();
 				for (int i = 0; i < 7; i++)
 				{
@@ -1652,7 +1665,7 @@ final class CasinoScene
 				long minutes = CelebrationText.boostMinutes(c);
 				title = "Boost active";
 				sub = "2x Sparks for " + minutes + " min";
-				extra = "What you do yourself counts double";
+				extra = "Your own play counts double";
 				bit = false;
 				g.setStroke(new java.awt.BasicStroke(4f));
 				g.setColor(new Color(0x0E0C0B));
@@ -1683,7 +1696,7 @@ final class CasinoScene
 				minorArtFor(g, x, y);
 				title = CelebrationText.popupTitle(c, state);
 				sub = CelebrationText.subtitle(c, state);
-				extra = "Open the Rewards panel";
+				extra = sub != null && sub.contains("Rewards panel") ? null : "Open the Rewards panel";
 				bitPose = "wow";
 				break;
 			}

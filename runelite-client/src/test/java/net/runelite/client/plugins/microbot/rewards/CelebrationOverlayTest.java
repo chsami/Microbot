@@ -165,6 +165,7 @@ public class CelebrationOverlayTest
 	{
 		BufferedImage image = new BufferedImage(W, H, BufferedImage.TYPE_INT_ARGB);
 		Graphics2D g = image.createGraphics();
+		System.gc();
 		for (int i = 0; i < 20_000; i++)
 		{
 			overlay.render(g);

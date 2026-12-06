@@ -23,6 +23,7 @@ import javax.imageio.ImageIO;
 final class CasinoAtlas
 {
 	static final String DIR = "casino/";
+	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(CasinoAtlas.class);
 	static final double USE_2X = 1.05;
 	static final double MAX_UPSCALE = 1.25;
 	private static volatile CasinoAtlas shared;
@@ -70,6 +71,9 @@ final class CasinoAtlas
 	private final Map<String, BufferedImage> brand = new ConcurrentHashMap<>();
 	private volatile double worstUpscale;
 	private volatile String worstKey;
+	private volatile boolean failed;
+	private final java.util.Set<String> loading = ConcurrentHashMap.newKeySet();
+	private final java.util.List<Runnable> listeners = new java.util.concurrent.CopyOnWriteArrayList<>();
 
 	CasinoAtlas(JsonObject index)
 	{
@@ -173,6 +177,52 @@ final class CasinoAtlas
 		return pages.containsKey(page + "1") && pages.containsKey(page + "2");
 	}
 
+	boolean failed()
+	{
+		return failed;
+	}
+
+	boolean usable(String page)
+	{
+		return failed || pagesLoaded(page);
+	}
+
+	void loadAsync(String page)
+	{
+		if (usable(page) || !loading.add(page))
+		{
+			return;
+		}
+		Thread loader = new Thread(() ->
+		{
+			try
+			{
+				preload(page);
+			}
+			finally
+			{
+				loading.remove(page);
+				Runnable[] waiting = listeners.toArray(new Runnable[0]);
+				for (Runnable r : waiting)
+				{
+					r.run();
+				}
+			}
+		}, "microbot-rewards-art");
+		loader.setDaemon(true);
+		loader.start();
+	}
+
+	void onLoaded(Runnable r)
+	{
+		listeners.add(r);
+	}
+
+	void forget(Runnable r)
+	{
+		listeners.remove(r);
+	}
+
 	void preload(String page)
 	{
 		page(page, 1);
@@ -196,6 +246,11 @@ final class CasinoAtlas
 				found = file == null ? null : read(DIR + file);
 				if (found == null)
 				{
+					if (!failed)
+					{
+						failed = true;
+						log.warn("Rewards art page {} could not be read; drawing without it", id);
+					}
 					return null;
 				}
 				pages.put(id, found);
@@ -256,6 +311,13 @@ final class CasinoAtlas
 	void release()
 	{
 		cut.clear();
+	}
+
+	void releaseAll()
+	{
+		cut.clear();
+		pages.clear();
+		brand.clear();
 	}
 
 	int cached()

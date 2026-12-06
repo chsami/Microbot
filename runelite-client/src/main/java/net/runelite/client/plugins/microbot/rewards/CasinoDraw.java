@@ -176,6 +176,35 @@ final class CasinoDraw
 		{
 			return CasinoFonts.font(serif, weight, size, ls);
 		}
+
+		Text sized(double v)
+		{
+			Text t = new Text();
+			t.size = v;
+			t.weight = weight;
+			t.serif = serif;
+			t.fill = fill;
+			t.align = align;
+			t.ls = ls * v / Math.max(.01, size);
+			t.alpha = alpha;
+			t.shadow = shadow;
+			t.gold = gold;
+			return t;
+		}
+	}
+
+	static double shrunk(Graphics2D g, String s, double x, double y, double maxW, Text t, double minSize)
+	{
+		if (s == null || s.isEmpty())
+		{
+			return 0;
+		}
+		Text use = t;
+		while (use.size > minSize && measure(s, use) > maxW)
+		{
+			use = use.sized(Math.max(minSize, use.size - .5));
+		}
+		return text(g, fit(s, maxW, use), x, y, use);
 	}
 
 	static double measure(String s, Text t)

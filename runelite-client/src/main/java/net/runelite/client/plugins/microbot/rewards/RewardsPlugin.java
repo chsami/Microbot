@@ -198,7 +198,15 @@ public class RewardsPlugin extends Plugin
 		}
 		overlay = null;
 		chip = null;
-		CasinoAtlas.get().release();
+		SwingUtilities.invokeLater(() ->
+		{
+			if (section != null && !running)
+			{
+				section = null;
+				cloudPanel.setRewards(null);
+			}
+		});
+		CasinoAtlas.get().releaseAll();
 	}
 
 	Rectangle viewport()
@@ -754,6 +762,10 @@ public class RewardsPlugin extends Plugin
 
 	private void gated()
 	{
+		if (!running)
+		{
+			return;
+		}
 		forgetAccount();
 		current = null;
 		heldVersion = -1;
@@ -766,12 +778,28 @@ public class RewardsPlugin extends Plugin
 
 	private void unlinked()
 	{
-		gated();
+		if (!running)
+		{
+			return;
+		}
+		forgetAccount();
+		current = null;
+		heldVersion = -1;
+		if (chip != null)
+		{
+			chip.state(null);
+		}
 		SwingUtilities.invokeLater(() ->
 		{
-			if (running && current == null)
+			if (!running || current != null)
 			{
-				section().teaser();
+				return;
+			}
+			removePanel();
+			RewardsSection summary = section();
+			if (!summary.isTeaser())
+			{
+				summary.teaser();
 			}
 		});
 	}
@@ -852,24 +880,30 @@ public class RewardsPlugin extends Plugin
 	{
 		SwingUtilities.invokeLater(() ->
 		{
-			NavigationButton shown = button;
-			button = null;
-			if (shown != null)
-			{
-				clientToolbar.removeNavigation(shown);
-			}
-			RewardsPanel old = panel;
-			panel = null;
-			if (old != null)
-			{
-				old.stop();
-			}
-			if (section != null)
+			removePanel();
+			RewardsSection summary = section;
+			if (summary != null && !summary.isOff())
 			{
 				section = null;
 				cloudPanel.setRewards(null);
 			}
 		});
+	}
+
+	private void removePanel()
+	{
+		NavigationButton shown = button;
+		button = null;
+		if (shown != null)
+		{
+			clientToolbar.removeNavigation(shown);
+		}
+		RewardsPanel old = panel;
+		panel = null;
+		if (old != null)
+		{
+			old.stop();
+		}
 	}
 
 	private boolean panelShowing()
@@ -1032,7 +1066,7 @@ public class RewardsPlugin extends Plugin
 						release.cancel(false);
 					}
 					CelebrationOverlay shown = overlay;
-					release = shown == null ? null : ex.schedule(shown::release, RELEASE_SECONDS, TimeUnit.SECONDS);
+					release = shown == null ? null : ex.schedule(() -> shown.release(!panelShowing()), RELEASE_SECONDS, TimeUnit.SECONDS);
 					Instant due = queue.nextDue();
 					if (wake != null)
 					{

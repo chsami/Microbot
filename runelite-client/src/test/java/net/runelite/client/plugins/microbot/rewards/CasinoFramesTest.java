@@ -236,6 +236,7 @@ public class CasinoFramesTest
 		{
 			panel[0] = panel(s, 225, 2);
 			narrow[0] = panel(s, 205, 1);
+			panel(s, 252, 2);
 		});
 		ImageIO.write(panel[0], "png", out().resolve("panel-client-225@2x.png").toFile());
 		ImageIO.write(narrow[0], "png", out().resolve("panel-client-205.png").toFile());
@@ -274,8 +275,9 @@ public class CasinoFramesTest
 		JsonObject offers = new JsonObject();
 		offers.addProperty("streakReminder", true);
 		offered.add("offers", offers);
-		panel.show(RewardsState.parse(offered, board()));
 		panel.setSize(width, 1600);
+		panel.show(RewardsState.parse(offered, board()));
+		assertEquals("no reminder offer under 232 px", width >= RewardsPanel.WIDE, panel.reminderOffered());
 		layout(panel);
 		int height = Math.min(1600, panel.getPreferredSize().height + 20);
 		panel.setSize(width, height);
