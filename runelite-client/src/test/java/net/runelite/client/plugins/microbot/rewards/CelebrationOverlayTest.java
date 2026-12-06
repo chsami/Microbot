@@ -8,12 +8,14 @@ import static org.junit.Assert.assertTrue;
 
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
+import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.lang.management.ManagementFactory;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
+import javax.swing.JPanel;
 import org.junit.Test;
 
 public class CelebrationOverlayTest
@@ -166,7 +168,7 @@ public class CelebrationOverlayTest
 		BufferedImage image = new BufferedImage(W, H, BufferedImage.TYPE_INT_ARGB);
 		Graphics2D g = image.createGraphics();
 		System.gc();
-		for (int i = 0; i < 20_000; i++)
+		for (int i = 0; i < 300_000; i++)
 		{
 			overlay.render(g);
 		}
@@ -247,20 +249,107 @@ public class CelebrationOverlayTest
 		clock.addAndGet(100_000_000L);
 		frame();
 		assertTrue(overlay.playing());
-		assertFalse("a note is never skipped", overlay.skip());
+		assertFalse("a note never takes a click", overlay.press(W / 2, 60));
+		assertFalse("a note never takes a click", overlay.press(W / 2, H / 2));
 	}
 
 	@Test
-	public void aClickSkipsACelebrationOnlyAfterTheFirstMoment()
+	public void aMinorCardNeverTakesAClick()
 	{
 		offer(parsed("c1", "daily_goal", "client", 3, "2026-12-04T20:59:59Z", "{'sparks': 45, 'goal': 40}"));
 		frame();
-		assertFalse(overlay.skip());
 		clock.addAndGet(1_300_000_000L);
 		frame();
-		assertTrue(overlay.skip());
+		Rectangle card = overlay.scene().card;
+		assertFalse(overlay.press((int) card.getCenterX(), (int) card.getCenterY()));
+		assertTrue(overlay.playing());
+		assertEquals(List.of(), host.finished);
+	}
+
+	@Test
+	public void theFirstPressInsideTheCardShowsTheResultAndTheNextOneCloses()
+	{
+		offer(Celebration.chestOpen(RewardsFixtures.chest("wooden", "iron", true, "prisms", 25, "rare")));
+		frame();
+		clock.addAndGet(500_000_000L);
+		frame();
+		CasinoScene scene = overlay.scene();
+		assertEquals(CasinoScene.Size.MID, scene.size);
+		assertEquals(CelebrationText.casino("tapToFinish"), scene.hintShown);
+		Rectangle card = scene.card;
+		assertTrue("a press inside the card is taken", overlay.press((int) card.getCenterX(), (int) card.getCenterY()));
+		assertTrue(scene.jumped());
+		frame();
+		assertEquals(CelebrationText.casino("tapToClose"), scene.hintShown);
+		assertEquals("the result frame shows the stopped reel", CasinoScene.symbolOf("iron"), scene.reels[0]);
+		clock.addAndGet(1_100_000_000L);
+		frame();
+		assertTrue("the result holds for at least 1200 ms", overlay.playing());
+		assertEquals(List.of(), host.finished);
+		assertTrue("the second press inside the card closes", overlay.press((int) card.getCenterX(), (int) card.getCenterY()));
 		assertFalse(overlay.playing());
-		assertEquals(List.of("c1:FULL"), host.finished);
+		assertEquals(1, host.finished.size());
+	}
+
+	@Test
+	public void theResultFrameEndsByItselfAfterItsHold()
+	{
+		offer(Celebration.chestOpen(RewardsFixtures.chest("wooden", "wooden", false, "prisms", 10, "common")));
+		frame();
+		clock.addAndGet(200_000_000L);
+		frame();
+		Rectangle card = overlay.scene().card;
+		assertTrue(overlay.press((int) card.getCenterX(), (int) card.getCenterY()));
+		clock.addAndGet(1_150_000_000L);
+		frame();
+		assertTrue("still held at 1150 ms", overlay.playing());
+		clock.addAndGet(2_500_000_000L);
+		frame();
+		assertFalse("ends after the hold", overlay.playing());
+		assertEquals(1, host.finished.size());
+	}
+
+	@Test
+	public void aPressOutsideTheCardNeitherSkipsNorIsTaken()
+	{
+		offer(Celebration.chestOpen(RewardsFixtures.chest("wooden", "iron", true, "prisms", 25, "rare")));
+		frame();
+		clock.addAndGet(1_500_000_000L);
+		frame();
+		Rectangle card = overlay.scene().card;
+		assertTrue("the mid card leaves room around it: " + card, card.width < W && card.height < H);
+		assertFalse(overlay.press(3, 3));
+		assertFalse(overlay.press(W - 3, H - 3));
+		assertFalse(overlay.scene().jumped());
+		assertTrue(overlay.playing());
+		assertEquals(List.of(), host.finished);
+	}
+
+	@Test
+	public void theMouseListenerConsumesOnlyPressesInsideTheCard()
+	{
+		offer(Celebration.chestOpen(RewardsFixtures.chest("wooden", "iron", true, "prisms", 25, "rare")));
+		frame();
+		clock.addAndGet(300_000_000L);
+		frame();
+		RewardsPlugin.OverlayClicks clicks = new RewardsPlugin.OverlayClicks(() -> overlay);
+		JPanel source = new JPanel();
+		MouseEvent outside = clicks.mousePressed(mouse(source, MouseEvent.MOUSE_PRESSED, 3, 3));
+		assertFalse("a press outside the card reaches the game", outside.isConsumed());
+		assertFalse(clicks.mouseReleased(mouse(source, MouseEvent.MOUSE_RELEASED, 3, 3)).isConsumed());
+		Rectangle card = overlay.scene().card;
+		int x = (int) card.getCenterX();
+		int y = (int) card.getCenterY();
+		assertTrue("a press inside the card is consumed", clicks.mousePressed(mouse(source, MouseEvent.MOUSE_PRESSED, x, y)).isConsumed());
+		assertTrue("its release is consumed too", clicks.mouseReleased(mouse(source, MouseEvent.MOUSE_RELEASED, x, y)).isConsumed());
+		assertTrue(clicks.mouseClicked(mouse(source, MouseEvent.MOUSE_CLICKED, x, y)).isConsumed());
+		assertTrue("the first press shows the result", overlay.playing());
+		assertFalse("later presses outside the card are the game's again", clicks.mousePressed(mouse(source, MouseEvent.MOUSE_PRESSED, 3, 3)).isConsumed());
+	}
+
+	private static MouseEvent mouse(java.awt.Component source, int id, int x, int y)
+	{
+		return new MouseEvent(source, id, 0L, 0, x, y, 1, false, MouseEvent.BUTTON1);
 	}
 
 	@Test
@@ -343,7 +432,7 @@ public class CelebrationOverlayTest
 	}
 
 	@Test
-	public void aBigMomentCoversTheGameViewAndItsButtonOpensThePanel()
+	public void aBigMomentCoversTheGameViewAndHasNoButton()
 	{
 		offer(Celebration.chestOpen(RewardsFixtures.chest("gold", "prismatic", true, "prisms", 400, "legendary")));
 		frame();
@@ -351,12 +440,13 @@ public class CelebrationOverlayTest
 		clock.addAndGet(5_200_000_000L);
 		BufferedImage image = frame();
 		assertTrue("the backdrop dims the whole game view", (image.getRGB(4, 4) >>> 24) > 150);
-		Rectangle cta = overlay.scene().cta;
-		assertTrue("the Collect button is drawn: " + cta, cta.width > 100 && cta.height > 20);
-		assertTrue("the button sits inside the game view", new Rectangle(0, 0, W, H).contains(cta));
-		assertTrue(overlay.ctaHit(cta.x + cta.width / 2, cta.y + cta.height / 2));
-		assertFalse(overlay.ctaHit(2, 2));
-		assertTrue("a click on the button still only skips, it is never consumed", overlay.skip());
+		CasinoScene scene = overlay.scene();
+		assertTrue("a hint line, not a button: " + scene.hintShown, scene.hintShown != null && scene.hintShown.startsWith("Click to"));
+		Rectangle card = scene.card;
+		assertTrue("the card sits inside the game view: " + card, new Rectangle(0, 0, W, H).contains(card));
+		assertTrue("the stage leaves a strip above it: " + card, card.y > 4);
+		assertFalse("outside the stage nothing is taken", overlay.press(W / 2, 2));
+		assertTrue(overlay.press((int) card.getCenterX(), (int) card.getCenterY()));
 	}
 
 	@Test

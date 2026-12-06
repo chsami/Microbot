@@ -17,7 +17,7 @@ public class RewardsTokensTest
 	@Test
 	public void theCopyIsVersionFourWithTheCasinoBlock()
 	{
-		assertEquals("4", tokens.version());
+		assertEquals("5", tokens.version());
 		assertEquals(7.0, tokens.num(7, "no", "such", "path"), 0);
 		assertNotNull(tokens.at("casino", "moments", "chest_open:legendary", "timeline"));
 		assertEquals(6400, (int) tokens.num("casino", "moments", "chest_open:legendary", "durationMs"));
@@ -93,8 +93,9 @@ public class RewardsTokensTest
 		{
 			assertTrue(league, atlas.has("badge." + league) && atlas.has("badge." + league + ".s"));
 		}
-		for (String symbol : CasinoScene.STRIP)
+		for (String tier : CasinoScene.TIERS)
 		{
+			String symbol = CasinoScene.symbolOf(tier);
 			assertTrue(symbol, atlas.has("sym." + symbol) && atlas.has("sym." + symbol + ".blur"));
 		}
 		for (String pose : new String[]{"idle", "cheer", "wow", "sad", "worried", "sleepy", "wave"})

@@ -276,11 +276,30 @@ final class CasinoDraw
 		return middle + (m.getAscent() - m.getDescent()) / 2.0;
 	}
 
+	static volatile double smallestText = Double.MAX_VALUE;
+	static volatile String smallestRun;
+
+	static void resetSmallestText()
+	{
+		smallestText = Double.MAX_VALUE;
+		smallestRun = null;
+	}
+
 	static double text(Graphics2D g, String s, double x, double y, Text t)
 	{
 		if (s == null || s.isEmpty() || t.alpha <= 0)
 		{
 			return 0;
+		}
+		if (t.alpha > .05 && !s.trim().isEmpty())
+		{
+			AffineTransform m = g.getTransform();
+			double shown = t.size * Math.hypot(m.getScaleX(), m.getShearY());
+			if (shown < smallestText)
+			{
+				smallestText = shown;
+				smallestRun = s;
+			}
 		}
 		Font font = t.font();
 		double w = font.getStringBounds(s, FRC).getWidth();
@@ -955,6 +974,11 @@ final class CasinoDraw
 
 	static void rankRow(Graphics2D g, double x, double y, double w, int rank, String name, long v, boolean you, double fs)
 	{
+		rankRow(g, x, y, w, rank, name, v, you, false, fs);
+	}
+
+	static void rankRow(Graphics2D g, double x, double y, double w, int rank, String name, long v, boolean you, boolean pacer, double fs)
+	{
 		double rh = fs * 1.9;
 		if (you)
 		{
@@ -968,18 +992,40 @@ final class CasinoDraw
 		if (rank >= 1 && rank <= 3)
 		{
 			rankChip(g, x + cr + 5, y, cr, RANK[rank - 1]);
-			text(g, String.valueOf(rank), x + cr + 5, y + .5, Text.of(fs * .8, 900, INK));
+			text(g, String.valueOf(rank), x + cr + 5, y + .5, Text.of(Math.max(10, fs * .8), 900, INK));
 		}
 		else
 		{
-			text(g, String.valueOf(rank), x + cr + 5, y + .5, Text.of(fs * .95, 700, FADED));
+			text(g, String.valueOf(rank), x + cr + 5, y + .5, Text.of(Math.max(10, fs * .95), 700, FADED));
 		}
 		double nameX = x + cr * 2 + 12;
 		double valueW = measure(String.valueOf(v), Text.of(fs, 700, TEXT));
-		Text nt = Text.of(fs, you ? 900 : 600, you ? GOLD : TEXT).left();
-		text(g, fit(name, w - (nameX - x) - valueW - 26, nt), nameX, y + .5, nt);
+		double right = x + w - valueW - 26;
+		if (pacer)
+		{
+			atlas().drawGrey(g, "bit.classic.idle.s", nameX + 6, y + 1, .42, .6);
+			nameX += 15;
+			String chip = pacerChip();
+			Text ct = Text.of(10, 800, MUTED);
+			double cw = measure(chip, ct) + 8;
+			right -= cw + 4;
+			g.setColor(new Color(0x2E2B28));
+			g.fill(rr(right + 2, y - 7, cw, 14, 3));
+			g.setStroke(new BasicStroke(1f));
+			g.setColor(new Color(0x55504A));
+			g.draw(rr(right + 2, y - 7, cw, 14, 3));
+			text(g, chip, right + 2 + cw / 2, y + .5, ct);
+		}
+		Text nt = Text.of(fs, you ? 900 : 600, you ? GOLD : pacer ? MUTED : TEXT).left();
+		text(g, fit(name, right - nameX, nt), nameX, y + .5, nt);
 		atlas().draw(g, "spark.s", x + w - valueW - 16, y, fs / 17);
 		text(g, String.valueOf(v), x + w - 6, y + .5, Text.of(fs, 700, you ? SPARK_GOLD : TEXT).right());
+	}
+
+	static String pacerChip()
+	{
+		String chip = RewardsTokens.get().str("casino", "copy", "strings", "pacerChip");
+		return chip == null ? "PACER" : chip;
 	}
 
 	static void brushHeading(Graphics2D g, String s, double x, double y, double size, double ls, double brushW)

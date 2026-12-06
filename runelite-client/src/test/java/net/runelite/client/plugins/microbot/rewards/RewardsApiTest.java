@@ -105,6 +105,7 @@ public class RewardsApiTest
 		RewardsApi.Failure conflict = fails(() -> client.openChest("ch_12"));
 		assertEquals("not_available", conflict.errorCode);
 		assertTrue(calls.get(1), calls.get(1).startsWith("POST https://microbot.cloud/api/rewards/chests/ch_12/open"));
+		assertTrue("the open says where it came from: " + calls.get(1), calls.get(1).endsWith("{\"source\":\"client\"}"));
 		assertEquals(60, RewardsApi.retryAfter("soon"));
 		assertEquals("Chests can't be opened yet", RewardsPlugin.chestFailure("not_available"));
 	}
@@ -136,8 +137,9 @@ public class RewardsApiTest
 	@Test
 	public void theChestBonusAndTheFreeEarnBackShow()
 	{
-		assertEquals("Spark Boost · 30 min + 40 Prisms", CelebrationText.reward(RewardsFixtures.json("{'reward': {'kind': 'boost', 'amount': 30, 'bonusPrisms': 40}}")));
-		assertEquals("Streak Freeze", CelebrationText.reward(RewardsFixtures.json("{'reward': {'kind': 'freeze', 'amount': 1, 'bonusPrisms': 0}}")));
+		JsonObject boost = RewardsFixtures.json("{'tier': 'iron', 'finalTier': 'iron', 'reward': {'kind': 'boost', 'amount': 30, 'bonusPrisms': 40}}");
+		assertEquals("Spark Boost · 30 min", CelebrationText.rewardPill(boost));
+		assertTrue(CelebrationText.chestNote(boost), CelebrationText.chestNote(boost).startsWith("Spark Boost · 30 min · ") && CelebrationText.chestNote(boost).contains("40"));
 		RewardsState open = RewardsState.parse(RewardsFixtures.json("{'enabled': true, 'stateVersion': 3, 'streak': {'current': 1, 'repair': "
 			+ "{'until': '2026-12-06T23:00:00Z', 'costPrisms': 300, 'lostStreak': 23, 'earnBack': {'goalMet': true, 'questsDone': 1, 'available': true}}}}"));
 		assertTrue(open.repair.earnBackAvailable);
@@ -171,7 +173,7 @@ public class RewardsApiTest
 		assertTrue(RewardsSection.tooltip(s).contains("Prisms: 340"));
 		assertTrue(RewardsPanel.checkinDone(s));
 		assertFalse(RewardsPanel.checkinDone(none));
-		assertEquals("Your streak needs 15 more Sparks today: check in or switch a script on yourself", RewardsPlugin.riskNote(s));
+		assertEquals("Your 23-day streak is at risk · 15 more Sparks today keeps it", CelebrationText.atRiskToast(s));
 		section.off();
 		assertTrue(section.isOff());
 		BufferedImage offImage = new BufferedImage(RewardsPanel.WIDTH, RewardsSection.HEIGHT, BufferedImage.TYPE_INT_ARGB);

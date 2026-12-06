@@ -64,10 +64,14 @@ final class CasinoSound
 			{
 				cue = cue.replace("<rarity>", rarity);
 			}
-			if (synthesised(cue))
+			if (synthesised(cue) && !"nudge".equals(cue))
 			{
 				out.add(cue);
 			}
+		}
+		if (Celebration.CHEST_OPEN.equals(c.kind) && CelebrationText.upgraded(c.data) && !out.contains("stamp"))
+		{
+			out.add("stamp");
 		}
 		return out;
 	}
@@ -87,7 +91,6 @@ final class CasinoSound
 			case "counterTick":
 			case "stamp":
 			case "reelStop":
-			case "nudge":
 			case "wheelLand":
 				return true;
 			default:
@@ -105,9 +108,11 @@ final class CasinoSound
 			case "lidPop":
 				return (int) scene.at("chest.lid", 0);
 			case "reelStop":
-			case "nudge":
 				int[] stops = scene.stops();
 				return Celebration.CHEST_OPEN.equals(scene.c.kind) ? stops[stops.length - 1] : 0;
+			case "stamp":
+				int[] last = scene.stops();
+				return Celebration.CHEST_OPEN.equals(scene.c.kind) ? last[last.length - 1] + CasinoScene.STAMP_AFTER_MS : 0;
 			case "flap":
 				return (int) scene.at("flaps.count", 0);
 			case "counterTick":
@@ -195,10 +200,6 @@ final class CasinoSound
 			case "reelStop":
 				tone(out, at, 120, 90, 2, .7, 0);
 				noise(out, at, 15, noise, .4);
-				break;
-			case "nudge":
-				tone(out, at, 1400, 40, 2, .4, 1);
-				tone(out, at + ms(50), 1400 * Math.pow(2, 1 / 12.0), 40, 2, .4, 1);
 				break;
 			default:
 				stinger(out, at, cue.substring("stinger.".length()));

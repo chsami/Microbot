@@ -4,9 +4,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 final class CelebrationQueue
@@ -36,6 +38,7 @@ final class CelebrationQueue
 
 	private final List<Entry> queued = new ArrayList<>();
 	private final Set<String> done = new LinkedHashSet<>();
+	private final Map<String, Long> takenVersions = new HashMap<>();
 	private int inARow;
 
 	synchronized void offer(Collection<Celebration> celebrations, long version, Instant now)
@@ -121,8 +124,20 @@ final class CelebrationQueue
 		}
 		queued.remove(best);
 		remember(best.celebration.id);
+		takenVersions.put(best.celebration.id, best.version);
 		inARow++;
 		return best.celebration;
+	}
+
+	synchronized void putBack(Celebration c, Instant now)
+	{
+		done.remove(c.id);
+		Long version = takenVersions.remove(c.id);
+		if (!contains(c.id))
+		{
+			queued.add(0, new Entry(c, now, version == null ? Long.MIN_VALUE : version));
+		}
+		inARow = Math.max(0, inARow - 1);
 	}
 
 	synchronized List<Celebration> collapseIfTooMany(Instant now)
@@ -152,6 +167,7 @@ final class CelebrationQueue
 	synchronized void clear()
 	{
 		queued.clear();
+		takenVersions.clear();
 		inARow = 0;
 	}
 
@@ -168,6 +184,7 @@ final class CelebrationQueue
 		{
 			String oldest = done.iterator().next();
 			done.remove(oldest);
+			takenVersions.remove(oldest);
 		}
 	}
 

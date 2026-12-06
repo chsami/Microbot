@@ -1,5 +1,5 @@
 {
-  "version": "4",
+  "version": "5",
   "light": "top-left; highlights on top/left edges, shade bottom/right, drop shadow offset (0, 2) blur 4 rgba(0,0,0,.35)",
   "color": {
     "spark": "#FFC83D",
@@ -1292,7 +1292,7 @@
       "text": "ink",
       "font": 12,
       "value": "{to} days! Next: {next}-day {reward}",
-      "rewards": {"3": "Wooden chest + Freeze", "7": "Iron chest + Freeze", "30": "Gold chest", "100": "Gold chest", "365": "Prismatic chest"},
+      "rewards": {"3": "Wooden chest + Freeze", "7": "Iron chest + Freeze", "14": "Gold chest", "30": "Prismatic chest + title", "50": "Gold chest + 50 Prisms", "100": "Prismatic chest + frame", "150": "Gold chest + 100 Prisms", "200": "Gold chest + 100 Prisms", "250": "Gold chest + 100 Prisms", "365": "2 Prismatic chests + title"},
       "inMs": [1700, 1950],
       "ease": "outBack",
       "fromDy": 10
@@ -2708,7 +2708,7 @@
     }
   },
   "casino": {
-    "note": "Casino x Microbot restyle (C0, 2026-12-06). Replaces the osrs block (PLAN 3.7) on every surface; v2 kinds, queue, dismiss, origin and gating rules stay. Where casino and a v2/v3 key disagree, casino wins. Art comes from the shared atlas (atlas.*); everything in \"live\" is drawn by each surface from these numbers. Reference renders: shots/casino-reference/. Source renderer: casino/ (base.js + art.js + atlas.js build the atlas; refs.js draws the references from the atlas).",
+    "note": "Casino x Microbot restyle (C0, 2026-12-06). Replaces the osrs block (PLAN 3.7) on every surface; v2 kinds, queue, dismiss, origin and gating rules stay. Where casino and a v2/v3 key disagree, casino wins. Art comes from the shared atlas (atlas.*); everything in \"live\" is drawn by each surface from these numbers. Reference renders: shots/casino-reference/. Source renderer: casino/ (base.js + art.js + atlas.js build the atlas; refs.js draws the references from the atlas). C1 v5 (2026-12-06): casino.copy.strings is the one shared copy table, casino.milestones the streak milestone table, casino.honesty the honesty rules (PLAN 3.9); honesty wins over reel, wheel and sound.",
     "source": {
       "approved": "styles/A2-casino-microbot (user 2026-12-06: casino look and feel with the Microbot theme)",
       "brand": "Microbot-Dashboard app/assets/theme.css + public/theme/*",
@@ -2797,12 +2797,12 @@
         "unrankedHint": "Earn Sparks on a day you play yourself to be ranked",
         "streakLost": "{n}-day streak ended",
         "repairUntil": "Repair it until {day} {time}",
-        "repairBtn": "Repair · 300",
+        "repairBtn": "Repair · 300 Prisms",
         "earnBackBtn": "Earn it back free",
         "streakRepaired": "{n}-day streak restored",
         "freezeUsed": "Streak Freeze used",
         "freezeSub": "Your {n}-day streak is safe · {k} left",
-        "boost": "Boost active",
+        "boost": "Spark Boost",
         "boostSub": "2x Sparks for {mm:ss}",
         "questDone": "Quest complete",
         "questSub": "{title} · {Tier} chest ready",
@@ -2818,8 +2818,213 @@
         },
         "teaserDashboard": {
           "title": "Daily streaks, chests and weekly leagues",
-          "body": "Sign in to keep your streak and open chests."
-        }
+          "body": "Sign in or sign up to start a streak and open chests."
+        },
+        "productName": "Microbot Rewards",
+        "rewardsPage": "Rewards page",
+        "openRewardsPage": {
+          "dashboard": "Open the Rewards page",
+          "other": "Open the Rewards page on the dashboard"
+        },
+        "rewardsPanel": "Rewards panel",
+        "chipName": "Rewards bar",
+        "chipSetting": {
+          "dashboard": "Show the Rewards bar in the top bar",
+          "game": "Show the Rewards bar in the game"
+        },
+        "pages": {
+          "dashboard": "Dashboard",
+          "clients": "Clients",
+          "progress": "Progress",
+          "rewards": "Rewards",
+          "alerts": "Bot Alerts",
+          "reports": "My reports",
+          "bans": "Ban stats",
+          "account": "Account",
+          "whats-new": "What's new",
+          "billing": "Subscription",
+          "mouse-sessions": "My sessions",
+          "mouse-sessions/profiles": "My profiles",
+          "assistant": "AI assistant",
+          "chat": "Chat"
+        },
+        "boostTitle": "Spark Boost",
+        "boostLeft": "2x Sparks · {mm:ss} left",
+        "boostReward": "Spark Boost · {n} min",
+        "boostChip": "2x",
+        "freezeName": "Streak Freeze",
+        "freezeCount": {
+          "one": "1 Streak Freeze",
+          "other": "{k} Streak Freezes"
+        },
+        "freezeShort": "{k}/{max}",
+        "freezeTooltip": "Streak Freezes: {k} of {max}. One is used for you on a missed day.",
+        "freezeUsedTitle": "Streak Freeze used",
+        "freezeUsedSub": "Your {n}-day streak is safe · {k} left",
+        "repairedRibbon": "STREAK SAVED",
+        "repairedTitle": "{n}-day streak restored",
+        "repairedHow": {
+          "prisms": "Repaired with 300 Prisms",
+          "earnBack": "Earned back free"
+        },
+        "repairShopName": "Streak Repair",
+        "repairButton": "Repair · {price} Prisms",
+        "repairDeadline": "Repair it until {day} {time}",
+        "earnBackButton": "Earn it back free",
+        "earnBackUsed": {
+          "one": "Free earn-back used · back in 1 day",
+          "other": "Free earn-back used · back in {n} days"
+        },
+        "reminderTime": "{time}",
+        "reminderOffer": "Remind me at {time} if my streak is at risk",
+        "reminderOfferShort": "Remind me at {time}",
+        "reminderOfferDismiss": "Not now",
+        "reminderOn": "Streak reminder on · {time}",
+        "chestResult": "{Tier} chest · {Rarity} reward",
+        "chestResultUpgraded": "{Tier} chest · upgraded from {From}",
+        "chestResultWelcome": "Welcome chest · a gift to start you off",
+        "chestBonus": "+{n} bonus Prisms",
+        "rewardPill": {
+          "prisms": "+{n} Prisms",
+          "boost": "Spark Boost · {n} min",
+          "freeze": "Streak Freeze",
+          "freezeFull": "+60 Prisms · Streak Freezes full",
+          "cosmetic": "{Item}"
+        },
+        "rarityReward": "{Rarity} reward",
+        "welcomeChest": "Welcome chest",
+        "welcomeChestSub": "Gold chest · your first chest is always Gold",
+        "freeLine": "Free reward, no purchase",
+        "oddsLink": "Drop rates",
+        "oddsTitle": "What's inside each chest",
+        "oddsRow": "{reward} · {pct}%",
+        "oddsCosmetic": "A {rarities} cosmetic you don't own yet",
+        "oddsUpgrade": "Upgrade to the next tier: {normal}% ({boosted}% for the Gold chest of a day with all 3 quests done). Prismatic chests can't upgrade.",
+        "oddsWelcome": "Your first chest is the Welcome chest: always a Gold chest with 25 Prisms.",
+        "oddsFreezeFull": "A Streak Freeze while you hold 2 becomes 60 Prisms.",
+        "selfHintTitle": "Waiting for you: do one thing yourself today",
+        "selfHint": {
+          "dashboard": "Check in or open a dashboard page yourself so today counts",
+          "client": "Check in or start a script yourself so today counts",
+          "loader": "Check in or start a script yourself so today counts",
+          "emulator": "Play the Emulator for a minute so today counts"
+        },
+        "pendingChests": {
+          "one": "1 quest chest waits for you",
+          "other": "{n} quest chests wait for you"
+        },
+        "streakNeedsYou": "Play yourself today so today counts for your streak",
+        "moreRewards": {
+          "one": "1 more reward today · details in the {place}",
+          "other": "{n} more rewards today · details in the {place}"
+        },
+        "moreRewardsPlace": {
+          "dashboard": "Rewards page",
+          "emulator": "Rewards panel",
+          "loader": "Rewards panel",
+          "client": "Rewards panel"
+        },
+        "sourceNames": {
+          "dashboard": "Dashboard",
+          "emulator": "Emulator",
+          "loader": "Loader",
+          "client": "Microbot client",
+          "automation": "Bots running alone",
+          "system": "Quests and bonuses"
+        },
+        "capNames": {
+          "human": "Check-ins, page visits and script starts",
+          "emulator": "Emulator play",
+          "automation": "Bots running alone",
+          "mouse": "Mouse sessions",
+          "encounter": "Recorded boss runs"
+        },
+        "capsTitle": "Still to earn today",
+        "capLine": "{source}: {n} more Sparks today",
+        "botsNote": "Bots running alone earn up to 30 Sparks a day",
+        "prismReasons": {
+          "welcome": "Welcome gift",
+          "admin": "Gift from the Microbot team",
+          "chest": "From a chest",
+          "achievement": "Achievement reward",
+          "league": "League reward",
+          "milestone": "Streak milestone"
+        },
+        "communityName": "Community quest",
+        "fuelButton": "Add {sparks} Sparks · {price} Prisms",
+        "fuelTooltip": "Spend {price} Prisms to add {sparks} Sparks to this week's Community quest. Once a week; it doesn't count for your goal or league.",
+        "fuelDone": "You fuelled the Community quest this week (+{sparks} Sparks)",
+        "promotionLine": "Promotion line: {n} Sparks · you {mine}",
+        "titleNames": {
+          "title_rookie": "the Rookie",
+          "title_consistent": "the Consistent",
+          "title_collector": "the Collector",
+          "title_unwavering": "the Unwavering",
+          "title_pacer_breaker": "Pacer Breaker",
+          "title_month_snowfall": "the Snowbound",
+          "title_month_snowfall_holder": "Snowfall Champion",
+          "title_month_thaw": "the Thawborn",
+          "title_month_thaw_holder": "Thaw Champion",
+          "title_month_sprout": "the Sprouting",
+          "title_month_sprout_holder": "Sprout Champion",
+          "title_month_tide": "the Tidecaller",
+          "title_month_tide_holder": "Tide Champion",
+          "title_month_gale": "the Galeborn",
+          "title_month_gale_holder": "Gale Champion",
+          "title_month_ash": "the Ashwalker",
+          "title_month_ash_holder": "Ash Champion"
+        },
+        "atRiskChip": "Streak at risk · {k} more Sparks today",
+        "atRiskBotsOnly": "Bots alone don't keep your streak: check in",
+        "atRiskToastTitle": "Your {n}-day streak is at risk",
+        "atRiskToastSub": "{k} more Sparks today keeps it",
+        "pacerChip": "PACER",
+        "pacerExplainer": "Pacers are pace-setters, not real users",
+        "pacerTooltip": "Pace-setter, not a real user",
+        "milestoneNext": "Next: {next}-day {reward}",
+        "milestoneNextShort": "{reward} at day {next}",
+        "milestoneNextTiny": "{Tier} at {next}",
+        "milestoneReward": "{reward}",
+        "celebrationsOff": "Off: no animations; chest results show as a small card",
+        "tapToFinish": "Click to see the result",
+        "tapToClose": "Click to close · more in the Rewards panel",
+        "earnApp": "on any Microbot app",
+        "earnBackHow": "Free: reach your goal and finish all 3 quests on one day before then (once every 30 days)"
+      },
+      "note": "C1 v5 (2026-12-06): every repeated user-facing label on every surface comes from casino.copy.strings; no surface keeps its own copy of these words. {x} placeholders are filled by the surface; {Tier}/{From}/{Rarity}/{Month}/{Next}/{Badge} are capitalised display names. Objects with one/other are plural forms (one when n == 1). Server copy (quest titles, nextUp.label, shop item names, pacer names and pacerLabel) is shown as is. Spelling: UK (fuelled, colour).",
+      "rules": {
+        "freezeShort": "always icon.snowflake + freezeShort; tooltip freezeTooltip; never unlabelled pips",
+        "repaired": "\"Streak saved\" and the STREAK SAVED ribbon belong to streak_repaired only; freeze_used always says freezeUsedTitle",
+        "repairDeadline": "{day} {time} = the last local minute of the window in the profile tz: repair.until (or streak_lost.repairUntil) minus 1 minute; {day} = short weekday in the surface locale (\"Sun\"), {time} formatted like reminderTime (\"23:59\" / \"11:59 PM\"). One verb: until. Never \"before\", \"by\" or 00:00.",
+        "reminderTime": "{time} = 20:00 local formatted by the surface in the user's locale: dashboard/Emulator Intl.DateTimeFormat(undefined, {hour: 'numeric', minute: '2-digit'}); Java DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT) with Locale.getDefault(). Never a hard-coded \"8 PM\" or \"20:00\".",
+        "rewardPill": "the pill holds only the reward itself; bonus Prisms (Prismatic boost/freeze rows) go in the sub line as chestBonus; shrink to 10 px before any ellipsis",
+        "rarity": "rarity is always \"{Rarity} reward\" (ribbon words stay); never \"{Rarity} chest\"",
+        "oddsLink": "the label is \"Drop rates\" (the word odds is banned in copy; the route name /odds is code). Shown on every chest reveal (mid and big, also reduced and the Off minor card) next to freeLine, and in help/How Rewards work. Opens the drop-rate sheet from GET /api/rewards/odds.",
+        "selfHint": "one line under the quests / goal when any quest is pendingHuman or today.humanSeen is false; colour gold/amber (casino.palette spark or amber), never red; replaces \"Check in to count it\", \"Play yourself to unlock\", \"do anything yourself\"",
+        "sources": "bySource keys use sourceNames, capsLeft keys use capNames; never show automation, system, encounter, mouse, human, caps or surface as words",
+        "titleNames": "prefer the shop/API item name; this table (copied from Microbot-Api RewardsCatalog.Cosmetics @ d82c4b5) is the fallback for surfaces without /shop; an unknown key shows the key without its title_ prefix",
+        "atRisk": "after 20:00 local with streak.today pending: the toast plays only when settings.streakReminder is on (at most once a day); otherwise only the amber chip state (amber pulse ring on the Rewards bar + atRiskChip as its tooltip/popover/panel line). Never \"switch a script on\" copy.",
+        "pacer": "pacer rows: name as sent (already \"Pacer · X\", never add a prefix), PACER chip (iron, muted text), grey Bit glyph (grayscale 1, opacity .6 / Java the lost grey), tooltip = member.pacerLabel or pacerTooltip; pacerExplainer once under every league table or board list that shows a pacer, on every surface incl. the classic client",
+        "milestone": "{reward} = casino.milestones row short (pill in pills/callouts) for streak.nextMilestone; {Tier} = its chest tier; no surface keeps its own milestone table",
+        "overlayHint": "Java overlays (Loader, classic client) draw no buttons: big/mid moments show one hint line at the CTA slot, tapToFinish while animating and tapToClose on the final frame",
+        "pages": "keys = dashboard.page_view page values and routes; values = the dashboard menu labels (Microbot-Dashboard app/layouts/default.vue, app/utils/breadcrumbs.ts @ 5558e2d). My sessions sits under the Emulator menu section and shows only with Mouse Lab access."
+      },
+      "chat": {
+        "rule": "Loader and the classic client add no lines to the real game chat. Only the Emulator (its own game) keeps one GAMEMESSAGE per minor moment, from these templates, colours goal #FFD36A and streak #FF8A1A, starting with the lead. Never \"Congratulations, you have\" phrasing. {week} = \"week 49\", tiers capitalised.",
+        "lead": "Rewards: ",
+        "daily_goal": "daily goal met · {sparks}/{goal} Sparks.",
+        "streak_extended": "{to}-day streak.",
+        "streak_milestone": "{days}-day milestone reached.",
+        "quest_complete": "quest complete · {title}. {Tier} chest ready.",
+        "chest_open": "{Tier} chest opened · {reward}.",
+        "achievement_tier": "achievement {title}.",
+        "freeze_used": "a Streak Freeze kept your {streak}-day streak · {freezesLeft} left.",
+        "streak_lost": "your streak ended. Repair it until {day} {time}.",
+        "league_result": "{week}: #{rank} in the {Tier} League.",
+        "boost_started": "Spark Boost · 2x Sparks for {minutes} min.",
+        "prism_rain": "+{amount} Prisms.",
+        "monthly_badge": "{Month} badge · {Badge}.",
+        "month_recap": "your {Month} recap is ready."
       }
     },
     "palette": {
@@ -5343,15 +5548,15 @@
         "bits@2x": "casino-bits@2x.png"
       },
       "kb": {
-        "core@1x": 298,
-        "core@2x": 956,
+        "core@1x": 293,
+        "core@2x": 954,
         "bits@1x": 49,
         "bits@2x": 122
       },
       "brandKb": 37,
       "fontsKb": 196,
       "indexKb": 39,
-      "totalKb": 1501,
+      "totalKb": 1494,
       "perSurface": {
         "dashboard": "core@1x on dpr < 1.5, core@2x otherwise; bits@<k>x when a colourway is equipped; HiDPI heroes per dashboardHiDpi",
         "emulator": "core@1x when the layout scale <= 1 and core@2x above; bits on demand",
@@ -5411,6 +5616,159 @@
         "wheel",
         "word"
       ]
+    },
+    "milestones": {
+      "source": "Microbot-Api MicrobotApi/Services/Rewards/RewardsCatalog.cs MilestoneFor + Milestones @ d82c4b5 (verified 2026-12-06); docs/rewards.md",
+      "rule": "streak.nextMilestone picks the row; rows after 365 repeat every 100 days. A milestone freeze while 2 are held arrives as 60 Prisms. No surface keeps its own table; dailyCard.callout.rewards is filled from these pill strings.",
+      "list": [
+        {
+          "days": 3,
+          "chest": "wooden",
+          "chests": 1,
+          "freezes": 1,
+          "prisms": 0,
+          "item": null,
+          "short": "Wooden chest + Streak Freeze",
+          "pill": "Wooden chest + Freeze"
+        },
+        {
+          "days": 7,
+          "chest": "iron",
+          "chests": 1,
+          "freezes": 1,
+          "prisms": 0,
+          "item": null,
+          "short": "Iron chest + Streak Freeze",
+          "pill": "Iron chest + Freeze"
+        },
+        {
+          "days": 14,
+          "chest": "gold",
+          "chests": 1,
+          "freezes": 0,
+          "prisms": 0,
+          "item": null,
+          "short": "Gold chest",
+          "pill": "Gold chest"
+        },
+        {
+          "days": 30,
+          "chest": "prismatic",
+          "chests": 1,
+          "freezes": 0,
+          "prisms": 0,
+          "item": "title_consistent",
+          "short": "Prismatic chest + title the Consistent",
+          "pill": "Prismatic chest + title"
+        },
+        {
+          "days": 50,
+          "chest": "gold",
+          "chests": 1,
+          "freezes": 0,
+          "prisms": 50,
+          "item": null,
+          "short": "Gold chest + 50 Prisms",
+          "pill": "Gold chest + 50 Prisms"
+        },
+        {
+          "days": 100,
+          "chest": "prismatic",
+          "chests": 1,
+          "freezes": 0,
+          "prisms": 0,
+          "item": "frame_century",
+          "short": "Prismatic chest + Century frame",
+          "pill": "Prismatic chest + frame"
+        },
+        {
+          "days": 150,
+          "chest": "gold",
+          "chests": 1,
+          "freezes": 0,
+          "prisms": 100,
+          "item": null,
+          "short": "Gold chest + 100 Prisms",
+          "pill": "Gold chest + 100 Prisms"
+        },
+        {
+          "days": 200,
+          "chest": "gold",
+          "chests": 1,
+          "freezes": 0,
+          "prisms": 100,
+          "item": null,
+          "short": "Gold chest + 100 Prisms",
+          "pill": "Gold chest + 100 Prisms"
+        },
+        {
+          "days": 250,
+          "chest": "gold",
+          "chests": 1,
+          "freezes": 0,
+          "prisms": 100,
+          "item": null,
+          "short": "Gold chest + 100 Prisms",
+          "pill": "Gold chest + 100 Prisms"
+        },
+        {
+          "days": 365,
+          "chest": "prismatic",
+          "chests": 2,
+          "freezes": 0,
+          "prisms": 0,
+          "item": "title_unwavering",
+          "short": "2 Prismatic chests + title the Unwavering",
+          "pill": "2 Prismatic chests + title"
+        }
+      ],
+      "after365": {
+        "every": 100,
+        "chest": "prismatic",
+        "chests": 1,
+        "freezes": 0,
+        "prisms": 0,
+        "item": null,
+        "short": "Prismatic chest",
+        "pill": "Prismatic chest"
+      }
+    },
+    "honesty": {
+      "note": "C1 (2026-12-06, user \"Go\" on REVIEW-CASINO-SUMMARY decisions 1-3, 5). Where honesty and casino.reel, casino.wheel, casino.sound or the v4 copy disagree, honesty wins (PLAN 3.9).",
+      "reel": {
+        "stopsOn": "every reel lands on symbolByTier[chest.finalTier]; nothing else is ever under the payline at a stop",
+        "strip": "per chest, the strip holds only that symbol and blank stone cells: [S, blank, blank] repeated (blank = the stone with no symbol); the 12-symbol casino.reel.strip is not used",
+        "nudgeMs": 0,
+        "upgradeBeat": "when chest.upgraded and not chest.welcome: after the last stop + 300 ms the UPGRADE stamp (copy.strings.upgrade \"UPGRADE · {From} → {To}\") drops onto the payline, 200 ms outBack, cue stamp; the reels do not move again",
+        "welcome": "chest.welcome: the reels land on the gold symbol, no upgrade beat, no UPGRADE line; title welcomeChest, sub welcomeChestSub",
+        "sound": "remove the nudge cue from every byMoment list; the upgrade beat uses stamp"
+      },
+      "wheel": {
+        "segments": [
+          "flame +1",
+          "blank",
+          "blank",
+          "blank",
+          "blank",
+          "blank",
+          "blank",
+          "blank"
+        ],
+        "face": "wheel.face (atlas v5): segment 0 is the hot flame +1 wedge; the other 7 are plain crimson/charcoal wedges with no symbol. No Prism, coin or Spark wedge.",
+        "rule": "lands on segment 0 as before; the only thing the wheel ever shows is the day just earned"
+      },
+      "reveal": {
+        "freeLine": "freeLine + oddsLink under the CHEST REVEAL ribbon (big) or the tier line (mid, reduced, Off minor card); body 600 11 u faded, never under 10 px on screen",
+        "odds": "the drop-rate sheet is built from GET /api/rewards/odds (CONTRACT); surfaces never keep their own rate table"
+      },
+      "overlayClicks": {
+        "rule": "Loader + classic client big/mid moments: a press inside the card (the slots box) is consumed and never reaches the game; the first press jumps to the final frame, which then holds at least 1200 ms; the next press inside the card closes and acks. Presses outside the card are not consumed, do not skip, and reach the game. No drawn buttons on Java overlays (hint line only, copy tapToFinish / tapToClose).",
+        "emulator": "same rule; a moment that is playing when fighting(arena) turns true is downgraded to its minor card and the click passes through"
+      },
+      "textMin": {
+        "px": 10,
+        "rule": "no live text below 10 px on screen (CSS px / Java logical px / Emulator canvas px after the moment scale); minor subtitle/extra minSize 10 (was 9.5); Java panel bodies 10 (was 9.5/9.6); when a scaled line would go under 10 px, clamp to 10 and wrap to 2 lines, then ellipsis, or drop the least important line"
+      }
     }
   }
 }

@@ -3,7 +3,6 @@ package net.runelite.client.plugins.microbot.rewards;
 import static net.runelite.client.plugins.microbot.rewards.RewardsFixtures.parsed;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import com.google.gson.JsonObject;
@@ -174,7 +173,7 @@ public class CasinoFramesTest
 		BufferedImage image = render(scene, 1280, 800, 5600, 1);
 		ImageIO.write(image, "png", out().resolve("big-chest_open-legendary-1280x800.png").toFile());
 		assertTrue("the stage scales up on a large view: " + scene.lastScale, scene.lastScale > 2);
-		assertTrue(scene.cta.width > 300);
+		assertTrue("the card follows the scaled stage: " + scene.card, scene.card.width > 1000);
 		CasinoScene reduced = new CasinoScene(c, state(), CasinoScene.Mode.CALM, null);
 		ImageIO.write(render(reduced, 1280, 800, 1200, 1), "png", out().resolve("big-chest_open-legendary-reduced.png").toFile());
 		assertTrue("no particles in the reduced frame", reduced.still());
@@ -192,24 +191,106 @@ public class CasinoFramesTest
 				CasinoScene scene = new CasinoScene(c, null, mode, null);
 				for (int i = 0; i < 3; i++)
 				{
-					assertEquals(tier + " reel " + i + " " + mode, CasinoScene.symbolOf(tier), symbolAt(scene.reel(i, 6000)[0]));
+					assertEquals(tier + " reel " + i + " " + mode, CasinoScene.symbolOf(tier), CasinoScene.stripSymbol((int) Math.round(scene.reel(i, 6000)[0]), CasinoScene.symbolOf(tier)));
 				}
 			}
 		}
-		Celebration upgraded = Celebration.chestOpen(RewardsFixtures.chest("gold", "prismatic", true, "prisms", 400, "legendary"));
-		CasinoScene scene = new CasinoScene(upgraded, null, CasinoScene.Mode.FULL, null);
-		assertEquals("before the nudge the last reel shows the old tier", "crown", symbolAt(Math.round(scene.reel(2, 2800)[0])));
-		assertEquals("the nudge moves it one symbol on", "prism", symbolAt(scene.reel(2, 6000)[0]));
-		assertEquals("prism", symbolAt(scene.reel(0, 6000)[0]));
-		assertTrue("reels spin fast enough to blur mid-way", scene.reel(1, 1200)[1] > 4);
-		Celebration mid = Celebration.chestOpen(RewardsFixtures.chest("iron", "iron", false, "prisms", 25, "rare"));
-		assertEquals("spark", symbolAt(new CasinoScene(mid, null, CasinoScene.Mode.FULL, null).reel(0, 3000)[0]));
+		RewardsState state = state();
+		CasinoScene upgraded = new CasinoScene(Celebration.chestOpen(RewardsFixtures.chest("gold", "prismatic", true, "prisms", 400, "legendary")), state, CasinoScene.Mode.FULL, null);
+		for (double ms = 0; ms <= 4600; ms += 25)
+		{
+			render(upgraded, W, H, ms, 1);
+			for (String shown : upgraded.reels)
+			{
+				assertTrue("an upgraded legendary reel only ever shows its final symbol or a blank, saw " + shown + " at " + ms, shown == null || "prism".equals(shown) || CasinoScene.BLANK.equals(shown));
+			}
+		}
+		assertEquals("every reel lands on the final tier, no nudge", List.of("prism", "prism", "prism"), List.of(upgraded.reels));
+		assertTrue("the upgrade is told by a stamp after the reels stop", upgraded.stampShown);
+		assertTrue("reels spin fast enough to blur mid-way", upgraded.reel(1, 1200)[1] > 4);
+		CasinoScene epic = new CasinoScene(Celebration.chestOpen(RewardsFixtures.chest("iron", "gold", true, "prisms", 120, "epic")), state, CasinoScene.Mode.FULL, null);
+		render(epic, W, H, 3000, 1);
+		assertEquals(List.of("crown", "crown", "crown"), List.of(epic.reels));
+		assertFalse("no nudge cue plays", CasinoSound.cues(RewardsTokens.get(), Celebration.chestOpen(RewardsFixtures.chest("gold", "prismatic", true, "prisms", 400, "legendary"))).contains("nudge"));
 	}
 
-	private static String symbolAt(double pos)
+	@Test
+	public void theReelStripsHoldOnlyTheResultSymbolAndBlanks()
 	{
-		int i = (int) Math.round(pos);
-		return CasinoScene.STRIP[((i % CasinoScene.STRIP.length) + CasinoScene.STRIP.length) % CasinoScene.STRIP.length];
+		for (String tier : CasinoScene.TIERS)
+		{
+			String want = CasinoScene.symbolOf(tier);
+			for (int i = -9; i < 40; i++)
+			{
+				String cell = CasinoScene.stripSymbol(i, want);
+				assertTrue(tier + " cell " + i + " is " + cell, want.equals(cell) || CasinoScene.BLANK.equals(cell));
+			}
+			assertEquals(want, CasinoScene.stripSymbol(0, want));
+		}
+	}
+
+	@Test
+	public void aWelcomeChestIsNeverCalledAnUpgradeAndEveryChestRevealShowsTheOddsHint()
+	{
+		RewardsState state = state();
+		JsonObject welcome = RewardsFixtures.chest("iron", "gold", true, "prisms", 60, "epic");
+		welcome.addProperty("welcome", true);
+		CasinoScene scene = new CasinoScene(Celebration.chestOpen(welcome), state, CasinoScene.Mode.FULL, null);
+		render(scene, W, H, 4400, 1);
+		assertFalse("a welcome chest is not an upgrade", scene.stampShown);
+		assertFalse(CelebrationText.upgraded(welcome));
+		assertEquals("Drop rates in the Rewards panel \u00B7 Free reward, no purchase", scene.oddsShown);
+		for (String key : new String[]{"mid-chest-rare", "mid-chest-common-boost", "big-chest-epic", "big-chest-legendary"})
+		{
+			Celebration c = (Celebration) moments().get(key)[0];
+			for (CasinoScene.Mode mode : CasinoScene.Mode.values())
+			{
+				CasinoScene chest = new CasinoScene(c, state, mode, null);
+				render(chest, W, H, mode == CasinoScene.Mode.FULL ? (Double) moments().get(key)[1] : 1200, 1);
+				assertEquals(key + " " + mode, CelebrationText.oddsHint(), chest.oddsShown);
+			}
+		}
+		CasinoScene calm = new CasinoScene((Celebration) moments().get("big-chest-epic")[0], state, CasinoScene.Mode.CALM, null);
+		render(calm, W, H, 100, 1);
+		assertEquals("a still card says a click closes it", CelebrationText.casino("tapToClose"), calm.hintShown);
+	}
+
+	@Test
+	public void noTextIsDrawnSmallerThanTenPixels()
+	{
+		RewardsState s = state();
+		for (Map.Entry<String, Object[]> e : moments().entrySet())
+		{
+			for (CasinoScene.Mode mode : CasinoScene.Mode.values())
+			{
+				CasinoDraw.resetSmallestText();
+				CasinoScene scene = new CasinoScene((Celebration) e.getValue()[0], s, mode, null);
+				render(scene, W, H, mode == CasinoScene.Mode.FULL ? (double) e.getValue()[1] : 1500, 1);
+				assertTrue(e.getKey() + " " + mode + " draws '" + CasinoDraw.smallestRun + "' at " + CasinoDraw.smallestText, CasinoDraw.smallestText >= CasinoScene.TEXT_MIN - 0.05);
+			}
+		}
+	}
+
+	@Test
+	public void aScriptRunningCardWrapsItsLineInsteadOfCuttingIt() throws IOException
+	{
+		RewardsState s = state();
+		String note = "Bank all, then walk to the furnace in Edgeville and smelt every bar you can carry today";
+		CasinoScene scene = new CasinoScene((Celebration) moments().get("minor-daily-goal")[0], s, CasinoScene.Mode.TOAST, note);
+		BufferedImage image = render(scene, W, H, 1500, 1);
+		ImageIO.write(image, "png", out().resolve("toast-long-note.png").toFile());
+		CasinoScene chest = new CasinoScene((Celebration) moments().get("big-chest-legendary")[0], s, CasinoScene.Mode.TOAST, null);
+		ImageIO.write(render(chest, W, H, 1500, 1), "png", out().resolve("toast-chest-legendary.png").toFile());
+		assertEquals(CelebrationText.oddsHint(), chest.oddsShown);
+	}
+
+	@Test
+	public void theChestPillIsShortAndTheBonusGoesBelow()
+	{
+		JsonObject chest = withBonus(RewardsFixtures.chest("gold", "prismatic", true, "prisms", 400, "legendary"));
+		assertEquals("+400 Prisms", CelebrationText.rewardPill(chest));
+		assertTrue(CelebrationText.chestNote(chest), CelebrationText.chestNote(chest).contains("40"));
+		assertEquals("Streak Freeze", CelebrationText.rewardPill(RewardsFixtures.json("{'reward': {'kind': 'freeze', 'amount': 1, 'bonusPrisms': 0}}")));
 	}
 
 	@Test
@@ -279,6 +360,7 @@ public class CasinoFramesTest
 		panel.show(RewardsState.parse(offered, board()));
 		assertEquals("no reminder offer under 232 px", width >= RewardsPanel.WIDE, panel.reminderOffered());
 		layout(panel);
+		layout(panel);
 		int height = Math.min(1600, panel.getPreferredSize().height + 20);
 		panel.setSize(width, height);
 		layout(panel);
@@ -293,6 +375,7 @@ public class CasinoFramesTest
 
 	private static void layout(Container c)
 	{
+		c.invalidate();
 		c.doLayout();
 		for (java.awt.Component child : c.getComponents())
 		{
@@ -352,26 +435,31 @@ public class CasinoFramesTest
 		RewardsState s = state();
 		for (Object[] moment : moments().values())
 		{
-			Celebration c = (Celebration) moment[0];
-			for (String text : new String[]{CelebrationText.title(c, s), CelebrationText.subtitle(c, s), CelebrationText.popupTitle(c, s)})
+			for (CasinoScene.Mode mode : CasinoScene.Mode.values())
 			{
-				assertFalse(text, text != null && BANNED.matcher(text).find());
+				CasinoScene scene = new CasinoScene((Celebration) moment[0], s, mode, null);
+				render(scene, W, H, 1500, 1);
+				for (String text : new String[]{scene.hintShown, scene.oddsShown})
+				{
+					assertFalse(text, text != null && BANNED.matcher(text.replace("Drop rates", "")).find());
+				}
 			}
 		}
 	}
 
 	@Test
-	public void theChatLinesFollowTheGameTemplates()
+	public void noCelebrationWritesAGameChatLine() throws IOException
 	{
-		RewardsTokens tokens = RewardsTokens.get();
-		RewardsState state = state();
-		assertEquals("Congratulations, you've met your daily goal: <col=06600c>45/40 Sparks</col>.", CelebrationText.chat((Celebration) moments().get("minor-daily-goal")[0], state, tokens));
-		assertEquals("Daily quest complete: <col=06600c>Start a script yourself</col>. Your Iron chest is ready.", CelebrationText.chat((Celebration) moments().get("minor-quest-complete")[0], state, tokens));
-		assertEquals("Spark Boost active: 2x Sparks for 15 minutes.", CelebrationText.chat((Celebration) moments().get("minor-boost-started")[0], state, tokens));
-		assertEquals("Congratulations, you have earned the <col=06600c>Frost</col> badge!", CelebrationText.chat((Celebration) moments().get("big-monthly-badge")[0], state, tokens));
-		assertEquals("Your November recap is ready.", CelebrationText.chat((Celebration) moments().get("big-month-recap")[0], state, tokens));
-		assertEquals("League week 2026-W48: rank 1 in the Iron League.", CelebrationText.chat((Celebration) moments().get("big-league-promoted")[0], state, tokens));
-		assertNull("no template, no chat line", CelebrationText.chat(parsed("n8", "chest_ready", "server", 5, AT, "{'chestId': 'ch_20', 'tier': 'gold'}"), state, tokens));
+		Path dir = Paths.get("src/main/java/net/runelite/client/plugins/microbot/rewards");
+		try (Stream<Path> files = Files.list(dir))
+		{
+			for (Path file : (Iterable<Path>) files::iterator)
+			{
+				String text = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+				assertFalse(file + " adds a chat message", text.contains("addChatMessage") || text.contains("ChatMessageManager") || text.contains("QueuedMessage"));
+				assertFalse(file + " says Congratulations", text.contains("Congratulations"));
+			}
+		}
 	}
 
 	@Test
@@ -394,8 +482,8 @@ public class CasinoFramesTest
 		assertEquals("the Consistent", CelebrationText.titleName("title_consistent"));
 		List<String[]> rows = CelebrationText.recapRows((Celebration) moments().get("big-month-recap")[0]);
 		assertEquals("22 / 30", rows.get(0)[1]);
-		assertEquals("6 days met · 4 chests · best day 140", CelebrationText.weekRecap((Celebration) moments().get("big-league-promoted")[0]));
+		assertEquals("6 days met · 4 chests · best day 140 Sparks", CelebrationText.weekRecap((Celebration) moments().get("big-league-promoted")[0]));
 		assertEquals("#1", CelebrationText.weekRows((Celebration) moments().get("big-league-promoted")[0]).get(0)[1]);
-		assertEquals("You open the Gold chest and find: 120 Prisms.", CelebrationText.chat((Celebration) moments().get("big-chest-epic")[0], s, RewardsTokens.get()));
+		assertEquals("Gold chest", CelebrationText.chestTitle(((Celebration) moments().get("big-chest-epic")[0]).data));
 	}
 }

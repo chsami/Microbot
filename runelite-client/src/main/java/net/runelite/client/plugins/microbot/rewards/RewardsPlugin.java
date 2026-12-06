@@ -5,6 +5,7 @@ import com.google.inject.Provides;
 import java.awt.Canvas;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
+import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
@@ -21,16 +22,16 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import javax.inject.Inject;
 import javax.swing.SwingUtilities;
 import net.runelite.client.RuneLite;
 import net.runelite.client.RuneLiteProperties;
 import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
-import net.runelite.api.GameState;
 import net.runelite.api.events.ChatMessage;
 import net.runelite.api.events.FocusChanged;
-import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
@@ -111,9 +112,6 @@ public class RewardsPlugin extends Plugin
 	private MouseManager mouseManager;
 
 	@Inject
-	private ClientThread clientThread;
-
-	@Inject
 	private DeviceLinkFlow deviceLinkFlow;
 
 	private volatile ScheduledExecutorService executor;
@@ -139,23 +137,10 @@ public class RewardsPlugin extends Plugin
 	private volatile RewardsSection section;
 	private volatile long scriptCheckedAt;
 	private volatile boolean scriptSeen;
-	private final MouseAdapter skipper = new MouseAdapter()
-	{
-		@Override
-		public java.awt.event.MouseEvent mousePressed(java.awt.event.MouseEvent e)
-		{
-			CelebrationOverlay shown = overlay;
-			if (shown != null && shown.working())
-			{
-				if (shown.ctaHit(e.getX(), e.getY()))
-				{
-					SwingUtilities.invokeLater(RewardsPlugin.this::openPanel);
-				}
-				shown.skip();
-			}
-			return e;
-		}
-	};
+	private final Object timers = new Object();
+	private volatile JsonObject odds;
+	private final OverlayClicks skipper = new OverlayClicks(() -> overlay);
+	private final Runnable artLoaded = this::artLoaded;
 
 	@Provides
 	RewardsConfig provideConfig(ConfigManager configManager)
@@ -176,6 +161,8 @@ public class RewardsPlugin extends Plugin
 		overlayManager.add(overlay);
 		overlayManager.add(chip);
 		mouseManager.registerMouseListener(skipper);
+		CasinoAtlas.get().blocking(false);
+		CasinoAtlas.get().onLoaded(artLoaded);
 		if (enabled())
 		{
 			begin();
@@ -195,6 +182,7 @@ public class RewardsPlugin extends Plugin
 			overlayManager.remove(overlay);
 			overlayManager.remove(chip);
 			mouseManager.unregisterMouseListener(skipper);
+			CasinoAtlas.get().forget(artLoaded);
 		}
 		overlay = null;
 		chip = null;
@@ -207,6 +195,36 @@ public class RewardsPlugin extends Plugin
 			}
 		});
 		CasinoAtlas.get().releaseAll();
+		CasinoAtlas.get().blocking(true);
+	}
+
+	private void artLoaded()
+	{
+		SwingUtilities.invokeLater(() ->
+		{
+			RewardsState s = current;
+			if (running && s != null && button == null)
+			{
+				showPanel(s);
+			}
+			RewardsPanel shown = panel;
+			if (shown != null)
+			{
+				shown.repaint();
+			}
+			RewardsSection summary = section;
+			if (summary != null)
+			{
+				summary.repaint();
+			}
+		});
+	}
+
+	boolean artInUse()
+	{
+		RewardsSection summary = section;
+		RewardsChipOverlay shownChip = chip;
+		return panelShowing() || summary != null && summary.isShowing() || shownChip != null && shownChip.showing();
 	}
 
 	Rectangle viewport()
@@ -271,31 +289,40 @@ public class RewardsPlugin extends Plugin
 		});
 	}
 
-	private synchronized void end()
+	void end()
 	{
-		ManualStarts.clear();
-		running = false;
-		ScheduledExecutorService stopping = executor;
-		executor = null;
-		if (stopping != null)
+		CelebrationOverlay shown;
+		synchronized (this)
 		{
-			stopping.shutdownNow();
+			ManualStarts.clear();
+			running = false;
+			ScheduledExecutorService stopping = executor;
+			executor = null;
+			if (stopping != null)
+			{
+				stopping.shutdownNow();
+			}
+			nextPoll = null;
+			synchronized (timers)
+			{
+				release = null;
+				wake = null;
+			}
+			forgetAccount();
+			queue.clear();
+			current = null;
+			heldVersion = -1;
+			shown = overlay;
 		}
-		nextPoll = null;
-		release = null;
-		wake = null;
-		forgetAccount();
-		queue.clear();
-		if (overlay != null)
+		if (shown != null)
 		{
-			overlay.stop();
+			shown.stop();
 		}
 		hidePanel();
-		current = null;
-		heldVersion = -1;
-		if (chip != null)
+		RewardsChipOverlay shownChip = chip;
+		if (shownChip != null)
 		{
-			chip.state(null);
+			shownChip.state(null);
 		}
 	}
 
@@ -456,12 +483,12 @@ public class RewardsPlugin extends Plugin
 		return ZoneId.systemDefault().getId();
 	}
 
-	private void run(Runnable task)
+	private boolean run(Runnable task)
 	{
 		ScheduledExecutorService ex = executor;
 		if (ex == null)
 		{
-			return;
+			return false;
 		}
 		try
 		{
@@ -479,8 +506,9 @@ public class RewardsPlugin extends Plugin
 		}
 		catch (java.util.concurrent.RejectedExecutionException e)
 		{
-			return;
+			return false;
 		}
+		return true;
 	}
 
 	private synchronized void schedule(long seconds)
@@ -735,7 +763,7 @@ public class RewardsPlugin extends Plugin
 	private void riskToast(RewardsState s)
 	{
 		LocalDate today = LocalDate.now();
-		if (!s.atRisk || LocalTime.now().getHour() < RISK_HOUR || today.equals(riskToastDay))
+		if (!riskToastDue(s, LocalTime.now(), today, riskToastDay))
 		{
 			return;
 		}
@@ -743,18 +771,18 @@ public class RewardsPlugin extends Plugin
 		CelebrationOverlay shown = overlay;
 		if (shown != null && !"off".equals(mode()))
 		{
-			shown.toast(riskNote(s));
+			shown.toast(CelebrationText.atRiskToast(s));
 		}
 	}
 
-	static String riskNote(RewardsState s)
+	static boolean riskToastDue(RewardsState s, LocalTime time, LocalDate today, LocalDate shownOn)
 	{
-		String lead = s.goalMet && !s.humanSeen ? "Bots alone don't keep your streak" : "Your streak needs " + s.sparksToGoal() + " more Sparks today";
-		return lead + ": check in or switch a script on yourself";
+		return s.atRisk && s.streakReminder && time.getHour() >= RISK_HOUR && !today.equals(shownOn);
 	}
 
 	private void forgetAccount()
 	{
+		odds = null;
 		leagueBoard = null;
 		leagueAt = 0;
 		fuelKey = null;
@@ -811,7 +839,7 @@ public class RewardsPlugin extends Plugin
 		{
 			shown.wake();
 		}
-		synchronized (this)
+		synchronized (timers)
 		{
 			if (release != null)
 			{
@@ -827,7 +855,13 @@ public class RewardsPlugin extends Plugin
 		{
 			return;
 		}
+		section().show(s);
 		RewardsPanel shown = panel;
+		if (shown == null && !CasinoAtlas.get().usable("core"))
+		{
+			CasinoAtlas.get().loadAsync("core");
+			return;
+		}
 		if (shown == null)
 		{
 			shown = new RewardsPanel(new Actions());
@@ -842,7 +876,6 @@ public class RewardsPlugin extends Plugin
 			clientToolbar.addNavigation(made);
 		}
 		shown.show(s);
-		section().show(s);
 	}
 
 	private RewardsSection section()
@@ -958,6 +991,11 @@ public class RewardsPlugin extends Plugin
 		});
 	}
 
+	CelebrationOverlay.Host overlayHost()
+	{
+		return new Host();
+	}
+
 	private final class Host implements CelebrationOverlay.Host
 	{
 		@Override
@@ -1007,24 +1045,10 @@ public class RewardsPlugin extends Plugin
 		@Override
 		public void started(Celebration celebration, CelebrationQueue.Show show)
 		{
-			RewardsTokens tokens = RewardsTokens.get();
 			if (show == CelebrationQueue.Show.FULL && configBool(RewardsConfig.SOUND, false))
 			{
 				CasinoSound.play(celebration);
 			}
-			boolean script = RewardsPlugin.this.scriptRunning();
-			String chat = script ? null : CelebrationText.chat(celebration, current, tokens);
-			if (chat == null)
-			{
-				return;
-			}
-			clientThread.invoke(() ->
-			{
-				if (client.getGameState() == GameState.LOGGED_IN)
-				{
-					client.addChatMessage(ChatMessageType.GAMEMESSAGE, "", chat, null);
-				}
-			});
 		}
 
 		@Override
@@ -1057,7 +1081,7 @@ public class RewardsPlugin extends Plugin
 			{
 				return;
 			}
-			synchronized (RewardsPlugin.this)
+			synchronized (timers)
 			{
 				try
 				{
@@ -1066,7 +1090,7 @@ public class RewardsPlugin extends Plugin
 						release.cancel(false);
 					}
 					CelebrationOverlay shown = overlay;
-					release = shown == null ? null : ex.schedule(() -> shown.release(!panelShowing()), RELEASE_SECONDS, TimeUnit.SECONDS);
+					release = shown == null ? null : ex.schedule(() -> shown.release(!artInUse()), RELEASE_SECONDS, TimeUnit.SECONDS);
 					Instant due = queue.nextDue();
 					if (wake != null)
 					{
@@ -1133,7 +1157,7 @@ public class RewardsPlugin extends Plugin
 						wakeOverlay();
 					}
 					offer(response);
-					text = chest == null ? "" : CelebrationText.reward(chest);
+					text = chest == null ? "" : CelebrationText.chestNote(chest);
 				}
 				catch (RewardsApi.Failure f)
 				{
@@ -1188,7 +1212,7 @@ public class RewardsPlugin extends Plugin
 					JsonObject response = api.fuel(key);
 					fuelKey = null;
 					done = true;
-					text = RewardsState.bool(response, "alreadyFueled", false) ? "You already fuelled the bar this week" : "You fuelled the community bar";
+					text = RewardsState.bool(response, "alreadyFueled", false) ? "You already fuelled the Community quest this week" : "You fuelled the Community quest";
 				}
 				catch (RewardsApi.Failure f)
 				{
@@ -1197,7 +1221,7 @@ public class RewardsPlugin extends Plugin
 						fuelKey = null;
 						done = "limit_reached".equals(f.errorCode);
 					}
-					text = "insufficient_prisms".equals(f.errorCode) ? "Not enough Prisms to fuel the bar" : "limit_reached".equals(f.errorCode) ? "You already fuelled the bar this week" : "The bar couldn't be fuelled; try again";
+					text = "insufficient_prisms".equals(f.errorCode) ? "Not enough Prisms to fuel the Community quest" : "limit_reached".equals(f.errorCode) ? "You already fuelled the Community quest this week" : "The Community quest couldn't be fuelled; try again";
 				}
 				catch (IOException e)
 				{
@@ -1259,6 +1283,44 @@ public class RewardsPlugin extends Plugin
 		}
 
 		@Override
+		public void odds(Consumer<JsonObject> done)
+		{
+			JsonObject have = odds;
+			if (have != null)
+			{
+				done.accept(have);
+				return;
+			}
+			boolean started = run(() ->
+			{
+				JsonObject got = null;
+				try
+				{
+					RewardsApi client = api;
+					JsonObject answer = client == null ? null : client.odds();
+					if (answer != null && RewardsState.bool(answer, "enabled", true) && answer.has("tiers"))
+					{
+						got = answer;
+						odds = answer;
+					}
+				}
+				catch (IOException | RuntimeException e)
+				{
+					log.debug("Could not read the drop rates: {}", e.getMessage());
+				}
+				finally
+				{
+					JsonObject shown = got;
+					SwingUtilities.invokeLater(() -> done.accept(shown));
+				}
+			});
+			if (!started)
+			{
+				SwingUtilities.invokeLater(() -> done.accept(null));
+			}
+		}
+
+		@Override
 		public void celebrations(RewardsConfig.Celebrations mode)
 		{
 			configManager.setConfiguration(RewardsConfig.GROUP, RewardsConfig.CELEBRATIONS, mode.name());
@@ -1304,6 +1366,50 @@ public class RewardsPlugin extends Plugin
 		public void turnOff()
 		{
 			configManager.setConfiguration(RewardsConfig.GROUP, RewardsConfig.ENABLED, "false");
+		}
+	}
+
+	static final class OverlayClicks extends MouseAdapter
+	{
+		private final Supplier<CelebrationOverlay> overlay;
+		private boolean swallowing;
+
+		OverlayClicks(Supplier<CelebrationOverlay> overlay)
+		{
+			this.overlay = overlay;
+		}
+
+		@Override
+		public MouseEvent mousePressed(MouseEvent e)
+		{
+			CelebrationOverlay shown = overlay.get();
+			swallowing = shown != null && shown.working() && shown.press(e.getX(), e.getY());
+			if (swallowing)
+			{
+				e.consume();
+			}
+			return e;
+		}
+
+		@Override
+		public MouseEvent mouseReleased(MouseEvent e)
+		{
+			if (swallowing)
+			{
+				e.consume();
+			}
+			return e;
+		}
+
+		@Override
+		public MouseEvent mouseClicked(MouseEvent e)
+		{
+			if (swallowing)
+			{
+				swallowing = false;
+				e.consume();
+			}
+			return e;
 		}
 	}
 
