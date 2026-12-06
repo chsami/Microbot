@@ -651,6 +651,7 @@ public class RewardsPlugin extends Plugin
 			if (RewardsState.object(state, "friends") == null)
 			{
 				friendsBoard = null;
+				friendsAt = 0;
 			}
 			return;
 		}

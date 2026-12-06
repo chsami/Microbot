@@ -470,19 +470,7 @@ final class RewardsPanel extends PluginPanel
 
 	static String bitKey(RewardsState s, String pose)
 	{
-		String way = s == null ? null : s.bitColorKey;
-		String colour = "classic";
-		if (way != null)
-		{
-			for (String known : CasinoScene.COLOURWAYS)
-			{
-				if (known.equals(way))
-				{
-					colour = known;
-				}
-			}
-		}
-		return "bit." + colour + "." + pose;
+		return "bit." + CasinoScene.colourway(s == null ? null : s.bitColorKey) + "." + pose;
 	}
 
 	private int identityHeight(RewardsState s, int w)
@@ -626,7 +614,7 @@ final class RewardsPanel extends PluginPanel
 		{
 			return null;
 		}
-		String open = CelebrationText.casinoIn("openRewardsPage", "dashboard");
+		String open = CelebrationText.casinoIn("openRewardsPage", "other");
 		if (c.active != null)
 		{
 			return TOOLTIP + CelebrationText.challengeTooltip(c.active, s.serverNow) + "<br>" + open + "</html>";
@@ -711,17 +699,19 @@ final class RewardsPanel extends PluginPanel
 			RewardsState.Last l = c.last;
 			boolean done = CelebrationText.challengeDone(l);
 			CasinoDraw.panelBox(g, 0, y, w, LINK_ROW);
-			atlas.draw(g, done ? "prism.s" : "flame.out.s", 12, y + 12, done ? .6 : 1);
-			double rw = 0;
-			if (l.returned > 0)
-			{
-				CasinoDraw.Text rt = CasinoDraw.Text.of(10.5, 800, GOLD).right();
-				rw = CasinoDraw.text(g, "+" + l.returned, w - 8, y + 12, rt);
-				atlas.draw(g, "prism.s", w - 8 - rw - 8, y + 12, .55);
-				rw += 16;
-			}
+			atlas.draw(g, done ? flameSmall(s) : "flame.out.s", 12, y + 12, done ? .7 : .8);
 			CasinoDraw.Text lt = CasinoDraw.Text.of(10.5, 700, done ? GOLD : TEXT).left();
-			CasinoDraw.text(g, CasinoDraw.fit(CelebrationText.challengeLastTitle(l), w - 26 - rw - 8, lt), 24, y + 12, lt);
+			String title = CelebrationText.challengeLastTitle(l);
+			double titleW = CasinoDraw.measure(title, lt);
+			CasinoDraw.Text rt = CasinoDraw.Text.of(10.5, 800, GOLD).right();
+			String back = "+" + l.returned;
+			double rw = CasinoDraw.measure(back, rt) + 16;
+			if (l.returned > 0 && 24 + titleW + 8 + rw <= w - 8)
+			{
+				CasinoDraw.text(g, back, w - 8, y + 12, rt);
+				atlas.draw(g, "prism.s", w - 8 - rw + 8, y + 12, .55);
+			}
+			CasinoDraw.text(g, CasinoDraw.fit(title, w - 32, lt), 24, y + 12, lt);
 			return;
 		}
 		atlas.draw(g, flameSmall(s), 10, y + 12, .7);
@@ -802,8 +792,22 @@ final class RewardsPanel extends PluginPanel
 		{
 			return null;
 		}
+		List<String> lines = new ArrayList<>();
+		if (f.requests > 0)
+		{
+			lines.add(CelebrationText.plural("friendsRequests", f.requests));
+		}
+		if (f.quest == null && f.inviteFrom != null)
+		{
+			lines.add(CelebrationText.casino("friendQuestIncoming", "name", f.inviteFrom));
+		}
 		String quest = f.quest == null ? null : CelebrationText.friendQuestTooltip(f.quest);
-		return TOOLTIP + (quest == null ? "" : quest + "<br>") + CelebrationText.casino("friendsManageOther") + "</html>";
+		if (quest != null)
+		{
+			lines.add(quest);
+		}
+		lines.add(friendsAlone(f) ? ADD_FRIENDS : f.count > 0 && lines.isEmpty() ? CelebrationText.casino("friendsManageOther") : CelebrationText.casinoIn("openRewardsPage", "other"));
+		return TOOLTIP + String.join("\n", lines).replace("&", "&amp;").replace("<", "&lt;").replace("\n", "<br>") + "</html>";
 	}
 
 	private void paintFriends(Graphics2D g, RewardsState s, int w)
@@ -816,7 +820,7 @@ final class RewardsPanel extends PluginPanel
 		double y = 8;
 		if (friendsAlone(f))
 		{
-			atlas.draw(g, "icon.friends.ink", 10, y + 12, .8);
+			atlas.draw(g, "icon.friends", 10, y + 12, .7);
 			linkRow(g, ADD_FRIENDS, 22, y + 12, w - 24);
 			return;
 		}
@@ -845,15 +849,7 @@ final class RewardsPanel extends PluginPanel
 			g.draw(CasinoDraw.rr(4.5, y + .5, w - 9, 31, 4));
 			double a = muted ? .5 : 1;
 			atlas.draw(g, bitKey(s, "idle") + ".s", 15, y + 18, .6, a);
-			String theirs = "classic";
-			String colour = q == null ? null : q.friendBitColor;
-			for (String known : CasinoScene.COLOURWAYS)
-			{
-				if (known.equals(colour))
-				{
-					theirs = known;
-				}
-			}
+			String theirs = CasinoScene.colourway(q == null ? null : q.friendBitColor);
 			atlas.draw(g, "bit." + theirs + ".cheer.s", 29, y + 18, .6, a);
 			boolean done = q != null && "done".equals(q.status);
 			boolean stub = q != null && ("active".equals(q.status) || "invited".equals(q.status) || done);
@@ -2052,6 +2048,7 @@ final class RewardsPanel extends PluginPanel
 			return;
 		}
 		streakCard.repaint();
+		challengeRow.repaint();
 		goal.repaint();
 		quests.repaint();
 	}

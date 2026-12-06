@@ -704,19 +704,19 @@ final class CasinoScene
 
 	String bitKey(String pose)
 	{
-		String way = state == null ? null : state.bitColorKey;
-		String colour = "classic";
-		if (way != null)
+		return "bit." + colourway(state == null ? null : state.bitColorKey) + "." + pose;
+	}
+
+	static String colourway(String key)
+	{
+		for (String known : COLOURWAYS)
 		{
-			for (String known : COLOURWAYS)
+			if (known.equals(key))
 			{
-				if (known.equals(way))
-				{
-					colour = known;
-				}
+				return known;
 			}
 		}
-		return "bit." + colour + "." + pose;
+		return "classic";
 	}
 
 	private void bit(Graphics2D g, double t, String pose, String later, double laterAt, double cx, double feetY, double h)
@@ -1501,6 +1501,20 @@ final class CasinoScene
 			CasinoDraw.flaps(g, hx, hy + 44, String.valueOf(lost), 18, .65);
 			CasinoDraw.shrunk(g, CelebrationText.casino("streakLost", "n", String.valueOf(lost)), textX - 20, 162, 178, CasinoDraw.Text.serif(15, WHITE).left().shadow(), 12);
 			double y = 184;
+			java.time.Instant until = RewardsState.instant(c.text("repairUntil"));
+			String line = until == null ? "Start a new one today" : CelebrationText.repairDeadline(until);
+			CasinoDraw.shrunk(g, line, textX - 20, y, 178, CasinoDraw.Text.of(px(12), 600, FADED).left(), px(10));
+			y += 22;
+			if (until != null)
+			{
+				CasinoDraw.Text gt = CasinoDraw.Text.of(px(12), 700, GOLD).left();
+				List<String> how = CasinoDraw.wrap("Repair it or earn it back free in the " + CelebrationText.casino("rewardsPanel"), 178, gt, 2);
+				for (int i = 0; i < how.size(); i++)
+				{
+					CasinoDraw.text(g, how.get(i), textX - 20, y + 8 + i * 16, gt);
+				}
+				y += 8 + 16 * how.size() + 4;
+			}
 			String ended = CelebrationText.challengeLostLine(c);
 			challengeLine = ended;
 			if (ended != null)
@@ -1508,21 +1522,8 @@ final class CasinoScene
 				CasinoDraw.Text et = CasinoDraw.Text.of(px(11), 600, RED_TEXT).left();
 				for (String part : CasinoDraw.wrap(ended, 178, et, 2))
 				{
-					CasinoDraw.text(g, part, textX - 20, y - 2, et);
+					CasinoDraw.text(g, part, textX - 20, y + 4, et);
 					y += 14;
-				}
-				y += 4;
-			}
-			java.time.Instant until = RewardsState.instant(c.text("repairUntil"));
-			String line = until == null ? "Start a new one today" : CelebrationText.repairDeadline(until);
-			CasinoDraw.shrunk(g, line, textX - 20, y, 178, CasinoDraw.Text.of(px(12), 600, FADED).left(), px(10));
-			if (until != null)
-			{
-				CasinoDraw.Text gt = CasinoDraw.Text.of(px(12), 700, GOLD).left();
-				List<String> how = CasinoDraw.wrap("Repair it or earn it back free in the " + CelebrationText.casino("rewardsPanel"), 178, gt, 2);
-				for (int i = 0; i < how.size(); i++)
-				{
-					CasinoDraw.text(g, how.get(i), textX - 20, y + 30 + i * 16, gt);
 				}
 			}
 			bit(g, t, "sad", null, 0, 444, 132, 38);
@@ -2029,15 +2030,7 @@ final class CasinoScene
 			case FRIEND_QUEST:
 			{
 				JsonObject friend = RewardsState.object(c.data, "friend");
-				String theirs = RewardsState.text(friend, "bitColor");
-				String colour = "classic";
-				for (String known : COLOURWAYS)
-				{
-					if (known.equals(theirs))
-					{
-						colour = known;
-					}
-				}
+				String colour = colourway(RewardsState.text(friend, "bitColor"));
 				double hop = lively() ? -2 * Math.abs(Math.sin(t / 300)) : 0;
 				CasinoDraw.atlas().draw(g, "glow.gold", x + 42, y + 44, 1, .3, 0, 1, 1, true);
 				CasinoDraw.atlas().draw(g, bitKey("idle") + ".s", x + 30, y + 46, 1.2);

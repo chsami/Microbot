@@ -194,7 +194,7 @@ final class CelebrationText
 		}
 		String name = q.friendName == null ? "your friend" : q.friendName;
 		return casino("friendQuestProgress", "mine", String.valueOf(Math.min(q.mine, q.target)), "target", String.valueOf(q.target), "name", name,
-			"theirs", String.valueOf(Math.min(q.theirs, q.target))) + "<br>" + plural("friendQuestDaysLeft", Math.max(0, q.daysLeft));
+			"theirs", String.valueOf(Math.min(q.theirs, q.target))) + "\n" + plural("friendQuestDaysLeft", Math.max(0, q.daysLeft));
 	}
 
 	static String more(int count)
