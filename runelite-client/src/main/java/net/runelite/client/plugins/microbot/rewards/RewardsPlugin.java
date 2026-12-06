@@ -25,6 +25,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import javax.inject.Inject;
+import javax.inject.Provider;
 import javax.swing.SwingUtilities;
 import net.runelite.client.RuneLite;
 import net.runelite.client.RuneLiteProperties;
@@ -106,8 +107,10 @@ public class RewardsPlugin extends Plugin
 	@Inject
 	private PluginManager pluginManager;
 
+	// a Provider, not the panel: plugins are created before the client installs its look and feel, and a panel built
+	// then keeps Swing's default light look whatever the theme
 	@Inject
-	private MicrobotCloudPanel cloudPanel;
+	private Provider<MicrobotCloudPanel> cloudPanel;
 
 	@Inject
 	private MouseManager mouseManager;
@@ -194,7 +197,7 @@ public class RewardsPlugin extends Plugin
 			if (section != null && !running)
 			{
 				section = null;
-				cloudPanel.setRewards(null);
+				cloudPanel.get().setRewards(null);
 			}
 		});
 		CasinoAtlas.get().releaseAll();
@@ -923,7 +926,7 @@ public class RewardsPlugin extends Plugin
 		{
 			summary = new RewardsSection(this::openFromCloud, this::turnOn, deviceLinkFlow::start);
 			section = summary;
-			cloudPanel.setRewards(summary);
+			cloudPanel.get().setRewards(summary);
 		}
 		return summary;
 	}
@@ -956,7 +959,7 @@ public class RewardsPlugin extends Plugin
 			if (summary != null && !summary.isOff())
 			{
 				section = null;
-				cloudPanel.setRewards(null);
+				cloudPanel.get().setRewards(null);
 			}
 		});
 	}
