@@ -32,6 +32,7 @@ import net.runelite.api.Client;
 import net.runelite.client.RuneLiteProperties;
 import net.runelite.client.RuntimeConfig;
 import net.runelite.client.RuntimeConfigLoader;
+import net.runelite.client.plugins.microbot.util.security.ProfileStartWorld;
 import net.runelite.client.rs.ClientLoader;
 import net.runelite.client.ui.FatalErrorDialog;
 import net.runelite.client.ui.SplashScreen;
@@ -55,15 +56,19 @@ public class MicrobotClientLoader implements Supplier<Client>
 	private final MicrobotWorldSupplier worldSupplier;
 	private final RuntimeConfigLoader runtimeConfigLoader;
 	private final String javConfigUrl;
+	private final OkHttpClient okHttpClient;
+	private final String profileName;
 
 	private Object client;
 
-	public MicrobotClientLoader(OkHttpClient okHttpClient, RuntimeConfigLoader runtimeConfigLoader, String javConfigUrl)
+	public MicrobotClientLoader(OkHttpClient okHttpClient, RuntimeConfigLoader runtimeConfigLoader, String javConfigUrl, String profileName)
 	{
 		this.clientConfigLoader = new MicrobotClientConfigLoader(okHttpClient);
 		this.worldSupplier = new MicrobotWorldSupplier(okHttpClient);
 		this.runtimeConfigLoader = runtimeConfigLoader;
 		this.javConfigUrl = javConfigUrl;
+		this.okHttpClient = okHttpClient;
+		this.profileName = profileName;
 	}
 
 	@Override
@@ -87,6 +92,7 @@ public class MicrobotClientLoader implements Supplier<Client>
 		{
 			SplashScreen.stage(0, null, "Fetching applet viewer config");
 			MicrobotRSConfig config = downloadConfig();
+			ProfileStartWorld.apply(okHttpClient, profileName, javConfigUrl, config.getClassLoaderProperties(), config.getAppletProperties());
 
 			SplashScreen.stage(.3, "Starting", "Starting Old School RuneScape");
 

@@ -13,11 +13,13 @@ import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.player.Rs2PlayerModel;
 import net.runelite.client.plugins.microbot.util.security.LoginLockout;
 import net.runelite.client.plugins.microbot.util.security.LoginManager;
+import net.runelite.client.plugins.microbot.util.security.LoginOutcome;
 import net.runelite.client.plugins.microbot.util.world.Rs2WorldUtil;
 
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 
@@ -67,6 +69,7 @@ public class AutoLoginScript extends Script {
     }
 
     private LoginState loginState = LoginState.WAITING_FOR_LOGIN_SCREEN;
+    private boolean latchReported = false;
     private int retryCount = 0;
     private Instant loginWatchdogStartTime = null;
     private Instant extendedSleepStartTime = null;
@@ -148,6 +151,17 @@ public class AutoLoginScript extends Script {
             resetLoginState();
             return;
         }
+        // A stopped account is reported once through the usual failure path; the plugin then turns itself off.
+        Optional<LoginOutcome> latched = LoginManager.latchedForActiveProfile();
+        if (latched.isPresent()) {
+            if (!latchReported) {
+                latchReported = true;
+                handleGeneralFailure("Automatic login stopped: " + latched.get()
+                        + " - fix the account, then press Load profile in the Microbot profile panel");
+            }
+            return;
+        }
+        latchReported = false;
         switch (loginState) {
             case WAITING_FOR_LOGIN_SCREEN:
                 handleWaitingForLoginScreenState(config);
@@ -181,6 +195,11 @@ public class AutoLoginScript extends Script {
         }
 
         if (waitForLoginLockout()) {
+            return;
+        }
+
+        // Skips the world selection while a login waits for the game's answer.
+        if (LoginManager.isLoginAttemptActive()) {
             return;
         }
 
@@ -218,7 +237,7 @@ public class AutoLoginScript extends Script {
             }
         }
 
-        if (LoginManager.getGameState() != GameState.LOGIN_SCREEN) {
+        if (LoginManager.getGameState() != GameState.LOGIN_SCREEN || LoginManager.isLoginAttemptActive()) {
             return;
         }
 
@@ -425,6 +444,11 @@ public class AutoLoginScript extends Script {
                 loginInitiated = !suppression.isSuppressed() && LoginManager.login();
             }
 
+            LoginManager.Refusal refusal = loginInitiated ? null : LoginManager.lastRefusal();
+            if (refusal == LoginManager.Refusal.BUSY || refusal == LoginManager.Refusal.INPUT_HELD
+                    || refusal == LoginManager.Refusal.THROTTLED || refusal == LoginManager.Refusal.LATCHED) {
+                retryCount--; // waiting for another login, the user or the throttle is not a failed attempt; a stop is reported above
+            }
             if (!loginInitiated) {
                 log.debug("AutoLogin detected rejected attempt (gameState: {}, attemptActive: {})",
                         LoginManager.getGameState(), LoginManager.isLoginAttemptActive());
@@ -512,7 +536,7 @@ public class AutoLoginScript extends Script {
      * handles general login failures - sends notification and shuts down plugins
      */
     private void handleGeneralFailure(String failureReason) {
-        log.info("Login failure detected for player: {} - {}", lastKnownPlayerName, failureReason);
+        log.info("Login failure detected - {}", failureReason);
 
         // send discord notification if webhook is configured
         sendFailureDiscordNotification(failureReason);
@@ -587,6 +611,7 @@ public class AutoLoginScript extends Script {
         log.info("Auto login script shutting down");
 
         resetLoginState();
+        latchReported = false;
         suppression.clear();
         super.shutdown();
 

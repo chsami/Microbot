@@ -5,7 +5,6 @@ import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
 import com.google.inject.Injector;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
@@ -38,9 +37,7 @@ public class LoginManagerSetWorldTest {
 
     @Before public void setUp() throws Exception {
         LoginLockout.getInstance().recordSuccessfulLogin();
-        var lastAttempt = LoginManager.class.getDeclaredField("LAST_LOGIN_ATTEMPT");
-        lastAttempt.setAccessible(true);
-        ((AtomicReference<?>) lastAttempt.get(null)).set(null);
+        LoginManager.resetForTest();
 
         client = mock(Client.class);
         when(client.getGameState()).thenReturn(GameState.LOGIN_SCREEN);
@@ -88,6 +85,7 @@ public class LoginManagerSetWorldTest {
     }
 
     @After public void tearDown() {
+        LoginManager.resetForTest();
         microbot.close();
     }
 
