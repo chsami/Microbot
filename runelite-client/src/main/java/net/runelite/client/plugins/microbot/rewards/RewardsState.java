@@ -53,9 +53,11 @@ public final class RewardsState
 	public final Community community;
 	public final List<Member> board;
 	public final String handle;
+	public final Challenge challenge;
+	public final Friends friends;
 	public final List<Celebration> pending;
 
-	private RewardsState(JsonObject o, JsonObject leagueBoard)
+	private RewardsState(JsonObject o, JsonObject leagueBoard, JsonObject friendsBoard)
 	{
 		enabled = bool(o, "enabled", false);
 		reason = text(o, "reason");
@@ -151,6 +153,8 @@ public final class RewardsState
 		}
 		board = Collections.unmodifiableList(rows);
 		handle = me;
+		challenge = Challenge.parse(object(o, "challenge"));
+		friends = Friends.parse(object(o, "friends"), friendsBoard);
 		List<Celebration> p = new ArrayList<>();
 		for (JsonObject item : objects(o, "pendingCelebrations"))
 		{
@@ -170,7 +174,12 @@ public final class RewardsState
 
 	public static RewardsState parse(JsonObject o, JsonObject leagueBoard)
 	{
-		return new RewardsState(o == null ? new JsonObject() : o, leagueBoard);
+		return parse(o, leagueBoard, null);
+	}
+
+	public static RewardsState parse(JsonObject o, JsonObject leagueBoard, JsonObject friendsBoard)
+	{
+		return new RewardsState(o == null ? new JsonObject() : o, leagueBoard, friendsBoard);
 	}
 
 	public int weekMet()
@@ -546,6 +555,189 @@ public final class RewardsState
 			this.progress = progress;
 			this.target = target;
 			this.done = done;
+		}
+	}
+
+	public static final class Challenge
+	{
+		public final boolean available;
+		public final String lockedReason;
+		public final int cost;
+		public final int days;
+		public final int back;
+		public final Active active;
+		public final Last last;
+
+		Challenge(boolean available, String lockedReason, int cost, int days, int back, Active active, Last last)
+		{
+			this.available = available;
+			this.lockedReason = lockedReason;
+			this.cost = cost;
+			this.days = days;
+			this.back = back;
+			this.active = active;
+			this.last = last;
+		}
+
+		static Challenge parse(JsonObject o)
+		{
+			if (o == null)
+			{
+				return null;
+			}
+			int cost = (int) number(o, "cost", 50);
+			JsonObject a = object(o, "active");
+			Active active = a == null ? null : new Active(text(a, "id"), (int) number(a, "days", 7), (int) number(a, "back", 0), (int) number(a, "cost", cost),
+				(int) number(a, "metDays", 0), (int) number(a, "pausedDays", 0), text(a, "today"), instant(text(a, "cancelUntil")));
+			JsonObject l = object(o, "last");
+			Last last = l == null ? null : new Last(text(l, "id"), (int) number(l, "days", 7), (int) number(l, "back", 0), (int) number(l, "cost", cost), text(l, "status"),
+				(int) number(l, "metDays", 0), (int) number(l, "returned", 0));
+			List<JsonObject> options = objects(o, "options");
+			JsonObject first = options.isEmpty() ? null : options.get(0);
+			return new Challenge(bool(o, "available", false), text(o, "lockedReason"), cost, (int) number(first, "days", 7), (int) number(first, "back", 100), active, last);
+		}
+	}
+
+	public static final class Active
+	{
+		public final String id;
+		public final int days;
+		public final int back;
+		public final int cost;
+		public final int metDays;
+		public final int pausedDays;
+		public final String today;
+		public final Instant cancelUntil;
+
+		Active(String id, int days, int back, int cost, int metDays, int pausedDays, String today, Instant cancelUntil)
+		{
+			this.id = id;
+			this.days = days;
+			this.back = back;
+			this.cost = cost;
+			this.metDays = metDays;
+			this.pausedDays = pausedDays;
+			this.today = today;
+			this.cancelUntil = cancelUntil;
+		}
+	}
+
+	public static final class Last
+	{
+		public final String id;
+		public final int days;
+		public final int back;
+		public final int cost;
+		public final String status;
+		public final int metDays;
+		public final int returned;
+
+		Last(String id, int days, int back, int cost, String status, int metDays, int returned)
+		{
+			this.id = id;
+			this.days = days;
+			this.back = back;
+			this.cost = cost;
+			this.status = status;
+			this.metDays = metDays;
+			this.returned = returned;
+		}
+	}
+
+	public static final class Friends
+	{
+		public final int count;
+		public final int max;
+		public final int requests;
+		public final int questInvites;
+		public final FriendQuest quest;
+		public final List<FriendRow> board;
+		public final String inviteFrom;
+
+		Friends(int count, int max, int requests, int questInvites, FriendQuest quest, List<FriendRow> board, String inviteFrom)
+		{
+			this.count = count;
+			this.max = max;
+			this.requests = requests;
+			this.questInvites = questInvites;
+			this.quest = quest;
+			this.board = board;
+			this.inviteFrom = inviteFrom;
+		}
+
+		static Friends parse(JsonObject o, JsonObject full)
+		{
+			if (o == null)
+			{
+				return null;
+			}
+			JsonObject q = object(o, "quest");
+			JsonObject friend = object(q, "friend");
+			FriendQuest quest = q == null ? null : new FriendQuest(text(q, "id"), text(q, "status"), text(friend, "name"), text(friend, "bitColor"), (int) number(q, "target", 5),
+				(int) number(q, "mine", 0), (int) number(q, "theirs", 0), (int) number(q, "daysLeft", 0), text(q, "chestId"));
+			List<FriendRow> rows = new ArrayList<>();
+			String inviteFrom = null;
+			if (full != null && bool(full, "available", false))
+			{
+				for (JsonObject item : objects(object(full, "board"), "rows"))
+				{
+					rows.add(new FriendRow(integer(item, "rank"), bool(item, "isMe", false), text(item, "name"), text(item, "bitColor"), integer(item, "weeklySparks")));
+				}
+				for (JsonObject item : objects(full, "questInvites"))
+				{
+					String name = text(object(item, "from"), "name");
+					if (inviteFrom == null && name != null)
+					{
+						inviteFrom = name;
+					}
+				}
+			}
+			return new Friends((int) number(o, "count", 0), (int) number(o, "max", 50), (int) number(o, "requests", 0), (int) number(o, "questInvites", 0), quest,
+				Collections.unmodifiableList(rows), inviteFrom);
+		}
+	}
+
+	public static final class FriendQuest
+	{
+		public final String id;
+		public final String status;
+		public final String friendName;
+		public final String friendBitColor;
+		public final int target;
+		public final int mine;
+		public final int theirs;
+		public final int daysLeft;
+		public final String chestId;
+
+		FriendQuest(String id, String status, String friendName, String friendBitColor, int target, int mine, int theirs, int daysLeft, String chestId)
+		{
+			this.id = id;
+			this.status = status;
+			this.friendName = friendName;
+			this.friendBitColor = friendBitColor;
+			this.target = target;
+			this.mine = mine;
+			this.theirs = theirs;
+			this.daysLeft = daysLeft;
+			this.chestId = chestId;
+		}
+	}
+
+	public static final class FriendRow
+	{
+		public final Integer rank;
+		public final boolean me;
+		public final String name;
+		public final String bitColor;
+		public final Integer weeklySparks;
+
+		FriendRow(Integer rank, boolean me, String name, String bitColor, Integer weeklySparks)
+		{
+			this.rank = rank;
+			this.me = me;
+			this.name = name == null ? "?" : name;
+			this.bitColor = bitColor;
+			this.weeklySparks = weeklySparks;
 		}
 	}
 }

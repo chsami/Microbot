@@ -129,10 +129,11 @@ Items already catalogued in `UPSTREAM_COMPARISON.md` are surfaced here only wher
 ## Facade migration (2026-07-20)
 
 > **2026-08-05 boundary review:** direct `ShortestPathPlugin` state access has been migrated back behind
-> `Rs2PathApi` and is now CI-enforced by `scripts/check-shortest-path-boundary.py`. The class remains a
+> `Rs2PathApi`. (This note originally said the boundary was CI-enforced by
+> `scripts/check-shortest-path-boundary.py` and pointed to `docs/walker-roadmap.md` for next steps; both
+> were removed in 8ea1785bbc, so nothing checks the boundary automatically.) The class remains a
 > compatibility seam rather than the final stable API because it still exposes concrete `Pathfinder`,
-> mutable `PathfinderConfig` and `Transport` values. The canonical next steps are in
-> `docs/walker-roadmap.md` “Tighten the planner boundary.” The first operation-level slice now provides
+> mutable `PathfinderConfig` and `Transport` values. The first operation-level slice now provides
 > immutable route requests/results and has migrated bank, deposit-box and banked-destination searches off
 > direct `Pathfinder` construction.
 

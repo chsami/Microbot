@@ -86,6 +86,117 @@ final class CelebrationText
 		return casino("repairDeadline", "day", day, "time", time(last.toLocalTime()));
 	}
 
+	static String cancelUntil(Instant until)
+	{
+		if (until == null)
+		{
+			return "";
+		}
+		LocalDateTime last = LocalDateTime.ofInstant(until, ZoneId.systemDefault()).minusMinutes(1);
+		String day = last.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.getDefault());
+		return casino("challengeCancelUntil", "day", day, "time", time(last.toLocalTime()));
+	}
+
+	static String challengeProgress(RewardsState.Active a)
+	{
+		return casino("challengeProgress", "met", String.valueOf(Math.min(a.metDays, a.days)), "days", String.valueOf(a.days));
+	}
+
+	static String challengeTooltip(RewardsState.Active a, Instant now)
+	{
+		List<String> lines = new ArrayList<>();
+		lines.add(challengeProgress(a));
+		lines.add(casinoIn("challengeToday", "met".equals(a.today) ? "met" : "pending"));
+		if (a.pausedDays > 0)
+		{
+			lines.add(plural("challengePaused", a.pausedDays));
+		}
+		lines.add(casino("challengeBack", "back", String.valueOf(a.back)));
+		if (a.cancelUntil != null && (now == null || now.isBefore(a.cancelUntil)))
+		{
+			lines.add(cancelUntil(a.cancelUntil));
+		}
+		return String.join("<br>", lines);
+	}
+
+	static boolean challengeDone(RewardsState.Last last)
+	{
+		return "completed".equals(last.status);
+	}
+
+	static String challengeLastTitle(RewardsState.Last last)
+	{
+		return casino(challengeDone(last) ? "challengeDoneTitle" : "challengeEndedTitle");
+	}
+
+	static String challengeLastSub(RewardsState.Last last)
+	{
+		String days = String.valueOf(last.days);
+		String met = String.valueOf(Math.min(last.metDays, last.days));
+		switch (last.status == null ? "" : last.status)
+		{
+			case "completed":
+				return casino("challengeDoneSub", "days", days, "back", String.valueOf(last.back));
+			case "cancelled":
+				return casino("challengeCancelledSub", "cost", String.valueOf(last.cost));
+			case "stopped":
+				return casino("challengeStoppedSub", "met", met, "days", days);
+			case "ended_admin":
+				return casino("challengeAdminSub");
+			default:
+				return casino("challengeEndedSub", "met", met, "days", days, "cost", String.valueOf(last.cost));
+		}
+	}
+
+	static String challengeDoneSub(Celebration c)
+	{
+		JsonObject ch = RewardsState.object(c.data, "challenge");
+		long days = RewardsState.number(ch, "days", 7);
+		return casino("challengeDoneSub", "days", String.valueOf(days), "back", String.valueOf(c.number("amount", 0)));
+	}
+
+	static String challengeLostLine(Celebration c)
+	{
+		JsonObject ch = RewardsState.object(c.data, "challenge");
+		if (ch == null)
+		{
+			return null;
+		}
+		long days = RewardsState.number(ch, "days", 7);
+		return casino("challengeLostLine", "met", String.valueOf(Math.min(days, RewardsState.number(ch, "metDays", 0))), "days", String.valueOf(days));
+	}
+
+	static String friendQuestLine(RewardsState.FriendQuest q)
+	{
+		String name = q.friendName == null ? "your friend" : q.friendName;
+		String mine = String.valueOf(Math.min(q.mine, q.target));
+		String target = String.valueOf(q.target);
+		switch (q.status == null ? "" : q.status)
+		{
+			case "invited":
+				return casino("friendQuestInviteSent", "name", name);
+			case "done":
+				return casino("friendQuestDoneTitle");
+			case "ended":
+				return casino("friendQuestEnded");
+			case "expired":
+				return casino("friendQuestExpired", "mine", mine, "target", target);
+			default:
+				return casino("friendQuestRow", "mine", mine, "target", target, "name", name);
+		}
+	}
+
+	static String friendQuestTooltip(RewardsState.FriendQuest q)
+	{
+		if (!"active".equals(q.status))
+		{
+			return null;
+		}
+		String name = q.friendName == null ? "your friend" : q.friendName;
+		return casino("friendQuestProgress", "mine", String.valueOf(Math.min(q.mine, q.target)), "target", String.valueOf(q.target), "name", name,
+			"theirs", String.valueOf(Math.min(q.theirs, q.target))) + "\n" + plural("friendQuestDaysLeft", Math.max(0, q.daysLeft));
+	}
+
 	static String more(int count)
 	{
 		return plural("moreRewards", count, "place", casinoIn("moreRewardsPlace", PLACE));
@@ -462,6 +573,8 @@ final class CelebrationText
 				return casinoIn("prismReasons", "admin");
 			case "welcome":
 				return casinoIn("prismReasons", "welcome");
+			case "challenge":
+				return casinoIn("prismReasons", "challenge");
 			default:
 				return casino("unknown");
 		}

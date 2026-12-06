@@ -104,6 +104,8 @@ final class RewardsPanel extends PluginPanel
 	private final Section header = new Section(this::headerHeight, this::paintHeader);
 	private final Section identity = new Section(this::identityHeight, this::paintIdentity);
 	private final Section streakCard = new Section(this::streakHeight, this::paintStreak);
+	private final Section challengeRow = new Section(RewardsPanel::challengeHeight, this::paintChallenge);
+	private final Section friendsCard = new Section(this::friendsHeight, this::paintFriends);
 	private final Section goal = new Section(this::goalHeight, this::paintGoal);
 	private final Section quests = new Section(this::questsHeight, this::paintQuests);
 	private final Section repairCard = new Section(this::repairHeight, this::paintRepair);
@@ -168,6 +170,8 @@ final class RewardsPanel extends PluginPanel
 		body.add(header);
 		body.add(identity);
 		body.add(streakCard);
+		challengeRow.addMouseListener(hubLink);
+		body.add(challengeRow);
 		body.add(gap(8));
 		body.add(goal);
 		body.add(gap(4));
@@ -181,6 +185,8 @@ final class RewardsPanel extends PluginPanel
 		body.add(repair);
 		body.add(gap(4));
 		body.add(league);
+		friendsCard.addMouseListener(hubLink);
+		body.add(friendsCard);
 		body.add(gap(8));
 		body.add(prismsCard);
 		body.add(gap(10));
@@ -464,19 +470,7 @@ final class RewardsPanel extends PluginPanel
 
 	static String bitKey(RewardsState s, String pose)
 	{
-		String way = s == null ? null : s.bitColorKey;
-		String colour = "classic";
-		if (way != null)
-		{
-			for (String known : CasinoScene.COLOURWAYS)
-			{
-				if (known.equals(way))
-				{
-					colour = known;
-				}
-			}
-		}
-		return "bit." + colour + "." + pose;
+		return "bit." + CasinoScene.colourway(s == null ? null : s.bitColorKey) + "." + pose;
 	}
 
 	private int identityHeight(RewardsState s, int w)
@@ -589,6 +583,320 @@ final class RewardsPanel extends PluginPanel
 			CasinoDraw.text(g, todayLine(s), rx, 52, tl);
 		}
 	}
+
+	static final int CHALLENGE_GAP = 6;
+	static final int LINK_ROW = 24;
+	static final double PIP = 8;
+	static final double PIP_PITCH = 11;
+
+	static int challengeHeight(RewardsState s, int w)
+	{
+		RewardsState.Challenge c = s == null ? null : s.challenge;
+		if (c == null)
+		{
+			return 0;
+		}
+		if (c.active != null)
+		{
+			return CHALLENGE_GAP + (c.active.days > 7 ? 48 : 40);
+		}
+		if (c.last != null || c.available)
+		{
+			return CHALLENGE_GAP + LINK_ROW;
+		}
+		return 0;
+	}
+
+	static String challengeTooltip(RewardsState s)
+	{
+		RewardsState.Challenge c = s.challenge;
+		if (c == null)
+		{
+			return null;
+		}
+		String open = CelebrationText.casinoIn("openRewardsPage", "other");
+		if (c.active != null)
+		{
+			return TOOLTIP + CelebrationText.challengeTooltip(c.active, s.serverNow) + "<br>" + open + "</html>";
+		}
+		if (c.last != null)
+		{
+			return TOOLTIP + CelebrationText.challengeLastSub(c.last) + "<br>" + open + "</html>";
+		}
+		if (c.available)
+		{
+			return TOOLTIP + CelebrationText.casino("challengePitch", "cost", String.valueOf(c.cost), "days", String.valueOf(c.days), "back", String.valueOf(c.back)) + "<br>" + open + "</html>";
+		}
+		return null;
+	}
+
+	private String flameSmall(RewardsState s)
+	{
+		String tier = s.streak <= 0 || s.flameTier == null ? "ember" : s.flameTier;
+		return atlas.has("flame." + tier + ".s") ? "flame." + tier + ".s" : "flame.ember.s";
+	}
+
+	private void paintChallenge(Graphics2D g, RewardsState s, int w)
+	{
+		if (challengeHeight(s, w) == 0)
+		{
+			return;
+		}
+		RewardsState.Challenge c = s.challenge;
+		double y = CHALLENGE_GAP;
+		if (c.active != null)
+		{
+			RewardsState.Active a = c.active;
+			double h = a.days > 7 ? 48 : 40;
+			CasinoDraw.panelBox(g, 0, y, w, h);
+			g.setStroke(new BasicStroke(1f));
+			g.setColor(CasinoDraw.alpha(GOLD, .35));
+			g.draw(CasinoDraw.rr(.5, y + .5, w - 1, h - 1, 4));
+			atlas.draw(g, flameSmall(s), 13, y + 13, .8);
+			String back = "+" + a.back;
+			CasinoDraw.Text bt = CasinoDraw.Text.of(10.5, 800, GOLD).right();
+			double bw = CasinoDraw.text(g, back, w - 8, y + 12, bt);
+			atlas.draw(g, "prism.s", w - 8 - bw - 8, y + 12, .55);
+			CasinoDraw.Text nt = CasinoDraw.Text.of(11, 700, WHITE).left();
+			CasinoDraw.text(g, CasinoDraw.fit(CelebrationText.casino("challengeName"), w - 26 - bw - 24, nt), 26, y + 12, nt);
+			int perRow = 7;
+			int rowsN = (a.days + perRow - 1) / perRow;
+			int met = Math.min(a.metDays, a.days);
+			double t = seconds();
+			for (int i = 0; i < a.days; i++)
+			{
+				double px = 26 + PIP / 2 + (i % perRow) * PIP_PITCH;
+				double py = y + 28 + (i / perRow) * PIP_PITCH;
+				if (i < met)
+				{
+					atlas.draw(g, "flame.ember.s", px, py, PIP / 20);
+				}
+				else if (i == met && !"met".equals(a.today))
+				{
+					double pulse = t == 0 ? 1 : .6 + .4 * (.5 + .5 * Math.sin(t * Math.PI * 2 / 1.6));
+					g.setStroke(new BasicStroke(1.5f));
+					g.setColor(CasinoDraw.alpha(GOLD, pulse));
+					g.draw(new java.awt.geom.Ellipse2D.Double(px - PIP / 2 + .75, py - PIP / 2 + .75, PIP - 1.5, PIP - 1.5));
+				}
+				else
+				{
+					g.setStroke(new BasicStroke(1f));
+					g.setColor(new Color(0x3A3633));
+					g.draw(new java.awt.geom.Ellipse2D.Double(px - PIP / 2 + .5, py - PIP / 2 + .5, PIP - 1, PIP - 1));
+				}
+			}
+			double tx = 26 + perRow * PIP_PITCH + 4;
+			CasinoDraw.Text pt = CasinoDraw.Text.of(TEXT_MIN, 700, FADED).left();
+			List<String> progress = CasinoDraw.wrap(CelebrationText.challengeProgress(a), w - tx - 6, pt, rowsN);
+			for (int i = 0; i < progress.size(); i++)
+			{
+				CasinoDraw.text(g, progress.get(i), tx, y + 28.5 + i * PIP_PITCH, pt);
+			}
+			return;
+		}
+		if (c.last != null)
+		{
+			RewardsState.Last l = c.last;
+			boolean done = CelebrationText.challengeDone(l);
+			CasinoDraw.panelBox(g, 0, y, w, LINK_ROW);
+			atlas.draw(g, done ? flameSmall(s) : "flame.out.s", 12, y + 12, done ? .7 : .8);
+			CasinoDraw.Text lt = CasinoDraw.Text.of(10.5, 700, done ? GOLD : TEXT).left();
+			String title = CelebrationText.challengeLastTitle(l);
+			double titleW = CasinoDraw.measure(title, lt);
+			CasinoDraw.Text rt = CasinoDraw.Text.of(10.5, 800, GOLD).right();
+			String back = "+" + l.returned;
+			double rw = CasinoDraw.measure(back, rt) + 16;
+			if (l.returned > 0 && 24 + titleW + 8 + rw <= w - 8)
+			{
+				CasinoDraw.text(g, back, w - 8, y + 12, rt);
+				atlas.draw(g, "prism.s", w - 8 - rw + 8, y + 12, .55);
+			}
+			CasinoDraw.text(g, CasinoDraw.fit(title, w - 32, lt), 24, y + 12, lt);
+			return;
+		}
+		atlas.draw(g, flameSmall(s), 10, y + 12, .7);
+		CasinoDraw.Text lt = CasinoDraw.Text.of(10.5, 700, GOLD).left();
+		double lw = CasinoDraw.text(g, CelebrationText.casino("challengeName"), 22, y + 12, lt);
+		atlas.draw(g, "arrow.right", 22 + lw + 8, y + 12, .32);
+	}
+
+	static int friendsQuestRow(RewardsState.Friends f)
+	{
+		return f.quest != null || f.inviteFrom != null ? 36 : 0;
+	}
+
+	static boolean friendsAlone(RewardsState.Friends f)
+	{
+		return f.count == 0 && f.requests == 0 && f.quest == null && f.inviteFrom == null;
+	}
+
+	static List<RewardsState.FriendRow> friendRows(RewardsState.Friends f)
+	{
+		List<RewardsState.FriendRow> rows = new ArrayList<>();
+		if (f.count <= 0)
+		{
+			return rows;
+		}
+		RewardsState.FriendRow me = null;
+		for (RewardsState.FriendRow r : f.board)
+		{
+			if (rows.size() < 3)
+			{
+				rows.add(r);
+			}
+			else if (r.me && me == null)
+			{
+				me = r;
+			}
+		}
+		if (me != null)
+		{
+			rows.add(me);
+		}
+		return rows;
+	}
+
+	private int friendsHeight(RewardsState s, int w)
+	{
+		return friendsCardHeight(s);
+	}
+
+	static int friendsCardHeight(RewardsState s)
+	{
+		RewardsState.Friends f = s == null ? null : s.friends;
+		if (f == null)
+		{
+			return 0;
+		}
+		if (friendsAlone(f))
+		{
+			return 8 + LINK_ROW;
+		}
+		List<RewardsState.FriendRow> rows = friendRows(f);
+		return 8 + LINK_ROW + friendsQuestRow(f) + (rows.isEmpty() ? 0 : 20 * rows.size() + 4) + LINK_ROW;
+	}
+
+	static String friendsQuestText(RewardsState.Friends f)
+	{
+		if (f.quest != null)
+		{
+			return CelebrationText.friendQuestLine(f.quest);
+		}
+		return f.inviteFrom == null ? null : CelebrationText.casino("friendQuestIncoming", "name", f.inviteFrom);
+	}
+
+	static String friendsTooltip(RewardsState s)
+	{
+		RewardsState.Friends f = s.friends;
+		if (f == null)
+		{
+			return null;
+		}
+		List<String> lines = new ArrayList<>();
+		if (f.requests > 0)
+		{
+			lines.add(CelebrationText.plural("friendsRequests", f.requests));
+		}
+		if (f.quest == null && f.inviteFrom != null)
+		{
+			lines.add(CelebrationText.casino("friendQuestIncoming", "name", f.inviteFrom));
+		}
+		String quest = f.quest == null ? null : CelebrationText.friendQuestTooltip(f.quest);
+		if (quest != null)
+		{
+			lines.add(quest);
+		}
+		lines.add(friendsAlone(f) ? ADD_FRIENDS : f.count > 0 && lines.isEmpty() ? CelebrationText.casino("friendsManageOther") : CelebrationText.casinoIn("openRewardsPage", "other"));
+		return TOOLTIP + String.join("\n", lines).replace("&", "&amp;").replace("<", "&lt;").replace("\n", "<br>") + "</html>";
+	}
+
+	private void paintFriends(Graphics2D g, RewardsState s, int w)
+	{
+		RewardsState.Friends f = s == null ? null : s.friends;
+		if (f == null)
+		{
+			return;
+		}
+		double y = 8;
+		if (friendsAlone(f))
+		{
+			atlas.draw(g, "icon.friends", 10, y + 12, .7);
+			linkRow(g, ADD_FRIENDS, 22, y + 12, w - 24);
+			return;
+		}
+		int h = friendsCardHeight(s) - 8;
+		CasinoDraw.panelBox(g, 0, y, w, h);
+		atlas.draw(g, "icon.friends", 14, y + 12, .8);
+		CasinoDraw.Text ct = CasinoDraw.Text.of(10.5, 800, WHITE).left();
+		String count = CelebrationText.plural("friendsCount", f.count);
+		double cw = CasinoDraw.measure(count, ct);
+		CasinoDraw.text(g, count, 28, y + 12.5, ct);
+		if (f.requests > 0)
+		{
+			CasinoDraw.Text rt = CasinoDraw.Text.of(TEXT_MIN, 800, GOLD).right();
+			CasinoDraw.text(g, CasinoDraw.fit(CelebrationText.plural("friendsRequests", f.requests), w - 8 - 28 - cw - 8, rt), w - 8, y + 12.5, rt);
+		}
+		y += LINK_ROW;
+		String questText = friendsQuestText(f);
+		if (questText != null)
+		{
+			RewardsState.FriendQuest q = f.quest;
+			boolean muted = q != null && ("ended".equals(q.status) || "expired".equals(q.status));
+			g.setColor(CasinoDraw.CARD);
+			g.fill(CasinoDraw.rr(4, y, w - 8, 32, 4));
+			g.setStroke(new BasicStroke(1f));
+			g.setColor(muted ? CasinoDraw.CARD_EDGE : CasinoDraw.alpha(GOLD, .55));
+			g.draw(CasinoDraw.rr(4.5, y + .5, w - 9, 31, 4));
+			double a = muted ? .5 : 1;
+			atlas.draw(g, bitKey(s, "idle") + ".s", 15, y + 18, .6, a);
+			String theirs = CasinoScene.colourway(q == null ? null : q.friendBitColor);
+			atlas.draw(g, "bit." + theirs + ".cheer.s", 29, y + 18, .6, a);
+			boolean done = q != null && "done".equals(q.status);
+			boolean stub = q != null && ("active".equals(q.status) || "invited".equals(q.status) || done);
+			double tx = 42;
+			double tw = w - tx - (stub ? 30 : 10);
+			CasinoDraw.Text qt = CasinoDraw.Text.of(TEXT_MIN, 700, muted ? MUTED : TEXT).left();
+			List<String> lines = CasinoDraw.wrap(questText, tw, qt, 2);
+			double ly = y + 16 - (lines.size() - 1) * 6;
+			for (String line : lines)
+			{
+				CasinoDraw.text(g, CasinoDraw.fit(line, tw, qt), tx, ly, qt);
+				ly += 12;
+			}
+			if (stub)
+			{
+				atlas.draw(g, done ? "stamp.done" : "chest.gold.s", w - 20, y + 16, done ? .35 : .75);
+			}
+			y += 36;
+		}
+		List<RewardsState.FriendRow> rows = friendRows(f);
+		if (!rows.isEmpty())
+		{
+			y += 2;
+			String hidden = CelebrationText.casino("friendsHidden");
+			String you = CelebrationText.casino("friendsBoardYou");
+			for (RewardsState.FriendRow r : rows)
+			{
+				CasinoDraw.friendRow(g, 6, y + 10, w - 12, r.rank, r.me ? you : r.name, r.weeklySparks, hidden, r.me, 10);
+				y += 20;
+			}
+			y += 2;
+		}
+		linkRow(g, f.count > 0 ? CelebrationText.casino("friendsManageOther") : ADD_FRIENDS, 8, y + 12, w - 16);
+	}
+
+	private void linkRow(Graphics2D g, String text, double x, double y, double maxW)
+	{
+		CasinoDraw.Text mt = CasinoDraw.Text.of(TEXT_MIN, 700, GOLD).left();
+		boolean arrow = CasinoDraw.measure(text, mt) + 16 <= maxW;
+		double mw = CasinoDraw.text(g, CasinoDraw.fit(text, maxW, mt), x, y, mt);
+		if (arrow)
+		{
+			atlas.draw(g, "arrow.right", x + mw + 8, y, .32);
+		}
+	}
+
+	static final String ADD_FRIENDS = "Add friends on the dashboard";
 
 	private int goalHeight(RewardsState s, int w)
 	{
@@ -1267,6 +1575,18 @@ final class RewardsPanel extends PluginPanel
 		}
 	}
 
+	private final MouseAdapter hubLink = new MouseAdapter()
+	{
+		@Override
+		public void mouseClicked(MouseEvent e)
+		{
+			if (((Component) e.getSource()).getHeight() > 0)
+			{
+				actions.openHub();
+			}
+		}
+	};
+
 	private final MouseAdapter press = new MouseAdapter()
 	{
 		@Override
@@ -1507,7 +1827,11 @@ final class RewardsPanel extends PluginPanel
 		goal.setToolTipText(s == null ? null : breakdown(s));
 		streakCard.setToolTipText(s == null ? null : streakTooltip(s));
 		league.setToolTipText(s == null ? null : pacerTooltip(boardRows(s)));
-		for (Section section : new Section[]{header, identity, streakCard, goal, quests, repairCard, league, prismsCard, nextUp, community, monthly, oddsSection, status})
+		challengeRow.setToolTipText(s == null ? null : challengeTooltip(s));
+		challengeRow.setCursor(java.awt.Cursor.getPredefinedCursor(challengeHeight(s, WIDTH) > 0 ? java.awt.Cursor.HAND_CURSOR : java.awt.Cursor.DEFAULT_CURSOR));
+		friendsCard.setToolTipText(s == null ? null : friendsTooltip(s));
+		friendsCard.setCursor(java.awt.Cursor.getPredefinedCursor(s != null && s.friends != null ? java.awt.Cursor.HAND_CURSOR : java.awt.Cursor.DEFAULT_CURSOR));
+		for (Section section : new Section[]{header, identity, streakCard, challengeRow, goal, quests, repairCard, league, friendsCard, prismsCard, nextUp, community, monthly, oddsSection, status})
 		{
 			section.refresh();
 		}
@@ -1724,6 +2048,7 @@ final class RewardsPanel extends PluginPanel
 			return;
 		}
 		streakCard.repaint();
+		challengeRow.repaint();
 		goal.repaint();
 		quests.repaint();
 	}

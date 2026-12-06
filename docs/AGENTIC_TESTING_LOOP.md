@@ -219,7 +219,7 @@ If compilation fails, the agent reads the compiler errors, fixes the code, and r
 ```bash
 ./gradlew :client:runTest \
   -Dmicrobot.test.mode=true \
-  -Dmicrobot.test.script="Guard Killer Test" \
+  -Dmicrobot.test.script="F2P Web Walker Harness" \
   -Dmicrobot.test.timeout=120000
 EXIT_CODE=$?
 ```
@@ -281,37 +281,6 @@ Key flags:
 
 For fully unattended execution (e.g., overnight runs), add `--dangerously-skip-permissions` but only in a sandboxed environment.
 
-#### Via Shell Wrapper Script
-
-`scripts/test-loop.sh` wraps the full cycle so you can kick it off with one command:
-
-```bash
-#!/bin/bash
-SCRIPT_NAME="${1:-ExampleScript}"
-MAX_ITER="${2:-5}"
-
-claude -p "
-You are running the Microbot agentic test loop. Follow docs/AGENTIC_TESTING_LOOP.md.
-Target script: $SCRIPT_NAME. Max iterations: $MAX_ITER.
-
-For each iteration:
-1. ./gradlew :client:compileJava
-2. Launch client with -Dmicrobot.test.mode=true -Dmicrobot.test.script=$SCRIPT_NAME
-3. Wait for ~/.runelite/test-results/result.json
-4. Read result.json and any screenshots in ~/.runelite/test-results/screenshots/
-5. If failures, fix the code and loop back to step 1
-6. If all pass, report success and stop
-" --allowedTools "Bash,Read,Edit,Write,Glob,Grep" \
-  --model sonnet \
-  --output-format json
-```
-
-Usage:
-```bash
-./scripts/test-loop.sh ExampleScript 5
-./scripts/test-loop.sh MyWoodcuttingScript 3
-```
-
 #### Via Custom Slash Command
 
 Define a `/test-loop` skill in Claude Code:
@@ -352,17 +321,13 @@ All core infrastructure is implemented and compiles:
 - `TestResultWriter.java` — JSON serialization to `~/.runelite/test-results/result.json`
 - `TestRunnerPlugin.java` — Hidden `alwaysOn` plugin that auto-enables the target test plugin when `-Dmicrobot.test.mode=true`
 
-**Guard Killer example** (`microbot/guardkiller/`):
-- `GuardKillerScript.java` — Combat loop: attack guards, loot bones, eat food, bury
-- `GuardKillerPlugin.java` — Normal-use plugin with config + overlay
-- `GuardKillerTestScript.java` — Automated verification: attacks one guard, checks combat, checks loot, writes `result.json`, calls `System.exit(code)`
-- `GuardKillerTestPlugin.java` — Test plugin (target for TestRunner)
+**Test plugins** (targets for TestRunner; each writes `result.json` and calls `System.exit(code)`):
+- `testing/webwalker/F2PWebWalkerHarnessPlugin.java` — "F2P Web Walker Harness", run with `scripts/run-f2p-webwalker-harness.sh`
+- `testing/webwalker/GeLumbridgeTeleportHarnessPlugin.java` — "GE Lumbridge Teleport Harness", run with `scripts/run-ge-lumbridge-teleport-harness.sh`
+- `testing/release/ReleaseSmokeHarnessPlugin.java` — "Release Smoke Harness", run with `scripts/run-release-e2e.sh`
 
 **Gradle task** (`runelite-client/build.gradle.kts`):
 - `runTest` — Launches client with test mode system properties forwarded
-
-**Agent loop** (`scripts/test-loop.sh`):
-- Fully autonomous shell wrapper that invokes `claude -p` with the complete loop prompt
 
 ### Remaining: CI/Headless Support
 
@@ -382,16 +347,13 @@ microbot/
 ├── testing/
 │   ├── TestRunnerPlugin.java      # alwaysOn, hidden — auto-enables target plugin in test mode
 │   ├── TestResult.java            # Result data model (checks, errors, exit codes)
-│   └── TestResultWriter.java      # JSON serialization + log tail capture
-├── guardkiller/
-│   ├── GuardKillerPlugin.java     # Normal-use plugin (combat loop)
-│   ├── GuardKillerScript.java     # Main script: attack guards, loot bones, eat, bury
-│   ├── GuardKillerConfig.java     # Config: eat %, loot toggle, bury toggle, radius
-│   ├── GuardKillerOverlay.java    # HUD: kills, bones looted, status
-│   ├── GuardKillerTestPlugin.java # Test plugin (target for TestRunner)
-│   └── GuardKillerTestScript.java # Automated test: attack, verify combat, verify loot
+│   ├── TestResultWriter.java      # JSON serialization + log tail capture
+│   ├── webwalker/                 # F2P Web Walker and GE Lumbridge Teleport harnesses
+│   └── release/                   # Release Smoke Harness
 scripts/
-├── test-loop.sh                   # Fully autonomous agent loop wrapper
+├── run-f2p-webwalker-harness.sh
+├── run-ge-lumbridge-teleport-harness.sh
+├── run-release-e2e.sh
 docs/
 └── AGENTIC_TESTING_LOOP.md        # This document
 

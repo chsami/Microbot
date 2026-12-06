@@ -255,15 +255,15 @@ Plan a route without moving, to see why a walk fails or takes a strange route:
 # Check login status (game state, profile, world, error detection)
 ./microbot-cli login
 
-# Trigger login using active profile
+# Log in with the active profile (blocks until success or failure, 60 s timeout by default)
 ./microbot-cli login now
 
 # Login to a specific world
 ./microbot-cli login now --world 360
 
-# Login and wait until logged in (blocks until success or timeout)
-./microbot-cli login wait --timeout 60
-./microbot-cli login wait --timeout 60 --world 450
+# Wait longer than the default 60 s
+./microbot-cli login now --timeout 120
+./microbot-cli login now --timeout 120 --world 450
 ```
 
 When on the login screen, the status response includes `loginIndex` and `loginError` for detecting issues like non-member accounts on members worlds (`loginIndex: 34`), banned accounts (`loginIndex: 14`), or invalid credentials (`loginIndex: 4`).
