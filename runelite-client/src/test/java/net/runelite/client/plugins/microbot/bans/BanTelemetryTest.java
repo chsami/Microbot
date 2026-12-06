@@ -54,6 +54,7 @@ public class BanTelemetryTest
 	private final AtomicReference<BanReportMode> mode = new AtomicReference<>(BanReportMode.ASK);
 	private final AtomicReference<String> selection = new AtomicReference<>("111");
 	private final AtomicBoolean proxied = new AtomicBoolean(false);
+	private final AtomicBoolean linked = new AtomicBoolean(false);
 
 	@Before
 	public void setUp()
@@ -79,7 +80,7 @@ public class BanTelemetryTest
 			}
 		};
 		telemetry = new BanTelemetry(client, clientThread, mock(PluginManager.class), mock(MicrobotPluginManager.class), api, sessions,
-			executor, config, mock(ConfigManager.class), mock(Notifier.class), new Gson(), false, folder.getRoot().toPath(), selection::get, proxied::get);
+			executor, config, mock(ConfigManager.class), mock(Notifier.class), new Gson(), false, folder.getRoot().toPath(), selection::get, proxied::get, linked::get);
 	}
 
 	private BooleanSupplier startWatcher()
@@ -201,6 +202,32 @@ public class BanTelemetryTest
 		ArgumentCaptor<JsonObject> payload = ArgumentCaptor.forClass(JsonObject.class);
 		verify(api).submitBanReport(payload.capture());
 		assertEquals(BanLedger.accountKey(9), payload.getValue().get("accountKey").getAsString());
+	}
+
+	@Test
+	public void theDefaultSendsWhileLinkedAndAsksOtherwise()
+	{
+		mode.set(BanReportMode.WHEN_LINKED);
+		assertEquals(BanReportMode.ASK, telemetry.reportMode());
+		linked.set(true);
+		assertEquals(BanReportMode.ALWAYS, telemetry.reportMode());
+		mode.set(BanReportMode.NEVER);
+		assertEquals(BanReportMode.NEVER, telemetry.reportMode());
+		mode.set(BanReportMode.ASK);
+		assertEquals(BanReportMode.ASK, telemetry.reportMode());
+	}
+
+	@Test
+	public void aLinkedClientOnTheDefaultReportsWithoutAsking()
+	{
+		mode.set(BanReportMode.WHEN_LINKED);
+		linked.set(true);
+		when(api.submitBanReport(any())).thenReturn(CompletableFuture.completedFuture(true));
+		botted(7, "jagex|111");
+		BooleanSupplier watcher = startWatcher();
+		loggedInAs(7);
+		showBanScreen(watcher);
+		verify(api).submitBanReport(any());
 	}
 
 	@Test
