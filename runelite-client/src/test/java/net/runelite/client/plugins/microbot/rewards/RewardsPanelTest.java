@@ -1,6 +1,5 @@
 package net.runelite.client.plugins.microbot.rewards;
 
-import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -131,7 +130,7 @@ public class RewardsPanelTest
 		RewardsPanel[] made = new RewardsPanel[1];
 		SwingUtilities.invokeAndWait(() ->
 		{
-			made[0] = new RewardsPanel(actions, GameAssets.NONE);
+			made[0] = new RewardsPanel(actions);
 			made[0].show(RewardsState.parse(RewardsFixtures.state(10, "")));
 		});
 		RewardsPanel panel = made[0];
@@ -151,7 +150,7 @@ public class RewardsPanelTest
 		BufferedImage image = new BufferedImage(RewardsPanel.WIDTH + 20, 780, BufferedImage.TYPE_INT_RGB);
 		SwingUtilities.invokeAndWait(() ->
 		{
-			RewardsPanel panel = new RewardsPanel(actions, GameAssets.NONE);
+			RewardsPanel panel = new RewardsPanel(actions);
 			JsonObject offered = RewardsFixtures.state(10, "");
 			JsonObject offers = new JsonObject();
 			offers.addProperty("streakReminder", true);
@@ -189,7 +188,7 @@ public class RewardsPanelTest
 		RewardsPanel[] made = new RewardsPanel[1];
 		SwingUtilities.invokeAndWait(() ->
 		{
-			made[0] = new RewardsPanel(actions, GameAssets.NONE);
+			made[0] = new RewardsPanel(actions);
 			made[0].show(RewardsState.parse(RewardsFixtures.state(10, "")));
 		});
 		assertFalse("no offer without offers.streakReminder", made[0].reminderOffered());
@@ -212,7 +211,7 @@ public class RewardsPanelTest
 		RewardsPanel[] other = new RewardsPanel[1];
 		SwingUtilities.invokeAndWait(() ->
 		{
-			other[0] = new RewardsPanel(actions, GameAssets.NONE);
+			other[0] = new RewardsPanel(actions);
 			other[0].show(RewardsState.parse(offered));
 			other[0].clickNotNow();
 		});
@@ -221,17 +220,19 @@ public class RewardsPanelTest
 	}
 
 	@Test
-	public void stoneButtonsKeepReadableContrast()
+	public void casinoButtonsKeepReadableContrast()
 	{
-		assertTrue(contrast(RewardsPanel.MUTED, OsrsUi.STONE) >= 4.5);
-		assertTrue(contrast(OsrsUi.ORANGE, OsrsUi.STEEL_FILL) >= 4.5);
-		assertTrue(contrast(OsrsUi.WHITE, OsrsUi.STEEL_FILL) >= 4.5);
-		StoneButton button = new StoneButton(new OsrsUi(GameAssets.NONE), "Open chest", true);
-		assertEquals(OsrsUi.ORANGE, button.textColour());
+		assertTrue(contrast(RewardsPanel.MUTED, CasinoDraw.PANEL_BG) >= 4.5);
+		assertTrue(contrast(CasinoDraw.GOLD, CasinoDraw.PANEL_BG) >= 4.5);
+		assertTrue(contrast(Color.WHITE, CasinoDraw.DEEP) >= 4.5);
+		assertTrue(contrast(CasinoButton.DISABLED_TEXT, CasinoDraw.PANEL_BG) >= 4.5);
+		CasinoButton button = new CasinoButton("Open chest", CasinoButton.Style.CRIMSON, 32);
+		assertTrue(button.primary());
+		assertEquals(Color.WHITE, button.textColour());
 		button.setEnabled(false);
-		assertEquals(StoneButton.DISABLED_TEXT, button.textColour());
+		assertEquals(CasinoButton.DISABLED_TEXT, button.textColour());
 		assertFalse(button.isContentAreaFilled());
-		assertEquals(StoneButton.HEIGHT, button.getPreferredSize().height);
+		assertEquals(32, button.getPreferredSize().height);
 	}
 
 	@Test
@@ -246,7 +247,7 @@ public class RewardsPanelTest
 		RewardsPanel[] made = new RewardsPanel[1];
 		SwingUtilities.invokeAndWait(() ->
 		{
-			made[0] = new RewardsPanel(actions, GameAssets.NONE);
+			made[0] = new RewardsPanel(actions);
 			made[0].show(s);
 			made[0].clickFuel();
 		});
@@ -312,7 +313,7 @@ public class RewardsPanelTest
 	public void bitAndTheGoalLineFollowTheDay()
 	{
 		RewardsState risky = RewardsState.parse(RewardsFixtures.state(10, ""));
-		assertEquals(PixelArt.Pose.WORRIED, RewardsPanel.pose(risky));
+		assertEquals("worried", RewardsPanel.pose(risky));
 		assertEquals("Your streak needs 15 more Sparks today", RewardsPanel.goalNote(risky));
 		assertEquals("today: at risk", RewardsPanel.todayLine(risky));
 		RewardsState botOnly = RewardsState.parse(RewardsFixtures.json("{'enabled': true, 'stateVersion': 2, 'today': {'sparks': 45, 'goal': 40, 'goalMet': true, 'humanSeen': false},"
@@ -320,22 +321,28 @@ public class RewardsPanelTest
 		assertEquals("Bots alone don't keep your streak: check in", RewardsPanel.goalNote(botOnly));
 		RewardsState done = RewardsState.parse(RewardsFixtures.json("{'enabled': true, 'stateVersion': 2, 'today': {'sparks': 45, 'goal': 40, 'goalMet': true, 'humanSeen': true},"
 			+ "'streak': {'current': 3, 'longest': 3, 'today': 'met', 'atRisk': false}}"));
-		assertEquals(PixelArt.Pose.CHEER, RewardsPanel.pose(done));
+		assertEquals("cheer", RewardsPanel.pose(done));
 		assertEquals("today: done", RewardsPanel.todayLine(done));
 	}
 
 	@Test
-	public void soundEffectsComeFromTheOsrsTokens()
+	public void soundCuesComeFromTheCasinoTokensAndAreSynthesised()
 	{
 		RewardsTokens tokens = RewardsTokens.get();
 		Celebration legendary = Celebration.chestOpen(RewardsFixtures.chest("gold", "prismatic", true, "prisms", 400, "legendary"));
-		assertArrayEquals(new int[]{50, 2655, 2396}, GameEffects.sounds(tokens, legendary));
-		Celebration promoted = RewardsFixtures.parsed("c1", "league_result", "server", 1, "2026-12-04T20:59:59Z", "{'tier': 'iron', 'newTier': 'steel', 'result': 'promoted', 'rank': 1}");
-		assertArrayEquals(new int[]{4218, 2930}, GameEffects.sounds(tokens, promoted));
+		assertEquals(List.of("reelStop", "nudge", "lidPop", "stinger.legendary", "ribbon", "counterTick"), CasinoSound.cues(tokens, legendary));
+		Celebration rare = Celebration.chestOpen(RewardsFixtures.chest("wooden", "wooden", false, "prisms", 25, "rare"));
+		assertEquals(List.of("reelStop", "nudge", "lidPop", "stinger.rare"), CasinoSound.cues(tokens, rare));
+		Celebration demoted = RewardsFixtures.parsed("c2", "league_result", "server", 1, "2026-12-04T20:59:59Z", "{'tier': 'steel', 'newTier': 'iron', 'result': 'demoted'}");
+		assertEquals(List.of(), CasinoSound.cues(tokens, demoted));
 		Celebration daily = RewardsFixtures.parsed("c3", "daily_goal", "client", 3, "2026-12-04T20:59:59Z", "{'sparks': 45, 'goal': 40}");
-		assertArrayEquals(new int[0], GameEffects.sounds(tokens, daily));
-		assertEquals(-1, GameEffects.spotanim(tokens, daily));
-		Celebration year = RewardsFixtures.parsed("c4", "streak_milestone", "client", 1, "2026-12-04T20:59:59Z", "{'days': 365}");
-		assertEquals(GameEffects.BIG_FIREWORKS, GameEffects.spotanim(tokens, year));
+		assertEquals(List.of("chime"), CasinoSound.cues(tokens, daily));
+		float[] samples = CasinoSound.render(CasinoSound.cues(tokens, legendary), legendary);
+		assertTrue(samples.length > CasinoSound.RATE * 4);
+		byte[] pcm = CasinoSound.pcm(samples);
+		assertEquals(samples.length * 2, pcm.length);
+		assertFalse("sound is off unless the player turns it on", new RewardsConfig()
+		{
+		}.rewardsSound());
 	}
 }

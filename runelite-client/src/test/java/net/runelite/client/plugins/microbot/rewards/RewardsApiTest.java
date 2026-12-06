@@ -157,7 +157,7 @@ public class RewardsApiTest
 		assertTrue(RewardsSection.tooltip(s).contains("A chest is waiting"));
 		RewardsState none = RewardsState.parse(RewardsFixtures.json("{'enabled': true, 'stateVersion': 1, 'quests': []}"));
 		assertEquals("Start a streak today", RewardsSection.streakLine(none));
-		RewardsSection section = new RewardsSection(() -> GameAssets.NONE, () -> { }, () -> { });
+		RewardsSection section = new RewardsSection(() -> { }, () -> { }, () -> { });
 		section.show(s);
 		section.setSize(RewardsPanel.WIDTH, RewardsSection.HEIGHT);
 		BufferedImage image = new BufferedImage(RewardsPanel.WIDTH, RewardsSection.HEIGHT, BufferedImage.TYPE_INT_ARGB);

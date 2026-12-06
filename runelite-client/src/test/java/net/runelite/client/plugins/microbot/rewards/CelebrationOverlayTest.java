@@ -104,7 +104,13 @@ public class CelebrationOverlayTest
 	private final CelebrationQueue queue = new CelebrationQueue();
 	private final FakeHost host = new FakeHost();
 	private final AtomicLong clock = new AtomicLong(1_000_000_000L);
-	private final CelebrationOverlay overlay = new CelebrationOverlay(queue, host, () -> new Rectangle(0, 0, W, H), clock::get, () -> GameAssets.NONE);
+	private final CelebrationOverlay overlay = new CelebrationOverlay(queue, host, () -> new Rectangle(0, 0, W, H), clock::get, CasinoAtlas::get);
+
+	static
+	{
+		CasinoAtlas.get().preload("core");
+		CasinoAtlas.get().preload("bits");
+	}
 
 	private static int paintedRows(BufferedImage image)
 	{
@@ -159,12 +165,17 @@ public class CelebrationOverlayTest
 	{
 		BufferedImage image = new BufferedImage(W, H, BufferedImage.TYPE_INT_ARGB);
 		Graphics2D g = image.createGraphics();
+		System.gc();
 		for (int i = 0; i < 20_000; i++)
 		{
 			overlay.render(g);
 		}
 		com.sun.management.ThreadMXBean threads = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
 		long id = Thread.currentThread().getId();
+		for (int i = 0; i < 3; i++)
+		{
+			threads.getThreadAllocatedBytes(id);
+		}
 		long before = threads.getThreadAllocatedBytes(id);
 		for (int i = 0; i < 100_000; i++)
 		{
@@ -182,11 +193,13 @@ public class CelebrationOverlayTest
 	{
 		offer(parsed("c1", "daily_goal", "client", 3, "2026-12-04T20:59:59Z", "{'sparks': 45, 'goal': 40}"));
 		BufferedImage first = frame();
-		assertEquals("the popup opens from a thin line like the game popup", 2, paintedRows(first));
+		assertEquals("the card fades in from nothing", 0, painted(first));
 		assertEquals(List.of("daily_goal:FULL"), host.started);
 		clock.addAndGet(1_500_000_000L);
 		BufferedImage image = frame();
-		assertTrue("the popup sits at the top of the game view", (image.getRGB(W / 2, OsrsScene.POPUP_TOP + 4) >>> 24) == 255);
+		int top = (int) (H * CasinoScene.MINOR_TOP);
+		assertTrue("the card sits at the top of the game view", (image.getRGB(W / 2, top + 6) >>> 24) == 255);
+		assertEquals("nothing above the card", 0, image.getRGB(W / 2, top - 4) >>> 24);
 		assertEquals("a minor moment leaves the middle of the game alone", 0, image.getRGB(W / 2, H / 2) >>> 24);
 		assertTrue("the popup is fully open after its opening steps", painted(image) > 300);
 		clock.addAndGet(4_400_000_000L);
@@ -323,24 +336,50 @@ public class CelebrationOverlayTest
 	@Test
 	public void slowFramesCalmTheScene()
 	{
-		OsrsScene scene = new OsrsScene(parsed("c1", "daily_goal", "client", 3, "2026-12-04T20:59:59Z", "{'sparks': 45, 'goal': 40}"), host.state,
-			OsrsScene.Mode.FULL, PixelArt.get(), new OsrsUi(GameAssets.NONE), null);
+		CasinoScene scene = new CasinoScene(parsed("c1", "daily_goal", "client", 3, "2026-12-04T20:59:59Z", "{'sparks': 45, 'goal': 40}"), host.state,
+			CasinoScene.Mode.FULL, null);
 		scene.calm();
 		assertTrue(scene.calmed());
 	}
 
 	@Test
-	public void aBigMomentDrawsTheScrollCentredOnTheGameView()
+	public void aBigMomentCoversTheGameViewAndItsButtonOpensThePanel()
 	{
-		offer(parsed("c1", "streak_milestone", "client", 1, "2026-12-04T20:59:59Z", "{'days': 30, 'flameTier': 'inferno'}"));
+		offer(Celebration.chestOpen(RewardsFixtures.chest("gold", "prismatic", true, "prisms", 400, "legendary")));
 		frame();
-		clock.addAndGet(2_000_000_000L);
+		assertEquals(CasinoScene.Size.BIG, overlay.scene().size);
+		clock.addAndGet(5_200_000_000L);
 		BufferedImage image = frame();
-		int x = (W - OsrsScene.SCROLL_W) / 2;
-		int y = (H - OsrsScene.SCROLL_H) / 2;
-		assertTrue(overlay.scene().size == OsrsScene.Size.BIG);
-		assertEquals("nothing is drawn left of the scroll", 0, image.getRGB(x - 2, H / 2) >>> 24);
-		assertEquals("nothing is drawn above the scroll", 0, image.getRGB(W / 2, y - 2) >>> 24);
-		assertEquals("the scroll paper is opaque", 255, image.getRGB(W / 2, H / 2) >>> 24);
+		assertTrue("the backdrop dims the whole game view", (image.getRGB(4, 4) >>> 24) > 150);
+		Rectangle cta = overlay.scene().cta;
+		assertTrue("the Collect button is drawn: " + cta, cta.width > 100 && cta.height > 20);
+		assertTrue("the button sits inside the game view", new Rectangle(0, 0, W, H).contains(cta));
+		assertTrue(overlay.ctaHit(cta.x + cta.width / 2, cta.y + cta.height / 2));
+		assertFalse(overlay.ctaHit(2, 2));
+		assertTrue("a click on the button still only skips, it is never consumed", overlay.skip());
+	}
+
+	@Test
+	public void theReducedBigMomentIsOneStillFrame()
+	{
+		host.lowCpu = true;
+		offer(Celebration.chestOpen(RewardsFixtures.chest("gold", "prismatic", true, "prisms", 400, "legendary")));
+		frame();
+		clock.addAndGet(400_000_000L);
+		BufferedImage early = frame();
+		clock.addAndGet(1_600_000_000L);
+		BufferedImage late = frame();
+		assertEquals(List.of("chest_open:CARD"), host.started);
+		for (int y = 0; y < H; y++)
+		{
+			for (int x = 0; x < W; x++)
+			{
+				if (early.getRGB(x, y) != late.getRGB(x, y))
+				{
+					throw new AssertionError("reduced frames differ at " + x + "," + y);
+				}
+			}
+		}
+		assertTrue(painted(early) > 500);
 	}
 }

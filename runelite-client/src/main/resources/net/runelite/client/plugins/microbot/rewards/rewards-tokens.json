@@ -1,5 +1,5 @@
 {
-  "version": "3",
+  "version": "4",
   "light": "top-left; highlights on top/left edges, shade bottom/right, drop shadow offset (0, 2) blur 4 rgba(0,0,0,.35)",
   "color": {
     "spark": "#FFC83D",
@@ -2705,6 +2705,2712 @@
       },
       "acting": "v2 bitActing sequences keep their timing; transforms become whole-pixel moves: dy rounded to px at the draw scale, squash/stretch (sx, sy) and rot are dropped, pose switches stay; idle bob 1 px every 600 ms",
       "anchor": "bottom centre of the sprite (feet) at the v2 anchor point"
+    }
+  },
+  "casino": {
+    "note": "Casino x Microbot restyle (C0, 2026-12-06). Replaces the osrs block (PLAN 3.7) on every surface; v2 kinds, queue, dismiss, origin and gating rules stay. Where casino and a v2/v3 key disagree, casino wins. Art comes from the shared atlas (atlas.*); everything in \"live\" is drawn by each surface from these numbers. Reference renders: shots/casino-reference/. Source renderer: casino/ (base.js + art.js + atlas.js build the atlas; refs.js draws the references from the atlas).",
+    "source": {
+      "approved": "styles/A2-casino-microbot (user 2026-12-06: casino look and feel with the Microbot theme)",
+      "brand": "Microbot-Dashboard app/assets/theme.css + public/theme/*",
+      "renderer": "casino/build.mjs atlas | refs; casino/quant.py; casino/export_tokens.py"
+    },
+    "copy": {
+      "rule": "Prisms are a free reward currency and Sparks are points. No word on any surface may suggest money, betting or chance-for-value.",
+      "banned": [
+        "bet",
+        "betting",
+        "wager",
+        "stake",
+        "gamble",
+        "gambling",
+        "casino",
+        "odds",
+        "jackpot",
+        "payout",
+        "pay out",
+        "cash",
+        "money",
+        "deposit",
+        "buy-in",
+        "credits",
+        "chips (as a currency)",
+        "coins (as a currency)",
+        "slot machine",
+        "slots",
+        "spin to win",
+        "spin",
+        "lucky",
+        "luck",
+        "win big",
+        "prize pool",
+        "house",
+        "free spins",
+        "double or nothing"
+      ],
+      "allowed": [
+        "chest",
+        "reveal",
+        "reward",
+        "Prisms",
+        "Sparks",
+        "streak",
+        "goal met",
+        "bonus",
+        "upgrade",
+        "legendary/epic/rare/uncommon/common",
+        "Spark Boost",
+        "league",
+        "promoted",
+        "champion"
+      ],
+      "mechanicsNames": {
+        "reel": "chest reveal (never \"slot\" or \"spin\" in copy)",
+        "wheel": "goal wheel (never \"spin\" or \"lucky\")",
+        "bulbs": "no copy",
+        "coins": "decorative particles only; never a counter, label or currency"
+      },
+      "apiStrings": "Copy that comes from the API (quest titles, nextUp.label, shop item names) is shown as is. The 75- and 300-Prism chest rows are shown only by their rarity word (EPIC / LEGENDARY) and amount, never as \"jackpot\".",
+      "strings": {
+        "walletLabel": "PRISMS",
+        "walletSub": "Free reward currency",
+        "sparksUnit": "Sparks",
+        "goalMet": "Goal met · {sparks}/{goal} Sparks",
+        "goalWheel": "+1 day",
+        "streakDays": "{n}-day streak",
+        "milestoneTitle": "{n}-day milestone",
+        "chestTitle": "{Tier} chest",
+        "upgrade": "UPGRADE · {from} → {to}",
+        "amountPill": "+{n} Prisms",
+        "collect": "Collect",
+        "openChest": "Open chest",
+        "seeLeague": "See league",
+        "seeBadges": "See badges",
+        "welcomeTitle": "Welcome to Rewards!",
+        "welcomeSub": "Your first shop item costs just 50 Prisms",
+        "welcomeCta": "Visit the shop",
+        "promoted": "Promoted to {Tier}",
+        "champion": "{Tier} champion",
+        "stayed": "Stayed in {Tier}",
+        "demoted": "Moved down to {Tier}",
+        "unranked": "Unranked this week",
+        "climbBack": "Climb back this week",
+        "unrankedHint": "Earn Sparks on a day you play yourself to be ranked",
+        "streakLost": "{n}-day streak ended",
+        "repairUntil": "Repair it until {day} {time}",
+        "repairBtn": "Repair · 300",
+        "earnBackBtn": "Earn it back free",
+        "streakRepaired": "{n}-day streak restored",
+        "freezeUsed": "Streak Freeze used",
+        "freezeSub": "Your {n}-day streak is safe · {k} left",
+        "boost": "Boost active",
+        "boostSub": "2x Sparks for {mm:ss}",
+        "questDone": "Quest complete",
+        "questSub": "{title} · {Tier} chest ready",
+        "prismRain": "+{n} Prisms",
+        "monthBadge": "{Month} badge · {Badge}",
+        "recapTitle": "{Month} recap",
+        "recapLine": "See you in {Next}!",
+        "unknown": "Rewards update",
+        "teaserClient": {
+          "title": "Rewards",
+          "body": "Link your Microbot account to start a streak and earn chests",
+          "button": "Link account"
+        },
+        "teaserDashboard": {
+          "title": "Daily streaks, chests and weekly leagues",
+          "body": "Sign in to keep your streak and open chests."
+        }
+      }
+    },
+    "palette": {
+      "red": "#FF2424",
+      "redDeep": "#8B1010",
+      "redText": "#FF6B61",
+      "gold": "#E8B71A",
+      "goldHi": "#FFE58A",
+      "goldLo": "#B07A0C",
+      "sparkGold": "#FFD36A",
+      "text": "#E2DBCF",
+      "faded": "#CDC3AF",
+      "muted": "#8F877A",
+      "bg": "#141312",
+      "bgDark": "#262422",
+      "bgDarkest": "#191817",
+      "ink": "#1A0905",
+      "cardLift": "rgba(255,244,228,.06)",
+      "cardEdge": "rgba(232,183,26,.30)",
+      "cardEdgeHot": "rgba(255,36,36,.60)",
+      "ember": "#FF8A1A",
+      "emberHot": "#FF5A1A",
+      "emberCore": "#FFD27A",
+      "success": "#4CD964",
+      "atRisk": "#FFB020",
+      "ice": "#8FD3FF",
+      "lost": "#6B7280",
+      "rarity": {
+        "common": "#CDC3AF",
+        "uncommon": "#4CD964",
+        "rare": "#4FB2FF",
+        "epic": "#C46BFF",
+        "legendary": "#FFB020"
+      },
+      "chipDiff": {
+        "easy": "#17A45C",
+        "medium": "#D89A1A",
+        "hard": "#C8141E",
+        "note": "EASY was slate #5F7A8C in A2 (too quiet); now emerald, readable at 4.6:1 for the label colour easyLabel"
+      },
+      "chipLabel": {
+        "easy": "#7FE0A8",
+        "medium": "#F0C860",
+        "hard": "#FF8A7A"
+      },
+      "java": {
+        "panelBg": "#282828",
+        "card": "#1E1E1E",
+        "cardEdge": "#363636",
+        "text": "#E6E6E6",
+        "muted": "#ADADAD",
+        "contrastMin": 4.5,
+        "note": "Loader/client Swing panel keeps the RuneLite dark base (javaPanel) and adds the casino accents below"
+      }
+    },
+    "fonts": {
+      "display": {
+        "family": "Cinzel",
+        "weight": 700,
+        "web": "fonts/cinzel-latin-700.woff2",
+        "java": "fonts/Cinzel-Bold.ttf",
+        "licence": "fonts/Cinzel-OFL.txt",
+        "use": "headings, ribbon words (pre-rendered), DAY STREAK, panel titles"
+      },
+      "body": {
+        "family": "Montserrat",
+        "web": "fonts/montserrat-latin-wght.woff2 (variable 100-900)",
+        "java": {
+          "500": "fonts/Montserrat-Medium.ttf",
+          "700": "fonts/Montserrat-Bold.ttf",
+          "900": "fonts/Montserrat-Black.ttf"
+        },
+        "licence": "fonts/Montserrat-OFL.txt",
+        "use": "all UI text, counters fall back to it"
+      },
+      "files": "casino/atlas/fonts/ (latin subset, OFL 1.1, no reserved font names). Java: Font.createFont(TRUETYPE_FONT) once, deriveFont(size); the variable woff2 is web only.",
+      "emulator": "canvas text with the same woff2 via FontFace; the Emulator chatbox keeps its cache fonts, Rewards UI uses Cinzel/Montserrat (the OSRS fonts of 3.7 are removed)"
+    },
+    "typeScale": {
+      "unit": "logical px at 1x (dashboard CSS px; Emulator/Loader canvas px before the moment scale); stage moments use u",
+      "stage": {
+        "title": {
+          "font": "display",
+          "size": 18,
+          "colour": "#FFFFFF",
+          "shadow": "0 2 8 #000"
+        },
+        "subtitle": {
+          "font": "body 600",
+          "size": 12,
+          "colour": "faded"
+        },
+        "cta": {
+          "font": "body 700",
+          "size": 12,
+          "ls": "0.08em",
+          "colour": "#FFFFFF"
+        },
+        "amount": {
+          "font": "goldText",
+          "size": 22
+        },
+        "heroNumber": {
+          "digits": "digit.gold",
+          "size": 44
+        }
+      },
+      "minor": {
+        "title": {
+          "font": "goldText",
+          "size": 15,
+          "minSize": 12
+        },
+        "subtitle": {
+          "font": "body 600",
+          "size": 11,
+          "minSize": 9.5,
+          "colour": "faded"
+        },
+        "extra": {
+          "font": "body 600",
+          "size": 11,
+          "minSize": 9.5,
+          "colour": "muted"
+        },
+        "fitRule": "text width = card w - text x - 44 (right art); shrink the size to fit down to minSize, then end with an ellipsis; never overlap the right art"
+      },
+      "dashboard": {
+        "h1": {
+          "font": "display",
+          "size": 48
+        },
+        "cardTitle": {
+          "font": "display",
+          "size": 18,
+          "brush": true
+        },
+        "row": {
+          "font": "body 700",
+          "size": 13
+        },
+        "label": {
+          "font": "body 500",
+          "size": 11.5,
+          "colour": "faded"
+        },
+        "stat": {
+          "font": "display",
+          "size": 15
+        }
+      },
+      "panel240": {
+        "title": {
+          "font": "display",
+          "size": 15,
+          "brush": true
+        },
+        "row": {
+          "font": "body 700",
+          "size": 11
+        },
+        "label": {
+          "font": "body 500",
+          "size": 9.5,
+          "colour": "faded"
+        },
+        "micro": {
+          "font": "body 500",
+          "size": 9,
+          "colour": "java.muted"
+        },
+        "minimum": 9
+      },
+      "chip": {
+        "font": "display",
+        "size": 13,
+        "colour": "#FFFFFF"
+      }
+    },
+    "goldText": {
+      "use": "dynamic gold words and numbers under 32 px (minor titles, amounts, panel numbers). Fixed big words are ribbon.* / word.* sprites; big numbers are digit.gold.* sprites.",
+      "layers": [
+        {
+          "fill": "#3A1604",
+          "dy": "0.06 x size"
+        },
+        {
+          "stroke": "ink",
+          "width": "0.16 x size",
+          "join": "round"
+        },
+        {
+          "fill": "linear gradient top->bottom over the glyph box",
+          "stops": [
+            [
+              0,
+              "#FFF2B8"
+            ],
+            [
+              0.2,
+              "#FFD658"
+            ],
+            [
+              0.46,
+              "#F2A524"
+            ],
+            [
+              0.56,
+              "#C46A0E"
+            ],
+            [
+              0.8,
+              "#EEA232"
+            ],
+            [
+              1,
+              "#FFD77A"
+            ]
+          ]
+        }
+      ],
+      "font": "Montserrat 900 (body numbers) or Cinzel 700 (words)",
+      "java": "TextLayout outline: draw shape translated dy in #3A1604, stroke BasicStroke(0.16 size, CAP_ROUND, JOIN_ROUND) in ink, fill LinearGradientPaint with the stops; cache the image per string"
+    },
+    "bevelText": {
+      "use": "how the atlas words and digits were made (base.js bevel()); surfaces do not need it unless they draw a new fixed word, which then goes into the atlas instead",
+      "recipe": "size s: outline ink 0.15s stroked at y and y+d (d = 0.07s); side #7A3C06 filled from y+d to y in 0.5 px steps; hi #FFF6D0 at y-0.035s; lo #A4540A at y+0.02s; face goldText gradient at y+0.005s"
+    },
+    "digits": {
+      "sprites": "digit.gold.<ch> and digit.white.<ch> for 0-9 , . + - x / % :",
+      "layout": "glyph scale = size / 40; advance = meta.adv x scale - 0.02 x size; space = 0.3 x size; draw each glyph at its pivot (centre of the advance, vertical middle)",
+      "white": "number on the flame (white face, red side)",
+      "heroMin": 32
+    },
+    "materials": {
+      "charcoal": {
+        "tile": "atlas/brand/card-background.jpg (800x400, repeat, 1 tile px = 1 device px)",
+        "base": "#262422",
+        "lift": "rgba(255,244,228,.06)",
+        "border": "#191817 3-4 px",
+        "shadow": "0 8 24 rgba(0,0,0,.55)",
+        "java": "TexturePaint on the tile, then the lift as a translucent fill"
+      },
+      "emberCave": {
+        "use": "big/mid backdrop and the hub page",
+        "dim": "rgba(10,8,7,.78)",
+        "glow": "radial from (0.5 vw, vh + 60) r 0.55 max(vw, vh), #FF5A1A at alpha .16 -> 0, additive",
+        "vignette": "radial 0.3 -> 0.7 max(vw, vh), black .5",
+        "embers": "ember sprites rising, 24-46 alive, speed 0.12 view/s"
+      },
+      "stone": {
+        "sprites": "stone.0 / stone.1 / stone.2 (reel tablets, one per reel position)",
+        "look": "logo slate: blue-grey #9CB3C1 -> #25313A, egg/boulder outline with chips and 2-3 deg tilt (not a superellipse), thick #0A0D10 outline, lighter facets top-left, chiselled cracks with a light lower edge, ember rim",
+        "lit": "when a reel stops: glow.ember behind the stone at alpha .9 x lit, scale stone box/56"
+      },
+      "goldBevel": {
+        "stops": [
+          [
+            0,
+            "#FFF2B8"
+          ],
+          [
+            0.2,
+            "#FFD658"
+          ],
+          [
+            0.46,
+            "#F2A524"
+          ],
+          [
+            0.56,
+            "#C46A0E"
+          ],
+          [
+            0.8,
+            "#EEA232"
+          ],
+          [
+            1,
+            "#FFD77A"
+          ]
+        ],
+        "flat": [
+          [
+            0,
+            "#FFE58A"
+          ],
+          [
+            0.5,
+            "#E8B71A"
+          ],
+          [
+            1,
+            "#B07A0C"
+          ]
+        ]
+      },
+      "crimsonRibbon": {
+        "sprites": "ribbon.*",
+        "body": [
+          [
+            0,
+            "#EC2A2A"
+          ],
+          [
+            0.5,
+            "#B5131A"
+          ],
+          [
+            1,
+            "#78090D"
+          ]
+        ],
+        "edge": "goldBevel.flat 0.065 h at 0.1 h inside",
+        "tails": "#A3121A -> #5A070B, fold #3A0406",
+        "outline": "ink 0.1 h",
+        "arch": "0.15 h"
+      },
+      "iron": {
+        "sprites": "frame.iron (9-slice 48, slice 16, border 10) / frame.iron.s (24, slice 8, border 5)",
+        "fill": [
+          [
+            0,
+            "#4A4542"
+          ],
+          [
+            0.5,
+            "#2A2624"
+          ],
+          [
+            1,
+            "#171413"
+          ]
+        ],
+        "hairline": "goldBevel 2 px inside the border",
+        "rivets": "gold, at the four corners",
+        "inner": "charcoal tile with rgba(0,0,0,.25)"
+      },
+      "emberBulbs": {
+        "sprites": "bulb.off + bulb.on drawn over it at alpha = level",
+        "gap": "26-30 px on frames (1x), 24 on the wallet, 24-30 bulbs on a goal ring",
+        "level": "chase: .2 + .7 cos^5(2pi(i/6 - t*speed)) with speed .6/s (slow); flash: .35 + .65 cos^2(2pi(1.3t + (i%2)/2)); all: 1; dim: .12",
+        "where": [
+          "reel machine",
+          "Prism wallet / counter plate",
+          "goal ring"
+        ],
+        "never": [
+          "toasts",
+          "panels",
+          "quest rows",
+          "buttons",
+          "Emulator HUD chip",
+          "Loader/client overlay chip"
+        ],
+        "flashOnlyMs": "flash only for 900 ms after a reveal or goal met, then chase"
+      }
+    },
+    "fx": {
+      "sunburst": {
+        "rays": 16,
+        "rayFrac": 0.45,
+        "peakAlpha": 0.16,
+        "r": 230,
+        "unit": "u",
+        "rotDegPerS": 6,
+        "colour": "theme.burst",
+        "composite": "lighter (Java: SRC_OVER alpha x .8)",
+        "fix": "A2 LEGENDARY sunburst peaked at .38-.52 and read as a flat orange wash; now .16 with a soft radial fade to 0 at r, legendary only adds the gold glow behind the chest"
+      },
+      "beams": {
+        "count": 9,
+        "spreadRad": 0.2,
+        "len": "1.4-1.9 x chest w",
+        "alpha": 0.5,
+        "colour": "rarity tint lightened 60%",
+        "from": "chest seam"
+      },
+      "glow": {
+        "sprites": "glow.ember / gold / white / cyan / violet (64 logical, radial)",
+        "use": "stone lit, chest aura, wallet prism, flame glow (flame sprites carry no glow), lid flash"
+      },
+      "lidFlash": {
+        "sprite": "glow.white",
+        "r": 150,
+        "unit": "u",
+        "peak": 0.8,
+        "attackMs": 60,
+        "decayMs": 160
+      },
+      "dimMachineAfterReveal": {
+        "to": 0.55,
+        "ms": [
+          3800,
+          4100
+        ]
+      }
+    },
+    "particles": {
+      "sprites": {
+        "coin": "coin.0..7 (spin frames, advance 14 frames/s)",
+        "shard": "shard.0..5 (prism hues)",
+        "ember": "ember (additive)",
+        "sparkle": "sparkle.gold/white/cyan/pink/violet",
+        "snowflake": "snowflake",
+        "star": "star.gold"
+      },
+      "shower": {
+        "from": "chest seam or hero centre",
+        "vx": [
+          -450,
+          450
+        ],
+        "vy": [
+          -920,
+          -320
+        ],
+        "gravity": 1300,
+        "life": 2400,
+        "spreadMs": 500,
+        "unit": "u/s",
+        "mix": "theme.mix",
+        "size": [
+          0.7,
+          1.3
+        ]
+      },
+      "emberBurst": {
+        "n": 50,
+        "speed": [
+          160,
+          680
+        ],
+        "life": [
+          900,
+          2000
+        ],
+        "rise": 60
+      },
+      "toCounter": {
+        "n": 20,
+        "staggerMs": 65,
+        "flightMs": 620,
+        "path": "quadratic, control (sx + 80 + rand(-55, 125), 120-240 u)",
+        "trail": "4 glow.gold steps 35 ms behind, alpha .35/g",
+        "onLand": "counter odometer advances by amount/n, wallet scale 1.025 pulse 100 ms"
+      },
+      "counts": {
+        "big": {
+          "chest_open:legendary": 90,
+          "chest_open:epic": 50,
+          "streak_milestone": 60,
+          "league_result:promoted": 100,
+          "league_result:champion": 140,
+          "monthly_badge": 48,
+          "prism_rain:welcome": 40,
+          "month_recap": 0
+        },
+        "mid": {
+          "chest_open:rare": 24,
+          "chest_open": 12,
+          "achievement_tier": 32,
+          "streak_repaired": 30
+        },
+        "minor": {
+          "daily": 24,
+          "quest_complete": 12,
+          "prism_rain": 14,
+          "boost_started": 8,
+          "freeze_used": 10
+        }
+      },
+      "budget": {
+        "dashboard": 400,
+        "emulator": 150,
+        "loader": 150,
+        "note": "pooled; Java draws sprites only (no per-particle gradients)"
+      }
+    },
+    "reel": {
+      "machine": {
+        "w": 330,
+        "h": 124,
+        "unit": "u",
+        "frame": "frame.iron",
+        "bulbGap": 26,
+        "stones": 3,
+        "stoneW": 82,
+        "gap": 12,
+        "payline": "red 2 u line at window centre, gold arrows at both ends (arrow.right / mirrored)",
+        "title": "ribbon.CHEST_REVEAL centred on the top edge"
+      },
+      "single": {
+        "w": 120,
+        "h": 124,
+        "stones": 1,
+        "use": "mid chest opens"
+      },
+      "strip": [
+        "prism",
+        "spark",
+        "crown",
+        "flame",
+        "coin",
+        "spark",
+        "prism",
+        "crown",
+        "coin",
+        "flame",
+        "spark",
+        "crown"
+      ],
+      "symbolByTier": {
+        "wooden": "coin",
+        "iron": "spark",
+        "gold": "crown",
+        "prismatic": "prism"
+      },
+      "rule": "the reels only reveal the server result: all three land on symbolByTier[chest.tier]; if chest.upgraded the last reel lands on the original tier first and then nudges one symbol to symbolByTier[finalTier]. Nothing on screen suggests the result could have been different.",
+      "symbols": "sym.<name> at rest, sym.<name>.blur while speed > 4 symbols/s; window clip, reel.shade stretched over the window",
+      "profile": "easing reel: velocity rises linearly to max over the first 12%, cruises to 45%, then falls as ((1-u)/.55)^1.6; position = normalised integral; after the stop a damped wobble 0.12 sin(20 d) e^(-8 d) symbols",
+      "lapsPerReel": [
+        2,
+        3,
+        4
+      ],
+      "stops": {
+        "chest_open:legendary": [
+          1900,
+          2300,
+          2700
+        ],
+        "chest_open:epic": [
+          1700,
+          2000,
+          2300
+        ],
+        "mid": [
+          1100
+        ]
+      },
+      "nudgeMs": 250,
+      "lit": "stone glow ramps 0 -> 1 over 200 ms from stop + 50"
+    },
+    "wheel": {
+      "sprites": {
+        "face": "wheel.face (rotate the sprite)",
+        "pointer": "wheel.pointer",
+        "bezel": "ring.bezel"
+      },
+      "segments": [
+        "flame +1",
+        "spark",
+        "prism",
+        "coin",
+        "spark",
+        "prism",
+        "coin",
+        "spark"
+      ],
+      "rule": "the goal wheel always lands on segment 0 (flame +1 = the streak day just earned). It turns 1.5 revolutions, outCubic, and the pointer ticks once per segment passed. It never lands elsewhere and no copy says spin or luck.",
+      "where": "daily (merged) card ring, dashboard hub Today card after goal met, top-bar popover ring"
+    },
+    "counters": {
+      "flap": {
+        "sprite": "flap.tile (34 x 48 logical face)",
+        "digit": "digit.gold at 0.7 x tile h",
+        "flipMs": 120,
+        "easing": "top half scaleY 1 -> 0 (inQuad) then bottom half 0 -> 1 (outQuad), dark overlay .55 -> 0",
+        "use": "streak number (panel, hub, milestone, daily card)"
+      },
+      "odometer": {
+        "sprite": "odo.cell (24 x 34)",
+        "digit": "digit.gold at 0.62 x cell h",
+        "roll": "each digit rolls with fractional carry; top/bottom .75 black shade",
+        "comma": "digit.gold., every 3 digits, 0.35 cell wide",
+        "use": "Prism wallet / counters"
+      }
+    },
+    "goalRing": {
+      "sprite": "ring.bezel (R 56 logical; scale R/56)",
+      "arc": {
+        "r": "R",
+        "w": "0.12 R",
+        "partial": [
+          "#A3121A",
+          "#FF4A1A",
+          "#FFC23A"
+        ],
+        "full": [
+          "#FFC23A",
+          "#FF4A1A",
+          "#FFC23A"
+        ],
+        "java": "no conic gradient: draw 48 arc segments with the lerped colour"
+      },
+      "bulbs": {
+        "r": "1.165 R",
+        "n": 24,
+        "litFraction": "goal fraction; all lit + flash at goal met"
+      },
+      "centre": "goldText number or digits + \"/ 40 SPARKS\" body 800"
+    },
+    "questRow": {
+      "shape": "ticket: charcoal tile, notched stub on the right (stub w = 1.2 h) with a dashed gold divider",
+      "chip": "chip.<easy|medium|hard> r 0.29 h + icon.<name>.ink (done: icon.check.ink)",
+      "icons": {
+        "checkin": "check",
+        "welcome_visit": "check",
+        "sparks_20": "bolt",
+        "sparks_50": "bolt",
+        "goal_x2": "bolt",
+        "emu_play_10": "clock",
+        "emu_play_30": "clock",
+        "manual_start": "play",
+        "script_finish": "play",
+        "scripts_finish_3": "play",
+        "calib_game": "target",
+        "sitting": "target",
+        "emu_kills_5": "swords",
+        "encounter_1": "swords",
+        "emu_quest_steps": "scroll",
+        "levels_3": "levelup",
+        "emu_xp_50k": "levelup",
+        "ge_trades_3": "exchange",
+        "share_session": "share",
+        "review_runs": "eye",
+        "dash_pages_2": "eye",
+        "dash_pages_3": "eye",
+        "two_surfaces": "surfaces",
+        "unknown": "bolt"
+      },
+      "label": "difficulty word body 800 0.13 h in chipLabel colour, letter spacing 1.6",
+      "bar": "progressBar h 0.12 h: track #0E0C0B, fill #A3121A -> #FF4A1A -> #FFC23A, top highlight .28",
+      "done": "stamp.done over the stub, tint rgba(139,16,16,.28), border gold .85",
+      "stub": "chest.<tier>.s + spark.s + \"+N\""
+    },
+    "chips": {
+      "title": {
+        "sprites": "chip.title.shop (crimson) / earned (gold) / month (iron, text in the month hue)",
+        "slice": [
+          0,
+          11,
+          0,
+          11
+        ],
+        "h": 22,
+        "text": "Montserrat 700 11, shop #FFFFFF, earned #2A0606, month hsl(hue, 70%, 70%)",
+        "padX": 10
+      }
+    },
+    "art": {
+      "spark": "spark (32) / spark.s (16)",
+      "prism": "prism.l (72, heroes above 40 u) / prism (32) / prism.s (20); glow via glow.cyan",
+      "coin": "coin.0..7 (decorative only)",
+      "flame": {
+        "sprites": "flame.<ember|blaze|inferno|azure|prismatic|out> (flame size 96 logical in a 150 box; s = wanted size / 96) and .s (18)",
+        "tierByDays": {
+          "ember": [
+            1,
+            6
+          ],
+          "blaze": [
+            7,
+            29
+          ],
+          "inferno": [
+            30,
+            99
+          ],
+          "azure": [
+            100,
+            364
+          ],
+          "prismatic": [
+            365,
+            null
+          ]
+        },
+        "flicker": "scaleY 1 +- .05 at 2.3 Hz and skewX +-2 deg at 3.1 Hz about the base (y + 0.5 s); glow sprite behind (glow.ember; azure glow.cyan; prismatic glow.violet) at .32",
+        "number": "digit.white at 0.34 x flame h, centre 0.2 x flame h below the pivot"
+      },
+      "chest": {
+        "sprites": "chest.<wooden|iron|gold|prismatic>.<closed|ajar|open> (80 logical box) and .s (22)",
+        "lid": "closed until lidPop, ajar for 80 ms, then open",
+        "prismatic": "dark crystal (hues 190-286, L 32-46%) with gold bands, not the pastel rainbow of A2",
+        "aura": "glow.<tier light> behind"
+      },
+      "stamp": "stamp.done",
+      "arrows": "arrow.up (gold), arrow.down (red), arrow.right (gold): replaces the small \"▲\" glyph and divider-arrow.png",
+      "icons": "icon.<name> (gold, for dark backgrounds) and icon.<name>.ink (on chips)"
+    },
+    "leagueBadges": {
+      "sprites": "badge.<bronze|iron|steel|mithril|adamant|rune|dragon> (shield size 72 logical, with the tier ribbon; s = wanted size / 72) and .s (no ribbon, panels/rows)",
+      "stars": {
+        "bronze": 1,
+        "iron": 2,
+        "steel": 3,
+        "mithril": 4,
+        "adamant": 5,
+        "rune": "5 + cyan gem",
+        "dragon": "5 + crown, red metal"
+      },
+      "flip": "promotion: scaleX 1 -> 0 (old) then 0 -> 1 (new), 700 ms inOutSine"
+    },
+    "medallions": {
+      "size": "ring r 44 logical (108 box); s = wanted r / 44; hub wall uses s .64 (r 28)",
+      "compose": "med.ring.<metal> + med.glyph.<family> at the same centre (glyph disc r = 0.7 ring r) + med.tier.<I..VIII> ribbon at (0, +0.95 r)",
+      "metals": [
+        "bronze",
+        "iron",
+        "steel",
+        "mithril",
+        "adamant",
+        "rune",
+        "dragon",
+        "prismatic"
+      ],
+      "tierMetal": "achievementTierMetal[tier-1]",
+      "locked": "med.ring.locked + glyph at alpha .35",
+      "families": [
+        "wildfire",
+        "sage",
+        "quest_hunter",
+        "chest_cracker",
+        "goal_getter",
+        "perfect_week",
+        "scripter",
+        "level_climber",
+        "adventurer",
+        "calibrator",
+        "sharer",
+        "slayer",
+        "league_climber",
+        "podium"
+      ]
+    },
+    "monthlyBadges": {
+      "size": "chip r 44 logical (108 box); s = wanted r / 44",
+      "sprites": "month.<snowfall|ember|thaw|bloom|sprout|sunburst|tide|harvest|gale|lantern|ash|frost>",
+      "look": "casino chip in the month hue (art.monthlyBadge.hues) with cream edge inserts, gold hairline, charcoal disc, gold glyph",
+      "locked": "alpha .35 + desaturate (dashboard filter; Java/Emulator: draw med.ring.locked + glyph .35)"
+    },
+    "frames": {
+      "sprites": "avatar.<none|ember|frost|gilded|prismatic|century|dragon|season> and avatar.month.<ember|bloom|sunburst|harvest|lantern|frost> (r 24 logical ring around a 36 px avatar)",
+      "map": {
+        "frame_ember": "avatar.ember",
+        "frame_frost": "avatar.frost",
+        "frame_gilded": "avatar.gilded",
+        "frame_prismatic": "avatar.prismatic",
+        "frame_century": "avatar.century",
+        "frame_dragon": "avatar.dragon",
+        "frame_season_<n>": "avatar.season (season number body 900 9 px on the shield is not drawn; one sprite for every n)",
+        "frame_month_<badge>": "avatar.month.<badge>",
+        "none": "avatar.none"
+      }
+    },
+    "titles": {
+      "sprite": "chip.title.*",
+      "kind": {
+        "shop": [
+          "title_consistent",
+          "title_collector",
+          "title_rookie"
+        ],
+        "earned": [
+          "title_unwavering",
+          "title_pacer_breaker"
+        ],
+        "month": "title_month_<badge>"
+      },
+      "placement": "after the handle on the same line (panel header, league row, hub hero); hidden under 200 px of free width"
+    },
+    "bit": {
+      "sprites": "bit.<colourway>.<pose> (56 logical size, ~92 px tall incl. antenna) and .s (20, ~33 px)",
+      "colourways": [
+        "classic",
+        "bit_mint",
+        "bit_ember",
+        "bit_midnight",
+        "bit_gilded"
+      ],
+      "poses": [
+        "idle",
+        "cheer",
+        "wow",
+        "wave",
+        "worried",
+        "sleepy",
+        "sad"
+      ],
+      "page": "classic is in core; the four colourways are in casino-bits@1x/2x, loaded when /state.bitColor.key is one of them; unknown key -> classic",
+      "look": "A2 robot: red head with gold visor rim, dark visor, amber eyes, iron arms with gold hands, spark core on the torso, antenna with spark tip. Colourways keep the shape and swap head/torso/trim/eye colours (mint teal+silver, ember orange+gold, midnight indigo+silver, gilded gold+red).",
+      "feetDy": {
+        "1x": 43,
+        "s": 15,
+        "unit": "logical px below the pivot at scale 1"
+      },
+      "acting": "bitPose and bitActing (v2) apply to the sprite as transforms about the feet point; pose switches swap the sprite",
+      "byKind": "bitPose[kindKey].pose; casino adds: month_recap wave, unknown idle, streak_lost sad, freeze_used sleepy, at-risk worried"
+    },
+    "themes": {
+      "note": "celebration themes (shop items theme_*) re-done as casino palettes. Ribbons and frames stay crimson/iron in every theme (brand); themes change the particle mix, bulb glow and burst colour. Loader/client: palette swap only (bulb glow + burst colour + mix).",
+      "classic": {
+        "mix": {
+          "coin": 0.45,
+          "shard": 0.35,
+          "ember": 0.2
+        },
+        "bulbGlow": "glow.ember",
+        "burst": "#FF9A3A",
+        "sunburst": "#FF9A3A"
+      },
+      "neon": {
+        "mix": {
+          "sparkle.cyan": 0.4,
+          "sparkle.pink": 0.3,
+          "shard": 0.3
+        },
+        "bulbGlow": "glow.cyan",
+        "burst": "#B455FF",
+        "sunburst": "#39E6E0"
+      },
+      "frost": {
+        "mix": {
+          "snowflake": 0.5,
+          "sparkle.white": 0.3,
+          "shard": 0.2
+        },
+        "bulbGlow": "glow.cyan",
+        "burst": "#8FD3FF",
+        "sunburst": "#8FD3FF"
+      },
+      "gilded": {
+        "mix": {
+          "coin": 0.6,
+          "star.gold": 0.3,
+          "sparkle.gold": 0.1
+        },
+        "bulbGlow": "glow.gold",
+        "burst": "#FFD36B",
+        "sunburst": "#FFC23A"
+      },
+      "prismatic": {
+        "mix": {
+          "shard": 0.7,
+          "sparkle.violet": 0.15,
+          "sparkle.cyan": 0.15
+        },
+        "bulbGlow": "glow.violet",
+        "burst": "hue cycle 6000 ms",
+        "sunburst": "#B455FF"
+      }
+    },
+    "sound": {
+      "note": "synthesised (Web Audio / generated PCM); master -12 dBFS; Loader/client muted by default; never a recorded casino sound",
+      "cues": {
+        "reelTick": "triangle 900 Hz 25 ms, one per symbol passing the payline, capped 30/s, -6 dB",
+        "reelStop": "sine 140 -> 90 Hz 90 ms + noise click 15 ms band-pass 2 kHz",
+        "nudge": "tick 1400 Hz 40 ms then +1 semitone",
+        "lidPop": "noise crack 60 ms + chime triad",
+        "ribbon": "saw through lowpass 2 kHz: G4 C5 E5 90 ms each, C6 300 ms",
+        "coinPings": "12 triangle pings 2400-3200 Hz, 30 ms, 40-80 ms apart (decorative)",
+        "counterTick": "triangle 1200 Hz 30 ms, +1 semitone per landing shard",
+        "flap": "noise click 12 ms band-pass 2-4 kHz per flip",
+        "wheelTick": "triangle 1600 Hz 20 ms per segment passing the pointer",
+        "wheelLand": "chime C6 E6 G6",
+        "stamp": "sine 120 Hz 70 ms thump + chime",
+        "chime": "sound.chime",
+        "fanfare": "sound.fanfare",
+        "stinger": "sound.stinger.<rarity>",
+        "ice": "sound.ice",
+        "zap": "sound.zap",
+        "whoosh": "sound.whoosh"
+      },
+      "byMoment": {
+        "streak_milestone": [
+          "flap",
+          "ribbon",
+          "fanfare"
+        ],
+        "chest_open:legendary": [
+          "reelTick",
+          "reelStop",
+          "nudge",
+          "lidPop",
+          "stinger.legendary",
+          "ribbon",
+          "coinPings",
+          "counterTick"
+        ],
+        "chest_open:epic": [
+          "reelTick",
+          "reelStop",
+          "nudge",
+          "lidPop",
+          "stinger.epic",
+          "ribbon",
+          "counterTick"
+        ],
+        "chest_open:mid": [
+          "reelTick",
+          "reelStop",
+          "nudge",
+          "lidPop",
+          "stinger.<rarity>"
+        ],
+        "league_result:promoted": [
+          "ribbon",
+          "fanfare"
+        ],
+        "league_result:champion": [
+          "ribbon",
+          "fanfare",
+          "coinPings"
+        ],
+        "league_result:stayed": [
+          "chime"
+        ],
+        "league_result:demoted": [],
+        "league_result:unranked": [],
+        "monthly_badge": [
+          "stamp",
+          "ribbon"
+        ],
+        "prism_rain:welcome": [
+          "ribbon",
+          "counterTick"
+        ],
+        "month_recap": [
+          "chime"
+        ],
+        "achievement_tier": [
+          "chime",
+          "counterTick"
+        ],
+        "streak_lost": [],
+        "streak_repaired": [
+          "whoosh",
+          "ribbon"
+        ],
+        "daily": [
+          "wheelTick",
+          "wheelLand",
+          "flap"
+        ],
+        "daily_goal": [
+          "chime"
+        ],
+        "streak_extended": [
+          "flap",
+          "chime"
+        ],
+        "quest_complete": [
+          "chime"
+        ],
+        "freeze_used": [
+          "ice"
+        ],
+        "boost_started": [
+          "zap"
+        ],
+        "prism_rain": [
+          "counterTick"
+        ],
+        "chest_ready": [],
+        "unknown": []
+      }
+    },
+    "reduced": {
+      "rule": "reduced = no motion, not less reward (v2 reduced.keep/drop still apply)",
+      "casino": {
+        "reels": "shown stopped on the result symbols, stones lit",
+        "wheel": "shown landed on flame +1",
+        "bulbs": "all at level 1 (no chase, no flash)",
+        "counters": "final values",
+        "sunburst": "static, rotation 0, alpha .35 of peak",
+        "particles": "none",
+        "ribbon": "at scale 1",
+        "durationMs": "bigMoment.reducedMs (2600) for big, v2 durations otherwise"
+      },
+      "off": "no overlay; chest results as a plain minor card"
+    },
+    "stage": {
+      "unit": "stage units (600 x 360 landscape, 360 x 600 portrait); px = u x S from bigMoment.stage",
+      "template": "bigMoment.stage (S = clamp(min(vw/600, vh/360), .5, 2.4)); casino slots below replace bigMoment.slots",
+      "S": {
+        "dashboardMax": 2.4,
+        "emulatorMax": 2.4,
+        "loaderMax": 2.4
+      }
+    },
+    "slots": {
+      "landscape": {
+        "ribbon": {
+          "cx": 300,
+          "cy": 46,
+          "w": 280
+        },
+        "hero": {
+          "cx": 300,
+          "cy": 130
+        },
+        "side": {
+          "cx": 112,
+          "cy": 214
+        },
+        "bit": {
+          "cx": 524,
+          "feetY": 318,
+          "h": 84
+        },
+        "title": {
+          "cx": 300,
+          "baseline": 288,
+          "font": 18
+        },
+        "subtitle": {
+          "cx": 300,
+          "baseline": 307,
+          "font": 12
+        },
+        "cta": {
+          "cx": 300,
+          "y": 318,
+          "w": 176,
+          "h": 28
+        },
+        "pill": {
+          "cx": 300,
+          "cy": 182,
+          "w": 210,
+          "h": 40
+        }
+      },
+      "portrait": {
+        "ribbon": {
+          "cx": 180,
+          "cy": 70,
+          "w": 300
+        },
+        "hero": {
+          "cx": 180,
+          "cy": 230
+        },
+        "side": {
+          "cx": 180,
+          "cy": 400
+        },
+        "bit": {
+          "cx": 300,
+          "feetY": 560,
+          "h": 84
+        },
+        "title": {
+          "cx": 180,
+          "baseline": 470,
+          "font": 20
+        },
+        "subtitle": {
+          "cx": 180,
+          "baseline": 492,
+          "font": 13
+        },
+        "cta": {
+          "cx": 180,
+          "y": 512,
+          "w": 240,
+          "h": 40
+        },
+        "pill": {
+          "cx": 180,
+          "cy": 330,
+          "w": 220,
+          "h": 44
+        }
+      },
+      "mid": {
+        "card": {
+          "x": 130,
+          "y": 70,
+          "w": 340,
+          "h": 232
+        },
+        "head": {
+          "cx": 300,
+          "cy": 98
+        },
+        "heroL": {
+          "cx": 214,
+          "cy": 192
+        },
+        "textX": 300,
+        "bit": {
+          "cx": 440,
+          "feetY": 296,
+          "h": 56
+        }
+      }
+    },
+    "moments": {
+      "streak_milestone": {
+        "size": "big",
+        "durationMs": 6500,
+        "ribbon": "ribbon.MILESTONE",
+        "layout": {
+          "hero": "flame.<tier> at (300, 124) s 104/96 (flame size 104 u), glow behind",
+          "number": "flaps at (300, 212) tile 30 u, digits = days",
+          "word": "word.DAY_STREAK at (300, 254) w 150 u",
+          "side": "milestone chest chest.<tier>.closed at side s 1.0 with tier name goldText 12 under it",
+          "title": "milestoneTitle",
+          "subtitle": "reward line (\"Prismatic chest + title the Consistent\")",
+          "cta": "Open chest (only with chestId)",
+          "bit": "wow -> cheer"
+        },
+        "timeline": [
+          [
+            0,
+            250,
+            "backdrop.alpha",
+            0,
+            1,
+            "outCubic"
+          ],
+          [
+            150,
+            850,
+            "hero.scale",
+            0.2,
+            1,
+            "outBack"
+          ],
+          [
+            150,
+            850,
+            "hero.dy",
+            60,
+            0,
+            "outBack"
+          ],
+          [
+            200,
+            600,
+            "ribbon.scale",
+            0,
+            1,
+            "spring"
+          ],
+          [
+            300,
+            900,
+            "sunburst.alpha",
+            0,
+            1,
+            "outCubic"
+          ],
+          [
+            400,
+            850,
+            "flaps.alpha",
+            0,
+            1,
+            "linear"
+          ],
+          [
+            850,
+            1750,
+            "flaps.count",
+            0,
+            "N",
+            "outExpo"
+          ],
+          [
+            1750,
+            2050,
+            "hero.pulse",
+            1.12,
+            1,
+            "outBack"
+          ],
+          [
+            1750,
+            1750,
+            "emberBurst",
+            50,
+            50,
+            "linear"
+          ],
+          [
+            1800,
+            2100,
+            "word.alpha",
+            0,
+            1,
+            "linear"
+          ],
+          [
+            2050,
+            2650,
+            "side.dropY",
+            -220,
+            0,
+            "bounce2"
+          ],
+          [
+            2300,
+            2600,
+            "title.alpha",
+            0,
+            1,
+            "linear"
+          ],
+          [
+            2700,
+            6200,
+            "settle",
+            0,
+            1,
+            "linear"
+          ],
+          [
+            3100,
+            3350,
+            "cta.alpha",
+            0,
+            1,
+            "outCubic"
+          ],
+          [
+            6200,
+            6500,
+            "exit.alpha",
+            1,
+            0,
+            "inCubic"
+          ]
+        ],
+        "bit": "bitPose.streak_milestone",
+        "particles": "emberBurst at 1750 + shower (theme mix) 60 at 1800 from the hero",
+        "settle": "flame flicker, bulbs none, sunburst rotates 6 deg/s, Bit cheer loop"
+      },
+      "chest_open:legendary": {
+        "size": "big",
+        "durationMs": 6400,
+        "ribbon": "ribbon.LEGENDARY",
+        "reel": "reel.machine at (300, 100)",
+        "layout": {
+          "machine": "reel.machine centred at (300, 100); ribbon.CHEST_REVEAL on its top edge",
+          "ribbon": "ribbon.LEGENDARY over the machine at (300, 96) after the reveal, w 300 u",
+          "pill": "amount pill at (300, 150): charcoal pill, gold edge, prism + goldText \"+N Prisms\" 22 u",
+          "chest": "chest.<finalTier>.open at (300, 210) s 0.95 with glow.white .5 over the lid, beams + sunburst from (300, 205) + glow.gold aura",
+          "upgrade": "upgrade line goldText 16 at (300, 290) for 600 ms when upgraded",
+          "title": "chestTitle of finalTier",
+          "subtitle": "reward line (boost minutes / freeze / cosmetic name / \"+40 bonus Prisms\")",
+          "cta": "Collect",
+          "bit": "wow at 4400, cheer at 5600",
+          "wallet": "the surface Prism counter (dashboard top bar, Emulator chip, Loader pill) receives the shards"
+        },
+        "timeline": [
+          [
+            0,
+            250,
+            "backdrop.alpha",
+            0,
+            1,
+            "outCubic"
+          ],
+          [
+            150,
+            650,
+            "machine.scale",
+            0.6,
+            1,
+            "pop"
+          ],
+          [
+            150,
+            400,
+            "machine.alpha",
+            0,
+            1,
+            "linear"
+          ],
+          [
+            600,
+            1900,
+            "reel0",
+            "from",
+            "tier",
+            "reel"
+          ],
+          [
+            660,
+            2300,
+            "reel1",
+            "from",
+            "tier",
+            "reel"
+          ],
+          [
+            720,
+            2700,
+            "reel2",
+            "from",
+            "tier",
+            "reel"
+          ],
+          [
+            1950,
+            2150,
+            "stone0.lit",
+            0,
+            1,
+            "linear"
+          ],
+          [
+            2350,
+            2550,
+            "stone1.lit",
+            0,
+            1,
+            "linear"
+          ],
+          [
+            2750,
+            2950,
+            "stone2.lit",
+            0,
+            1,
+            "linear"
+          ],
+          [
+            2900,
+            3150,
+            "reel2.nudge",
+            0,
+            1,
+            "outBack"
+          ],
+          [
+            2950,
+            3550,
+            "upgrade.alpha",
+            1,
+            0,
+            "inQuad"
+          ],
+          [
+            2750,
+            3650,
+            "bulbs.flash",
+            1,
+            1,
+            "linear"
+          ],
+          [
+            3000,
+            3300,
+            "chest.y",
+            -80,
+            0,
+            "bounce2"
+          ],
+          [
+            3300,
+            3700,
+            "chest.charge",
+            0,
+            1,
+            "inQuad"
+          ],
+          [
+            3700,
+            3780,
+            "chest.lid",
+            "closed",
+            "ajar",
+            "linear"
+          ],
+          [
+            3780,
+            3780,
+            "chest.lid",
+            "open",
+            "open",
+            "linear"
+          ],
+          [
+            3700,
+            3860,
+            "lidFlash",
+            0,
+            1,
+            "linear"
+          ],
+          [
+            3700,
+            4100,
+            "beams.alpha",
+            0,
+            1,
+            "outCubic"
+          ],
+          [
+            3750,
+            3750,
+            "shower",
+            90,
+            90,
+            "linear"
+          ],
+          [
+            3750,
+            3750,
+            "emberBurst",
+            70,
+            70,
+            "linear"
+          ],
+          [
+            3800,
+            4400,
+            "ribbon.scale",
+            0,
+            1,
+            "spring"
+          ],
+          [
+            3800,
+            4100,
+            "machine.dim",
+            0,
+            0.55,
+            "linear"
+          ],
+          [
+            3900,
+            4300,
+            "sunburst.alpha",
+            0,
+            1,
+            "outCubic"
+          ],
+          [
+            4000,
+            4400,
+            "pill.scale",
+            0,
+            1,
+            "pop"
+          ],
+          [
+            4300,
+            5600,
+            "toCounter",
+            0,
+            20,
+            "linear"
+          ],
+          [
+            4400,
+            4850,
+            "bit.scale",
+            0,
+            1,
+            "pop"
+          ],
+          [
+            4600,
+            6100,
+            "settle",
+            0,
+            1,
+            "linear"
+          ],
+          [
+            4800,
+            5050,
+            "cta.alpha",
+            0,
+            1,
+            "outCubic"
+          ],
+          [
+            6100,
+            6400,
+            "exit.alpha",
+            1,
+            0,
+            "inCubic"
+          ]
+        ],
+        "particles": "shower 90 + emberBurst 70 + toCounter 20",
+        "reduced": "machine stopped on the result, stones lit, ribbon, pill, open chest, static sunburst .35, no particles, 2600 ms"
+      },
+      "chest_open:epic": {
+        "size": "big",
+        "durationMs": 5600,
+        "like": "chest_open:legendary",
+        "ribbon": "ribbon.EPIC",
+        "differences": "reel stops [1700, 2000, 2300]; lid at 3300; ribbon 3400-4000; pill 3600; toCounter 3900-5100; Bit 4000; settle 4200-5300; exit 5300-5600; shower 50, emberBurst 40; no gold aura"
+      },
+      "chest_open:mid": {
+        "size": "mid",
+        "kinds": [
+          "chest_open:common",
+          "chest_open:uncommon",
+          "chest_open:rare"
+        ],
+        "durationMs": 3600,
+        "layout": {
+          "card": "mid card",
+          "head": "word.<RARITY> at head (rarity colour)",
+          "reel": "reel.single at heroL with stone.1, lands on symbolByTier",
+          "chest": "chest.<finalTier> at (360, 200) s 0.9, opens at 1500",
+          "amount": "goldText \"+N Prisms\" 20 at (360, 262) with prism.s",
+          "subtitle": "\"{Tier} chest\" at (300, 286) faded",
+          "bit": "mid bit wow -> cheer"
+        },
+        "timeline": [
+          [
+            0,
+            200,
+            "backdrop.alpha",
+            0,
+            0.5,
+            "outCubic"
+          ],
+          [
+            100,
+            400,
+            "card.scale",
+            0.9,
+            1,
+            "pop"
+          ],
+          [
+            300,
+            1100,
+            "reel0",
+            "from",
+            "tier",
+            "reel"
+          ],
+          [
+            1150,
+            1350,
+            "stone0.lit",
+            0,
+            1,
+            "linear"
+          ],
+          [
+            1150,
+            1400,
+            "reel0.nudge",
+            0,
+            1,
+            "outBack"
+          ],
+          [
+            1300,
+            1600,
+            "chest.scale",
+            0,
+            1,
+            "pop"
+          ],
+          [
+            1500,
+            1580,
+            "chest.lid",
+            "closed",
+            "ajar",
+            "linear"
+          ],
+          [
+            1580,
+            1580,
+            "chest.lid",
+            "open",
+            "open",
+            "linear"
+          ],
+          [
+            1550,
+            1550,
+            "shower",
+            12,
+            12,
+            "linear"
+          ],
+          [
+            1600,
+            1900,
+            "head.scale",
+            1.4,
+            1,
+            "outBack"
+          ],
+          [
+            1600,
+            2200,
+            "amount.count",
+            0,
+            "N",
+            "outExpo"
+          ],
+          [
+            2400,
+            3300,
+            "settle",
+            0,
+            1,
+            "linear"
+          ],
+          [
+            3300,
+            3600,
+            "exit.alpha",
+            1,
+            0,
+            "inCubic"
+          ]
+        ],
+        "rare": "shower 24 + glow.white flash .45"
+      },
+      "league_result:promoted": {
+        "size": "big",
+        "durationMs": 5800,
+        "ribbon": "ribbon.PROMOTED",
+        "layout": {
+          "old": "badge.<tier> at (172, 128) s 0.57 alpha .7",
+          "arrow": "arrow.right at (236, 128) s 1.3",
+          "hero": "badge.<newTier> at (316, 124) s 0.97 (flips from the old badge)",
+          "plaque": "charcoal plaque (150, 186, 300, 62) gold edge: top 3 rows 20 u (rank chip 1-3 gold/steel/bronze, handle, spark.s + Sparks), you highlighted gold",
+          "title": "promoted",
+          "subtitle": "\"+50 Prisms · Gold chest · Week {w}\"",
+          "cta": "See league",
+          "bit": "cheer at (524, 318)"
+        },
+        "timeline": [
+          [
+            0,
+            250,
+            "backdrop.alpha",
+            0,
+            1,
+            "outCubic"
+          ],
+          [
+            150,
+            550,
+            "ribbon.scale",
+            0,
+            1,
+            "spring"
+          ],
+          [
+            300,
+            700,
+            "old.alpha",
+            0,
+            0.7,
+            "linear"
+          ],
+          [
+            800,
+            1500,
+            "hero.flip",
+            0,
+            1,
+            "inOutSine"
+          ],
+          [
+            1500,
+            1500,
+            "emberBurst",
+            50,
+            50,
+            "linear"
+          ],
+          [
+            1500,
+            1500,
+            "cannons",
+            100,
+            100,
+            "linear"
+          ],
+          [
+            1200,
+            1800,
+            "plaque.rows",
+            0,
+            3,
+            "outBack"
+          ],
+          [
+            1700,
+            2150,
+            "bit.scale",
+            0,
+            1,
+            "pop"
+          ],
+          [
+            2200,
+            5500,
+            "settle",
+            0,
+            1,
+            "linear"
+          ],
+          [
+            2500,
+            2750,
+            "cta.alpha",
+            0,
+            1,
+            "outCubic"
+          ],
+          [
+            5500,
+            5800,
+            "exit.alpha",
+            1,
+            0,
+            "inCubic"
+          ]
+        ],
+        "cannons": "two showers from the bottom corners of the view at 60/120 deg, theme mix"
+      },
+      "league_result:champion": {
+        "size": "big",
+        "durationMs": 5800,
+        "like": "league_result:promoted",
+        "ribbon": "ribbon.CHAMPION",
+        "differences": "hero badge.dragon at (300, 132) s 1.03 (crown), no old badge/arrow, shower 140 (gilded mix regardless of theme), subtitle \"+100 Prisms · title Pacer Breaker\" on the first #1"
+      },
+      "monthly_badge": {
+        "size": "big",
+        "durationMs": 4400,
+        "ribbon": "ribbon.NEW_BADGE",
+        "layout": {
+          "hero": "month.<key> at (300, 140) s 1.2",
+          "name": "Cinzel 24 gold (goldText) \"{BADGE}\" at (300, 236)",
+          "title": "monthBadge",
+          "subtitle": "\"40 daily quests in {Month} · Prismatic chest\"",
+          "cta": "See badges",
+          "bit": "wow -> cheer"
+        },
+        "timeline": [
+          [
+            0,
+            250,
+            "backdrop.alpha",
+            0,
+            1,
+            "outCubic"
+          ],
+          [
+            100,
+            500,
+            "hero.scale",
+            1.4,
+            1,
+            "outBack"
+          ],
+          [
+            100,
+            250,
+            "hero.alpha",
+            0,
+            1,
+            "linear"
+          ],
+          [
+            150,
+            550,
+            "ribbon.scale",
+            0,
+            1,
+            "spring"
+          ],
+          [
+            500,
+            500,
+            "shower",
+            48,
+            48,
+            "linear"
+          ],
+          [
+            600,
+            1000,
+            "name.alpha",
+            0,
+            1,
+            "linear"
+          ],
+          [
+            300,
+            750,
+            "bit.scale",
+            0,
+            1,
+            "pop"
+          ],
+          [
+            1400,
+            4100,
+            "settle",
+            0,
+            1,
+            "linear"
+          ],
+          [
+            1800,
+            2050,
+            "cta.alpha",
+            0,
+            1,
+            "outCubic"
+          ],
+          [
+            4100,
+            4400,
+            "exit.alpha",
+            1,
+            0,
+            "inCubic"
+          ]
+        ],
+        "shower": "month hue sparkles + shards"
+      },
+      "prism_rain:welcome": {
+        "size": "big",
+        "durationMs": 6000,
+        "ribbon": "ribbon.WELCOME",
+        "layout": {
+          "hero": "prism.l at (300, 128) s 1.07 with glow.cyan; 6 shard.i orbit r 62 u tilt .38 period 4200",
+          "number": "digits \"+100\" at (300, 226) size 44 u (count from +0 -> +100)",
+          "title": "welcomeTitle",
+          "subtitle": "welcomeSub",
+          "cta": "welcomeCta",
+          "bit": "wave"
+        },
+        "timeline": [
+          [
+            0,
+            250,
+            "backdrop.alpha",
+            0,
+            1,
+            "outCubic"
+          ],
+          [
+            100,
+            700,
+            "hero.scale",
+            0,
+            1,
+            "outBack"
+          ],
+          [
+            150,
+            550,
+            "ribbon.scale",
+            0,
+            1,
+            "spring"
+          ],
+          [
+            200,
+            650,
+            "bit.scale",
+            0,
+            1,
+            "pop"
+          ],
+          [
+            600,
+            1500,
+            "number.count",
+            0,
+            100,
+            "outExpo"
+          ],
+          [
+            1500,
+            1500,
+            "shower",
+            40,
+            40,
+            "linear"
+          ],
+          [
+            900,
+            1300,
+            "title.alpha",
+            0,
+            1,
+            "linear"
+          ],
+          [
+            1800,
+            5200,
+            "settle",
+            0,
+            1,
+            "linear"
+          ],
+          [
+            5200,
+            6000,
+            "toCounter",
+            0,
+            20,
+            "linear"
+          ]
+        ],
+        "after": "on CTA/close or at 5200 the shards fly into the Prism counter, which starts at the old balance (prismRain.counterStart)"
+      },
+      "month_recap": {
+        "size": "big",
+        "durationMs": 5000,
+        "ribbon": "ribbon.MONTH_RECAP",
+        "layout": {
+          "hero": "month.<key> at (150, 160) s 1.02",
+          "plaque": "charcoal plaque (240, 84, 250, 168) gold edge, 5 rows 30 u: Days met {daysMet}/{daysInMonth}, Sparks {sparks}, Longest streak {longestStreak} days, Daily quests {quests}, Badge {name or \"-\"}; label body 600 12 faded left at x+14, value goldText 15 right at x+w-14",
+          "title": "recapLine",
+          "subtitle": "\"{Month} recap\"",
+          "cta": "See badges",
+          "bit": "wave"
+        },
+        "timeline": [
+          [
+            0,
+            250,
+            "backdrop.alpha",
+            0,
+            1,
+            "outCubic"
+          ],
+          [
+            150,
+            550,
+            "ribbon.scale",
+            0,
+            1,
+            "spring"
+          ],
+          [
+            200,
+            600,
+            "hero.scale",
+            0.6,
+            1,
+            "pop"
+          ],
+          [
+            500,
+            1300,
+            "plaque.rows",
+            0,
+            5,
+            "linear"
+          ],
+          [
+            1500,
+            4700,
+            "settle",
+            0,
+            1,
+            "linear"
+          ],
+          [
+            1800,
+            2050,
+            "cta.alpha",
+            0,
+            1,
+            "outCubic"
+          ],
+          [
+            4700,
+            5000,
+            "exit.alpha",
+            1,
+            0,
+            "inCubic"
+          ]
+        ],
+        "rowCount": "each value counts up over 300 ms as its row lands"
+      },
+      "achievement_tier": {
+        "size": "mid",
+        "durationMs": 3200,
+        "layout": {
+          "head": "Cinzel 14 white \"ACHIEVEMENT\" over the brush at head",
+          "hero": "med.ring.<metal> + med.glyph.<family> at heroL s 1.02; med.tier.<numeral> at (214, 244)",
+          "title": "Cinzel 20 goldText \"{Title} {numeral}\" at (370, 172)",
+          "line": "family metric line body 600 12 faded at (370, 194) (\"Longest streak 14 days\")",
+          "amount": "prism.s + goldText \"+{prisms} Prisms\" 18 at (370, 226)",
+          "bit": "cheer"
+        },
+        "timeline": [
+          [
+            0,
+            200,
+            "backdrop.alpha",
+            0,
+            0.5,
+            "outCubic"
+          ],
+          [
+            100,
+            400,
+            "card.scale",
+            0.9,
+            1,
+            "pop"
+          ],
+          [
+            0,
+            500,
+            "hero.fly",
+            0,
+            1,
+            "outExpo"
+          ],
+          [
+            0,
+            900,
+            "hero.spinY",
+            0,
+            2,
+            "outExpo"
+          ],
+          [
+            900,
+            1200,
+            "tier.scale",
+            0,
+            1,
+            "pop"
+          ],
+          [
+            900,
+            900,
+            "shower",
+            32,
+            32,
+            "linear"
+          ],
+          [
+            1000,
+            1300,
+            "text.alpha",
+            0,
+            1,
+            "linear"
+          ],
+          [
+            2950,
+            3200,
+            "exit.alpha",
+            1,
+            0,
+            "inCubic"
+          ]
+        ]
+      },
+      "league_result:stayed": {
+        "size": "mid",
+        "durationMs": 3000,
+        "layout": {
+          "head": "\"{TIER} LEAGUE\" Cinzel 14",
+          "hero": "badge.<tier> at heroL s 0.8",
+          "title": "stayed",
+          "line": "\"Rank {r} of {n} · {sparks} Sparks\"",
+          "extra": "nextUp/promotion line gold \"{x} Sparks to your promotion line\"",
+          "bit": "idle"
+        }
+      },
+      "league_result:demoted": {
+        "size": "mid",
+        "durationMs": 3000,
+        "layout": {
+          "hero": "badge.<newTier> at heroL s 0.8, arrow.down at its lower right",
+          "title": "demoted",
+          "line": "rank line",
+          "extra": "climbBack (redText)",
+          "bit": "worried (flinch)"
+        }
+      },
+      "league_result:unranked": {
+        "size": "mid",
+        "durationMs": 3000,
+        "layout": {
+          "hero": "badge.<tier> at heroL s 0.8 alpha .5",
+          "title": "unranked",
+          "line": "unrankedHint",
+          "bit": "sad"
+        }
+      },
+      "streak_lost": {
+        "size": "mid",
+        "durationMs": 4000,
+        "layout": {
+          "head": "\"STREAK ENDED\" Cinzel 14 redText",
+          "hero": "flame.out at heroL s 0.83 + flaps of the lost count (greyed .6)",
+          "title": "streakLost",
+          "line": "repairUntil",
+          "buttons": "crimson \"Repair · 300\" with prism.s (only with >= 300 Prisms, else disabled with \"Need 300 Prisms\") + ghost \"Earn it back free\" (earnBack.available); Loader/client: no buttons in the overlay, the panel shows them",
+          "bit": "sad (slump)"
+        }
+      },
+      "streak_repaired": {
+        "size": "mid",
+        "durationMs": 3000,
+        "layout": {
+          "head": "ribbon.STREAK_SAVED at (300, 92) w 250",
+          "hero": "flame.<tier> at heroL s 0.85 relighting (scale 0 -> 1 spring from a spark)",
+          "title": "streakRepaired",
+          "line": "\"Repaired with 300 Prisms\" or \"Earned back\"",
+          "bit": "cheer (hop)"
+        }
+      },
+      "daily": {
+        "size": "minor",
+        "durationMs": 4450,
+        "withOfferMs": 8000,
+        "layout": "minor.daily",
+        "timeline": [
+          [
+            0,
+            250,
+            "card.scale",
+            0.8,
+            1,
+            "outBack"
+          ],
+          [
+            0,
+            150,
+            "card.alpha",
+            0,
+            1,
+            "linear"
+          ],
+          [
+            250,
+            850,
+            "ring.fill",
+            "from",
+            1,
+            "outExpo"
+          ],
+          [
+            850,
+            1450,
+            "bulbs.flash",
+            1,
+            1,
+            "linear"
+          ],
+          [
+            900,
+            1050,
+            "ring.flip",
+            0,
+            1,
+            "linear"
+          ],
+          [
+            1050,
+            1900,
+            "wheel.turn",
+            0,
+            1.5,
+            "outCubic"
+          ],
+          [
+            1950,
+            2250,
+            "wheel.win",
+            0,
+            1,
+            "linear"
+          ],
+          [
+            2000,
+            2120,
+            "flaps.flip",
+            0,
+            1,
+            "linear"
+          ],
+          [
+            2000,
+            2000,
+            "shower",
+            24,
+            24,
+            "linear"
+          ],
+          [
+            2100,
+            2660,
+            "pips.fill",
+            0,
+            7,
+            "linear"
+          ],
+          [
+            2600,
+            2850,
+            "callout.y",
+            10,
+            0,
+            "outBack"
+          ],
+          [
+            2700,
+            2950,
+            "offer.alpha",
+            0,
+            1,
+            "linear"
+          ],
+          [
+            4200,
+            4450,
+            "exit.alpha",
+            1,
+            0,
+            "inCubic"
+          ]
+        ],
+        "rule": "one card for daily_goal + streak_extended in the same response (dailyCard.merge)"
+      },
+      "daily_goal": {
+        "size": "minor",
+        "durationMs": 3000,
+        "layout": "minor.card: goal ring (ring.bezel s .48 + arc full) as art, title goalMet, subtitle \"Keep it going tomorrow\""
+      },
+      "streak_extended": {
+        "size": "minor",
+        "durationMs": 3500,
+        "layout": "minor.card: flame.<tier> art with digit.white number, title streakDays, 7 pips as extra; tierChanged: the flame sprite crossfades 500 ms"
+      },
+      "quest_complete": {
+        "size": "minor",
+        "durationMs": 2200,
+        "layout": "minor.card: chip.<diff> + icon.check.ink as art, chest.<tier>.s hopping at the right, title questDone, subtitle questSub; allDone adds \"+15 Sparks · all 3 done\" as extra and a boost_started card after"
+      },
+      "freeze_used": {
+        "size": "minor",
+        "durationMs": 3000,
+        "layout": "minor.card freezeLayout: flame.<tier> with an ice tint (glow.cyan over it, alpha .5) and icon.snowflake at its base; title freezeUsed; subtitle freezeSub; Bit sleepy"
+      },
+      "boost_started": {
+        "size": "minor",
+        "durationMs": 1800,
+        "layout": "minor.card: spark art + word.2X at its lower right; title boost; subtitle boostSub; countdown arc (goalArc style, r 12) around the 2x"
+      },
+      "prism_rain": {
+        "size": "minor",
+        "durationMs": 1900,
+        "layout": "minor.card: prism art; title prismRain; subtitle reason (\"League reward\" / \"Admin gift\"); 14 shards fly to the counter"
+      },
+      "chest_ready": {
+        "size": "none",
+        "layout": "gold dot (r 4, ink 1 px edge) on the HUD chip / top-bar counter; panel and hub chest icons pulse glow.gold .2 -> .5 every 1600 ms"
+      },
+      "unknown": {
+        "size": "minor",
+        "durationMs": 2500,
+        "layout": "minor.card: bit.classic.idle as art, title unknown, subtitle the kind text"
+      }
+    },
+    "minor": {
+      "card": {
+        "w": 260,
+        "h": 84,
+        "r": 6,
+        "fill": "charcoal tile",
+        "edge": "cardEdgeHot 1",
+        "shadow": "0 6 20 rgba(0,0,0,.7)",
+        "artGlow": "glow.ember at (h/2, h/2) r 1.1 h alpha .25 additive",
+        "art": {
+          "cx": 42,
+          "cy": 42,
+          "h": 56
+        },
+        "title": {
+          "x": 84,
+          "baseline": 34
+        },
+        "subtitle": {
+          "x": 84,
+          "baseline": 53
+        },
+        "extra": {
+          "x": 84,
+          "baseline": 70
+        },
+        "bit": {
+          "cx": 236,
+          "feetY": 74,
+          "sprite": ".s"
+        },
+        "bulbs": "none (lights rule)"
+      },
+      "daily": {
+        "w": 300,
+        "h": 112,
+        "ring": {
+          "cx": 52,
+          "cy": 56,
+          "R": 30
+        },
+        "title": {
+          "x": 100,
+          "baseline": 30
+        },
+        "flaps": {
+          "x": 100,
+          "cy": 62,
+          "tileW": 18
+        },
+        "word": {
+          "x": 150,
+          "cy": 64,
+          "sprite": "word.DAY_STREAK",
+          "h": 10
+        },
+        "pips": {
+          "x": 100,
+          "y": 92,
+          "r": 5,
+          "gap": 15,
+          "on": "gold chip",
+          "off": "#3A3633"
+        },
+        "bit": {
+          "cx": 276,
+          "feetY": 104
+        },
+        "callout": "dailyCard.callout with fill gold, ink text",
+        "offer": "reminderOffer button under the card: ghost button, icon.bell, gold edge"
+      },
+      "slot": "minorSlot (v2) for positions per surface"
+    },
+    "surfaces": {
+      "dashboard": {
+        "hub": {
+          "page": "/rewards",
+          "h1": "REWARDS Cinzel 48 over the brush, breadcrumb above",
+          "grid": "v2 3.3 grid kept; cards are charcoal tiles with a brush-mark Cinzel 18 title",
+          "today": "Today card (col 5): flame.<tier> 70 + flaps (tile 32) + DAY STREAK, best/next milestone/freezes on the right; goal ring 48 (ring.bezel + arc + 14 bulbs; wheel after goal met); 3 quest tickets h 56; league line with badge.<tier>.s; OPEN CHEST crimson button with chest icon and count",
+          "league": "league card: rank chips 1-3 (chip.medium gold / steel / bronze), you row gold edge, dashed gold promotion divider, demotion divider redText, PACER chip iron with \"PACER\", pacer explainer line",
+          "wallet": "Prism wallet card: walletPlate 300 x 90 (frame.iron, 24 bulbs chase, prism + odometer 4+ digits), unopened chests chest.<tier>.closed 64 with counts, last reward",
+          "achievements": "medallion wall 64 px cells (ring + glyph + tier ribbon; locked med.ring.locked + glyph .35 + \"x / next\")",
+          "monthly": "month chips 56 px shelf, current month progress bar",
+          "shop": "tabs; item cards charcoal with the sprite preview (avatar.*, chip.title.*, bit.*.idle, theme particle swatch); price = prism.s + goldText",
+          "bulbs": "only on the wallet plate and the goal ring"
+        },
+        "topBar": {
+          "chip": "pill h 34 r 17 #1A1817 border #3A3633: flame.<tier>.s + streak Cinzel 15 white, prism.s + balance Cinzel 15 white, goal arc ring r 9 (live), boost \"2x\" goldText 12 when active, chest_ready gold dot top-right",
+          "atRisk": "flame.atRisk: flame.<tier>.s with an amber glow pulse 1.2 s and Bit worried in the popover"
+        },
+        "popover": {
+          "w": 340,
+          "content": "goal ring 64 (wheel when met) + \"Today\" Cinzel 16 + nextUp line, 3 quest mini rows h 36, Open chest crimson button, \"Open Rewards\" ghost link",
+          "bulbs": "goal ring only"
+        },
+        "toast": {
+          "slot": "minorSlot.dashboard (under the Prism counter, 360 wide, daily 380)",
+          "card": "minor.card at 1.38 scale (260 u -> 360 px)"
+        },
+        "overlay": {
+          "layer": "RewardsCelebrationHost fixed layer",
+          "stage": "casino.slots on the window, S <= 2.4",
+          "backdrop": "emberCave",
+          "atlas": "core@2x; a sprite drawn above 1.25 x its @2x size (dpr >= 1.5 with S > 1.25) is rasterised once per moment from the vendored art source (see atlas.dashboardHiDpi)"
+        },
+        "mobile": {
+          "hub": "single column, Today card first, quest tickets full width h 56",
+          "moments": "portrait slots when w/h < 0.8"
+        },
+        "loggedOut": "see teasers.dashboard"
+      },
+      "emulator": {
+        "hudChip": {
+          "size": "148 x 30 at layout scale 1",
+          "look": "frame.iron.s 9-slice with charcoal inside; flame.<tier>.s + streak (goldText 13), prism.s + balance (Montserrat 800 12 #FFFFFF), goal arc r 8 at the right; chest dot; no bulbs",
+          "positions": {
+            "Fixed 765x503": "top-right of the game view under the orbs: (512 - 148 - 6, 4) in game-view px",
+            "Resizable 1280x800": "left of the minimap orbs: right edge 6 px left of the orb cluster, y 6",
+            "Mobile 844x390": "top centre-left beside the minimap: (vw/2 - 74, 6) at mobile UI scale"
+          },
+          "snap": "overlays.js SNAP_CORNERS as v2"
+        },
+        "sidePanel": {
+          "rect": "the side-panel area (Resizable 1077, 490, 203, 273 at 1280x800; Fixed 553, 205, 190, 261)",
+          "look": "the Loader panel design at 203 px width: Cinzel title + brush, streak card (flame 36 + flaps 18 + DAY STREAK), goal card (ring 16 + text), 3 quest mini rows h 32, league line, Prisms + odometer, OPEN CHEST crimson button; charcoal tile background instead of the OSRS stone",
+          "scroll": "content scrolls inside the rect when taller"
+        },
+        "moments": {
+          "big": "casino.slots centred on the clipped game view on every layout (Fixed 512x334 -> S .85; Resizable 1280x800 -> S 2.13; Mobile 844x390 -> S 1.08)",
+          "mid": "same stage, mid slots",
+          "minor": "minorSlot.emulator top centre, scale clamp(min(vw/600, vh/360), .85, 1.6)",
+          "chat": "one GAMEMESSAGE per minor moment stays (3.7 chat lines kept, colours: goal #FFD36A, streak #FF8A1A)",
+          "reels": "drawn with the atlas; no WebGL particles, no spotanims (3.7 extras removed)"
+        },
+        "goldens": "Fixed, Resizable, Mobile: chip (ember/inferno/prismatic, at risk), side panel, big legendary at 600/2000/4600 ms, daily merged at 2000 ms, minor quest_complete; seeded particles; integer-rounded sprite rects"
+      },
+      "loader": {
+        "panel": {
+          "width": 240,
+          "pad": 8,
+          "look": "see shots/casino-reference/panel-loader.png (1x real size) and panel-loader@2x.png",
+          "sections": [
+            [
+              "header",
+              46,
+              "REWARDS Cinzel 15 + brush, Bit idle .s at right, red-border.png rule under it"
+            ],
+            [
+              "streak card",
+              66,
+              "flame.<tier> 44 + flaps tile 23 x 31 + DAY STREAK word 9; Best / next milestone right-aligned body 9.5"
+            ],
+            [
+              "goal card",
+              58,
+              "goal ring R 17 + 12 bulbs (the only bulbs in the panel), \"Daily goal met\" body 800 11, \"40 / 40 Sparks\" gold, wheel line"
+            ],
+            [
+              "quests",
+              "15 + 3 x 40",
+              "mini quest rows h 36: chip r 10 + icon, title body 700 9.6 (2 lines max), bar h 4, value, chest .s"
+            ],
+            [
+              "league",
+              40,
+              "badge.<tier>.s + \"Steel League · #3\" + arrow.up \"Promotion zone\" + spark.s Sparks"
+            ],
+            [
+              "prisms",
+              44,
+              "prism + \"Prisms\" + odometer cells 16 x 26"
+            ],
+            [
+              "open chest",
+              32,
+              "crimson button with chest icon + count chip"
+            ],
+            [
+              "reminder offer",
+              28,
+              "ghost button with icon.bell (state.offers.streakReminder)"
+            ],
+            [
+              "hub link",
+              24,
+              "flat dark button \"Open Rewards on the dashboard\""
+            ]
+          ],
+          "timer": "Swing Timer 30 fps only while visible and something animates (bulbs on the goal ring chase at .6/s: 8 fps is enough; flame flicker)"
+        },
+        "overlay": {
+          "rule": "CelebrationOverlay (ABOVE_WIDGETS): empty queue = no timers, no allocation; never takes input; big/mid full canvas only in the focused client while no script runs, else the minor card; unfocused clients show nothing",
+          "sizes": {
+            "765x503": "S 1.27: ribbon 356 px, chest 102 px, Bit 107 px (1x atlas for <= 1.05, else 2x)",
+            "1280x800": "S 2.13: ribbon 596 px, chest 170 px, Bit 179 px (2x atlas)"
+          },
+          "cost": "sprites only: no per-frame gradients except the goal arc segments; particles <= 150 pooled; skip the sunburst and beams when frame time > 20 ms (static card mode)",
+          "minor": "minorSlot.loader top centre",
+          "pill": "Prism pill top centre (prismRain.pill) receives the shards"
+        },
+        "client": "the classic client uses the same panel inside MicrobotCloudPanel at its width (~225 px: drop the right-aligned milestone text under 232 px and wrap it under the flaps) and the same overlay rules"
+      }
+    },
+    "teasers": {
+      "client": {
+        "where": "classic client Rewards section (MicrobotCloudPanel) when the client is not linked to a Microbot account (today the section hides)",
+        "size": {
+          "w": "panel width - 16 (209 at 225)",
+          "h": 132,
+          "pad": 10,
+          "r": 4
+        },
+        "look": "charcoal card (#1E1E1E fill, #363636 edge) with a soft ember glow behind the chest; chest.wooden.closed at s 0.7 (56 px) left with icon.lock (gold, 16) over its lock plate; title \"Rewards\" Cinzel 13 white; body copy Montserrat 500 10 faded wrapped to 2-3 lines; button crimson h 26 full width \"Link account\"",
+        "copy": "teaserClient",
+        "action": "opens the existing account linking flow of the client (the same action as its current \"Link\" control); no new endpoint",
+        "states": "hidden when rewardsEnabled is off or -Dmicrobot.rewards=off; never shows when linked; no network call while unlinked"
+      },
+      "dashboard": {
+        "where": "logged-out landing / login page, beside or under the login button",
+        "size": {
+          "w": "min(360 px, 100%)",
+          "h": 72,
+          "r": 4
+        },
+        "look": "one card: flame.blaze.s (30) + chest.gold.s + prism.s in a row at left, \"Daily streaks, chests and weekly leagues\" Montserrat 700 14 white, \"Sign in to keep your streak and open chests.\" Montserrat 500 12 faded; charcoal tile, 1 px gold edge .3; no animation except the flame flicker; reduced: static",
+        "copy": "teaserDashboard",
+        "action": "none (the login button next to it is the action)"
+      }
+    },
+    "atlas": {
+      "dir": "casino/atlas/ (copy into each repo as one folder; never retype rects)",
+      "index": "casino-atlas.json",
+      "files": {
+        "core@1x": "casino-atlas@1x.png",
+        "core@2x": "casino-atlas@2x.png",
+        "bits@1x": "casino-bits@1x.png",
+        "bits@2x": "casino-bits@2x.png"
+      },
+      "kb": {
+        "core@1x": 298,
+        "core@2x": 956,
+        "bits@1x": 49,
+        "bits@2x": 122
+      },
+      "brandKb": 37,
+      "fontsKb": 196,
+      "indexKb": 39,
+      "totalKb": 1501,
+      "perSurface": {
+        "dashboard": "core@1x on dpr < 1.5, core@2x otherwise; bits@<k>x when a colourway is equipped; HiDPI heroes per dashboardHiDpi",
+        "emulator": "core@1x when the layout scale <= 1 and core@2x above; bits on demand",
+        "loader": "core@1x + core@2x inside the jar (drawImage picks per draw); bits loaded on demand",
+        "client": "same as loader"
+      },
+      "pick": "device scale d = sprite scale x canvas/device transform; use @2x when d > 1.05. Never draw a sprite above 1.25 x its best available scale; the stage layouts are sized so this holds at dpr 1 up to S 2.4.",
+      "dashboardHiDpi": "the Dashboard vendors casino/base.js + art.js + atlas.js (spriteDefs) as one module and, when d > 2.5 for a sprite, draws that sprite def into an offscreen canvas at k = ceil(d) (max 4) once per moment and caches it by key + k; fonts and brand images are already on the page. Same code that builds the atlas, so it is identical by construction.",
+      "java": "ImageIO.read once per page on a background thread; getSubimage per rect into a cached BufferedImage (TYPE_INT_ARGB_PRE); RenderingHints bilinear + quality; never scale above 1.25x",
+      "emulator": "load the PNGs as Image; drawImage with integer-rounded destination rects for goldens; the atlas is an asset, not a sim input",
+      "live": [
+        "goal arc",
+        "progress bars",
+        "text (Cinzel/Montserrat, goldText)",
+        "card tiles (charcoal)",
+        "emberCave backdrop",
+        "sunburst and beams",
+        "particles (sprites placed live)",
+        "bulb levels (sprites)",
+        "reel and wheel motion (sprites moved)",
+        "flap/odometer motion",
+        "buttons",
+        "rows and panels"
+      ],
+      "sprites": [
+        "arrow",
+        "avatar",
+        "badge",
+        "bit",
+        "brush",
+        "bulb",
+        "chest",
+        "chip",
+        "coin",
+        "digit",
+        "ember",
+        "flame",
+        "flap",
+        "frame",
+        "glow",
+        "icon",
+        "med",
+        "month",
+        "odo",
+        "prism",
+        "reel",
+        "ribbon",
+        "ring",
+        "shard",
+        "snowflake",
+        "spark",
+        "sparkle",
+        "stamp",
+        "star",
+        "stone",
+        "sym",
+        "wheel",
+        "word"
+      ]
     }
   }
 }

@@ -5,45 +5,54 @@ import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Rectangle;
+import java.awt.Shape;
+import java.awt.event.KeyAdapter;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
-import java.awt.image.BufferedImage;
-import java.util.function.Supplier;
+import java.util.List;
 import javax.swing.JPanel;
 
 final class RewardsSection extends JPanel
 {
-	static final int HEIGHT = 40;
-
-	static final Color HOVER = new Color(255, 255, 255, 24);
-	private final Supplier<GameAssets> assets;
-	private OsrsUi ui;
+	static final int HEIGHT = 44;
+	static final int TEASER_HEIGHT = 132;
+	static final int TEASER_PAD = 10;
+	static final int TEASER_BUTTON = 26;
+	static final Color HOVER = new Color(255, 255, 255, 18);
 	static final String OFF_TEXT = "Rewards are off · click to turn on";
+	static final String TEASER_TEXT = "Link your Microbot account to start a streak and earn chests";
+	static final String TEASER_BUTTON_TEXT = "LINK ACCOUNT";
 
-	private RewardsState state;
-	private boolean off;
-	private boolean hover;
-
-	RewardsSection(Supplier<GameAssets> assets, Runnable open, Runnable turnOn)
+	enum Look
 	{
-		this.assets = assets;
+		NONE, CARD, OFF, TEASER
+	}
+
+	private final Runnable open;
+	private final Runnable turnOn;
+	private final Runnable link;
+	private RewardsState state;
+	private Look look = Look.NONE;
+	private boolean hover;
+	private boolean buttonHover;
+
+	RewardsSection(Runnable open, Runnable turnOn, Runnable link)
+	{
+		this.open = open;
+		this.turnOn = turnOn;
+		this.link = link;
 		setOpaque(false);
 		setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-		setFocusable(false);
+		setFocusable(true);
 		getAccessibleContext().setAccessibleName("Microbot Rewards");
 		addMouseListener(new MouseAdapter()
 		{
 			@Override
 			public void mouseClicked(MouseEvent e)
 			{
-				if (off)
-				{
-					turnOn.run();
-				}
-				else if (state != null)
-				{
-					open.run();
-				}
+				activate(e.getX(), e.getY());
 			}
 
 			@Override
@@ -57,30 +66,105 @@ final class RewardsSection extends JPanel
 			public void mouseExited(MouseEvent e)
 			{
 				hover = false;
+				buttonHover = false;
 				repaint();
+			}
+		});
+		addMouseMotionListener(new MouseAdapter()
+		{
+			@Override
+			public void mouseMoved(MouseEvent e)
+			{
+				boolean on = look == Look.TEASER && teaserButton().contains(e.getPoint());
+				if (on != buttonHover)
+				{
+					buttonHover = on;
+					repaint();
+				}
+				setCursor(Cursor.getPredefinedCursor(look != Look.TEASER || on ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
+			}
+		});
+		addKeyListener(new KeyAdapter()
+		{
+			@Override
+			public void keyPressed(KeyEvent e)
+			{
+				if (e.getKeyCode() == KeyEvent.VK_ENTER || e.getKeyCode() == KeyEvent.VK_SPACE)
+				{
+					Rectangle b = teaserButton();
+					activate(look == Look.TEASER ? b.x + 1 : 0, look == Look.TEASER ? b.y + 1 : 0);
+				}
 			}
 		});
 	}
 
+	void activate(int x, int y)
+	{
+		switch (look)
+		{
+			case OFF:
+				turnOn.run();
+				break;
+			case TEASER:
+				if (teaserButton().contains(x, y))
+				{
+					link.run();
+				}
+				break;
+			case CARD:
+				if (state != null)
+				{
+					open.run();
+				}
+				break;
+			default:
+		}
+	}
+
 	void show(RewardsState next)
 	{
-		off = false;
+		look = next == null ? Look.NONE : Look.CARD;
 		state = next;
 		setToolTipText(tooltip(next));
-		repaint();
+		changed();
 	}
 
 	void off()
 	{
-		off = true;
+		look = Look.OFF;
 		state = null;
 		setToolTipText("Microbot Rewards is off on this client: no streak card, Rewards panel or events. Click to turn it back on");
+		changed();
+	}
+
+	void teaser()
+	{
+		look = Look.TEASER;
+		state = null;
+		setToolTipText("Rewards needs your Microbot account. Nothing is recorded or sent until you link it");
+		changed();
+	}
+
+	private void changed()
+	{
+		getAccessibleContext().setAccessibleDescription(look == Look.TEASER ? TEASER_TEXT : look == Look.OFF ? OFF_TEXT : state == null ? null : streakLine(state));
+		revalidate();
 		repaint();
 	}
 
 	boolean isOff()
 	{
-		return off;
+		return look == Look.OFF;
+	}
+
+	boolean isTeaser()
+	{
+		return look == Look.TEASER;
+	}
+
+	Look look()
+	{
+		return look;
 	}
 
 	RewardsState shown()
@@ -88,16 +172,27 @@ final class RewardsSection extends JPanel
 		return state;
 	}
 
+	Rectangle teaserButton()
+	{
+		int w = Math.max(1, getWidth());
+		return new Rectangle(TEASER_PAD, TEASER_HEIGHT - TEASER_PAD - TEASER_BUTTON, w - 2 * TEASER_PAD, TEASER_BUTTON);
+	}
+
 	@Override
 	public Dimension getPreferredSize()
 	{
-		return new Dimension(super.getPreferredSize().width, HEIGHT);
+		return new Dimension(super.getPreferredSize().width, height());
 	}
 
 	@Override
 	public Dimension getMaximumSize()
 	{
-		return new Dimension(Integer.MAX_VALUE, HEIGHT);
+		return new Dimension(Integer.MAX_VALUE, height());
+	}
+
+	int height()
+	{
+		return look == Look.TEASER ? TEASER_HEIGHT : look == Look.NONE ? 0 : HEIGHT;
 	}
 
 	static String streakLine(RewardsState s)
@@ -136,62 +231,72 @@ final class RewardsSection extends JPanel
 	@Override
 	protected void paintComponent(Graphics graphics)
 	{
-		RewardsState s = state;
-		if (s == null && !off)
+		if (look == Look.NONE)
 		{
 			return;
 		}
 		Graphics2D g = (Graphics2D) graphics.create();
 		try
 		{
-			OsrsUi ui = ui();
-			PixelArt art = PixelArt.get();
+			CasinoDraw.quality(g);
 			int w = getWidth();
-			int h = getHeight();
-			ui.stone(g, 0, 0, w, h);
-			OsrsUi.widgetBox(g, 0, 0, w, h);
+			if (look == Look.TEASER)
+			{
+				teaser(g, 0, 0, w, buttonHover, isFocusOwner());
+				return;
+			}
+			int h = HEIGHT;
+			CasinoDraw.panelBox(g, 0, 0, w, h);
 			if (hover)
 			{
 				g.setColor(HOVER);
-				g.fillRect(2, 2, w - 4, h - 4);
+				g.fill(CasinoDraw.rr(1, 1, w - 2, h - 2, 4));
 			}
+			if (isFocusOwner())
+			{
+				g.setColor(CasinoDraw.GOLD);
+				g.draw(CasinoDraw.rr(1.5, 1.5, w - 3, h - 3, 4));
+			}
+			CasinoAtlas atlas = CasinoAtlas.get();
+			RewardsState s = state;
 			if (s == null)
 			{
-				BufferedImage flame = art.flame("out", 20, 0);
-				g.drawImage(flame, 6, (h - flame.getHeight()) / 2, null);
-				ui.text.draw(g, ui.text.fit(OFF_TEXT, OsrsText.Face.P11, Math.max(10, w - 36)), 30, h / 2 + 4, OsrsText.Face.P11, hover ? OsrsUi.WHITE : OsrsUi.GREY,
-					OsrsUi.SHADOW, OsrsText.Align.LEFT);
+				atlas.draw(g, "flame.out.s", 16, h / 2.0, 1);
+				CasinoDraw.Text t = CasinoDraw.Text.of(10, 600, hover ? CasinoDraw.WHITE : CasinoDraw.FADED).left();
+				CasinoDraw.text(g, CasinoDraw.fit(OFF_TEXT, w - 38, t), 30, h / 2.0, t);
 				return;
 			}
 			if (s.atRisk)
 			{
-				g.setColor(OsrsUi.RED);
-				g.drawRect(1, 1, w - 3, h - 3);
+				g.setColor(CasinoDraw.alpha(CasinoDraw.AT_RISK, .8));
+				g.draw(CasinoDraw.rr(.5, .5, w - 1, h - 1, 4));
 			}
-			String tier = s.flameTier == null ? PixelArt.flameTier(s.streak) : s.flameTier;
-			BufferedImage flame = art.flame(s.streak <= 0 ? "out" : tier, 20, 0);
-			g.drawImage(flame, 6, (h - flame.getHeight()) / 2, null);
-			String prisms = OsrsUi.stack(s.prisms);
-			int prismsWidth = ui.text.width(prisms, OsrsText.Face.P11);
-			int right = w - 6;
-			ui.text.draw(g, prisms, right, 15, OsrsText.Face.P11, OsrsUi.stackColour(s.prisms), OsrsUi.SHADOW, OsrsText.Align.RIGHT);
-			BufferedImage prism = RewardsChipOverlay.prismIcon(art);
-			g.drawImage(prism, right - prismsWidth - 17, 4, null);
-			int textRight = right - prismsWidth - 21;
+			String tier = s.streak <= 0 ? "out" : s.flameTier == null ? CasinoScene.flameTierOf(s.streak) : s.flameTier;
+			if (!atlas.has("flame." + tier + ".s"))
+			{
+				tier = "blaze";
+			}
+			atlas.draw(g, "glow.ember", 17, 22, .8, .25, 0, 1, 1, true);
+			atlas.draw(g, "flame." + tier + ".s", 17, 21, 1.2);
+			String prisms = RewardsChipOverlay.prisms(s.prisms);
+			CasinoDraw.Text pt = CasinoDraw.Text.of(10.5, 800, CasinoDraw.WHITE).right();
+			double pw = CasinoDraw.measure(prisms, pt);
+			double right = w - 8;
+			CasinoDraw.text(g, prisms, right, 14, pt);
+			atlas.draw(g, "prism.s", right - pw - 9, 14, .8);
+			double textRight = right - pw - 20;
 			if (!s.chests.isEmpty())
 			{
-				g.setColor(OsrsUi.ORANGE);
-				g.fillRect(textRight - 7, 7, 5, 5);
-				textRight -= 11;
+				atlas.draw(g, "chest." + CasinoScene.validTier(s.chests.get(0).tier) + ".s", textRight - 8, 14, .8);
+				textRight -= 20;
 			}
-			ui.text.draw(g, ui.text.fit(streakLine(s), OsrsText.Face.B12, Math.max(10, textRight - 30)), 30, 15, OsrsText.Face.B12, s.atRisk ? OsrsUi.WARN : OsrsUi.YELLOW,
-				OsrsUi.SHADOW, OsrsText.Align.LEFT);
+			CasinoDraw.Text st = CasinoDraw.Text.of(11, 800, s.atRisk ? CasinoDraw.AT_RISK : CasinoDraw.WHITE).left();
+			CasinoDraw.text(g, CasinoDraw.fit(streakLine(s), Math.max(10, textRight - 34), st), 34, 14, st);
 			String goal = s.todaySparks + "/" + s.goal;
-			int goalWidth = ui.text.width(goal, OsrsText.Face.P11);
-			int barX = 30;
-			int barW = Math.max(10, w - 6 - goalWidth - 6 - barX);
-			OsrsUi.bar(g, barX, 23, barW, 8, s.goal <= 0 ? 0 : s.todaySparks / (double) s.goal);
-			ui.text.draw(g, goal, w - 6, 32, OsrsText.Face.P11, s.goalMet ? OsrsUi.GREEN : OsrsUi.WHITE, OsrsUi.SHADOW, OsrsText.Align.RIGHT);
+			CasinoDraw.Text gt = CasinoDraw.Text.of(9, 800, s.goalMet ? CasinoDraw.SUCCESS : CasinoDraw.SPARK_GOLD).right();
+			double gw = CasinoDraw.measure(goal, gt);
+			CasinoDraw.progressBar(g, 34, 28, Math.max(10, w - 8 - gw - 6 - 34), 5, s.goal <= 0 ? 0 : s.todaySparks / (double) s.goal, s.goalMet);
+			CasinoDraw.text(g, goal, w - 8, 30.5, gt);
 		}
 		finally
 		{
@@ -199,13 +304,40 @@ final class RewardsSection extends JPanel
 		}
 	}
 
-	private OsrsUi ui()
+	static void teaser(Graphics2D g, double x, double y, double w, boolean buttonHover, boolean focused)
 	{
-		GameAssets now = assets.get();
-		if (ui == null || ui.assets != now)
+		CasinoAtlas atlas = CasinoAtlas.get();
+		double h = TEASER_HEIGHT;
+		double pad = TEASER_PAD;
+		CasinoDraw.panelBox(g, x, y, w, h);
+		Shape clip = g.getClip();
+		g.clip(CasinoDraw.rr(x, y, w, h, 4));
+		atlas.draw(g, "glow.ember", x + 38, y + 50, 1.6, .3, 0, 1, 1, true);
+		g.setClip(clip);
+		atlas.draw(g, "chest.wooden.closed", x + 38, y + 44, .7);
+		atlas.draw(g, "icon.lock", x + 38, y + 47, .62);
+		CasinoDraw.text(g, "Rewards", x + 72, y + 22, CasinoDraw.Text.serif(13, CasinoDraw.WHITE).left().shadow());
+		CasinoDraw.Text body = CasinoDraw.Text.of(10, 500, CasinoDraw.FADED).left();
+		List<String> lines = CasinoDraw.wrap(TEASER_TEXT, w - 72 - pad, body, 4);
+		double ly = y + 40;
+		for (String line : lines)
 		{
-			ui = new OsrsUi(now);
+			CasinoDraw.text(g, line, x + 72, ly, body);
+			ly += 14;
 		}
-		return ui;
+		double bx = x + pad;
+		double by = y + h - pad - TEASER_BUTTON;
+		double bw = w - 2 * pad;
+		CasinoDraw.crimsonBtn(g, bx, by, bw, TEASER_BUTTON, TEASER_BUTTON_TEXT, 10.5, null, 0, null, 1);
+		if (buttonHover)
+		{
+			g.setColor(new Color(255, 255, 255, 22));
+			g.fill(CasinoDraw.rr(bx, by, bw, TEASER_BUTTON, 4));
+		}
+		if (focused)
+		{
+			g.setColor(CasinoDraw.GOLD);
+			g.draw(CasinoDraw.rr(bx + 1.5, by + 1.5, bw - 3, TEASER_BUTTON - 3, 3));
+		}
 	}
 }
