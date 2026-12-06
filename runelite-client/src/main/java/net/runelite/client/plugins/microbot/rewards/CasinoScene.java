@@ -48,6 +48,8 @@ final class CasinoScene
 	static final int PARTICLE_BUDGET = 150;
 	static final String WELCOME = "prism_rain:welcome";
 	static final String MONTH_RECAP = "month_recap";
+	static final String CHALLENGE = "prism_rain:challenge";
+	static final String FRIEND_QUEST = "friend_quest";
 	static final String[] TIERS = {"wooden", "iron", "gold", "prismatic"};
 	static final String BLANK = "blank";
 	static final int STRIP_PERIOD = 3;
@@ -80,6 +82,9 @@ final class CasinoScene
 	final Rectangle card = new Rectangle();
 	final String[] reels = new String[3];
 	String hintShown;
+	String challengeLine;
+	int titleLines;
+	int pipsLit = -1;
 	String oddsShown;
 	boolean stampShown;
 	final Rectangle bitBox = new Rectangle();
@@ -128,11 +133,16 @@ final class CasinoScene
 		{
 			return Size.BIG;
 		}
+		if ("prism_rain".equals(c.kind) && !CHALLENGE.equals(key))
+		{
+			return Size.MINOR;
+		}
 		switch (c.kind)
 		{
 			case Celebration.CHEST_OPEN:
 			case "league_result":
 			case "streak_lost":
+			case "prism_rain":
 			case "streak_repaired":
 			case "achievement_tier":
 				return Size.MID;
@@ -694,19 +704,19 @@ final class CasinoScene
 
 	String bitKey(String pose)
 	{
-		String way = state == null ? null : state.bitColorKey;
-		String colour = "classic";
-		if (way != null)
+		return "bit." + colourway(state == null ? null : state.bitColorKey) + "." + pose;
+	}
+
+	static String colourway(String key)
+	{
+		for (String known : COLOURWAYS)
 		{
-			for (String known : COLOURWAYS)
+			if (known.equals(key))
 			{
-				if (known.equals(way))
-				{
-					colour = known;
-				}
+				return known;
 			}
 		}
-		return "bit." + colour + "." + pose;
+		return "classic";
 	}
 
 	private void bit(Graphics2D g, double t, String pose, String later, double laterAt, double cx, double feetY, double h)
@@ -1490,19 +1500,37 @@ final class CasinoScene
 			long lost = c.number("lost", 0);
 			CasinoDraw.flaps(g, hx, hy + 44, String.valueOf(lost), 18, .65);
 			CasinoDraw.shrunk(g, CelebrationText.casino("streakLost", "n", String.valueOf(lost)), textX - 20, 162, 178, CasinoDraw.Text.serif(15, WHITE).left().shadow(), 12);
+			double y = 184;
 			java.time.Instant until = RewardsState.instant(c.text("repairUntil"));
 			String line = until == null ? "Start a new one today" : CelebrationText.repairDeadline(until);
-			CasinoDraw.shrunk(g, line, textX - 20, 184, 178, CasinoDraw.Text.of(px(12), 600, FADED).left(), px(10));
+			CasinoDraw.shrunk(g, line, textX - 20, y, 178, CasinoDraw.Text.of(px(12), 600, FADED).left(), px(10));
+			y += 22;
 			if (until != null)
 			{
 				CasinoDraw.Text gt = CasinoDraw.Text.of(px(12), 700, GOLD).left();
 				List<String> how = CasinoDraw.wrap("Repair it or earn it back free in the " + CelebrationText.casino("rewardsPanel"), 178, gt, 2);
 				for (int i = 0; i < how.size(); i++)
 				{
-					CasinoDraw.text(g, how.get(i), textX - 20, 214 + i * 16, gt);
+					CasinoDraw.text(g, how.get(i), textX - 20, y + 8 + i * 16, gt);
+				}
+				y += 8 + 16 * how.size() + 4;
+			}
+			String ended = CelebrationText.challengeLostLine(c);
+			challengeLine = ended;
+			if (ended != null)
+			{
+				CasinoDraw.Text et = CasinoDraw.Text.of(px(11), 600, RED_TEXT).left();
+				for (String part : CasinoDraw.wrap(ended, 178, et, 2))
+				{
+					CasinoDraw.text(g, part, textX - 20, y + 4, et);
+					y += 14;
 				}
 			}
 			bit(g, t, "sad", null, 0, 444, 132, 38);
+		}
+		else if (CHALLENGE.equals(kindKey))
+		{
+			midChallenge(g, t, hx, hy, headY, bx, bfeet, bh);
 		}
 		else
 		{
@@ -1523,6 +1551,116 @@ final class CasinoScene
 		}
 		hint(g, t, cy + ch - 13);
 		g.setTransform(at);
+	}
+
+	int challengeDays()
+	{
+		JsonObject ch = RewardsState.object(c.data, "challenge");
+		return (int) clamp(RewardsState.number(ch, "days", 7), 1, 14);
+	}
+
+	private void midChallenge(Graphics2D g, double t, double hx, double hy, double headY, double bx, double bfeet, double bh)
+	{
+		head(g, CelebrationText.casino("challengeHead"), headY, WHITE);
+		double hs = still() ? 1 : val("hero.scale", t, 1);
+		String tier = state == null || state.streak <= 0 || state.flameTier == null || !CasinoDraw.atlas().has("flame." + state.flameTier) ? "blaze" : state.flameTier;
+		CasinoDraw.atlas().draw(g, "glow.ember", hx, hy, 2, .4 * clamp(hs, 0, 1), 0, 1, 1, true);
+		if (hs > .01)
+		{
+			CasinoDraw.atlas().draw(g, "flame." + tier, hx, hy, .9 * hs);
+			CasinoDraw.atlas().draw(g, "prism.l", hx + 34, hy + 30, .55 * hs);
+		}
+		double ta = still() ? 1 : val("text.alpha", t, 1);
+		double tx = 356;
+		double maxW = 196;
+		String title = CelebrationText.casino("challengeDoneTitle");
+		CasinoDraw.Text tt = CasinoDraw.Text.serif(20, GOLD).alpha(ta);
+		tt.gold = true;
+		while (tt.size > 16 && CasinoDraw.measure(title, tt) > maxW)
+		{
+			tt = tt.sized(tt.size - .5);
+		}
+		double top = 0;
+		String[] parts = CasinoDraw.measure(title, tt) > maxW ? splitSerif(title, maxW, tt) : null;
+		if (parts == null)
+		{
+			CasinoDraw.shrunk(g, title, tx, 160, maxW, tt, 13);
+		}
+		else
+		{
+			tt = tt.sized(18);
+			while (tt.size > 13 && Math.max(CasinoDraw.measure(parts[0], tt), CasinoDraw.measure(parts[1], tt)) > maxW)
+			{
+				tt = tt.sized(tt.size - .5);
+			}
+			CasinoDraw.text(g, parts[0], tx, 146, tt);
+			CasinoDraw.text(g, parts[1], tx, 168, tt);
+			top = 8;
+		}
+		titleLines = parts == null ? 1 : 2;
+		int days = challengeDays();
+		double pitch = days > 10 ? 10 : 12;
+		double from = at("pips.light", 500);
+		double to = end("pips.light", 1100);
+		double lit = still() ? days : clamp((t - from) / Math.max(1, to - from), 0, 1) * days;
+		pipsLit = (int) Math.floor(lit + 1e-9);
+		double x0 = tx - (days - 1) * pitch / 2;
+		for (int i = 0; i < days; i++)
+		{
+			double px = x0 + i * pitch;
+			if (i < pipsLit)
+			{
+				CasinoDraw.atlas().draw(g, "flame.ember.s", px, 184 + top, .5);
+			}
+			else
+			{
+				g.setStroke(new java.awt.BasicStroke(1f));
+				g.setColor(new Color(0x3A3633));
+				g.draw(new Ellipse2D.Double(px - 3.5, 184 + top - 3.5, 7, 7));
+			}
+		}
+		CasinoDraw.shrunk(g, CelebrationText.challengeDoneSub(c), tx, 204 + top, maxW, CasinoDraw.Text.of(px(12), 600, FADED).alpha(ta), px(10));
+		long amount = c.number("amount", 0);
+		double cf = at("amount.count", 1400);
+		double ce = end("amount.count", 2000);
+		if (still() || t >= cf)
+		{
+			double u = still() ? 1 : clamp((t - cf) / Math.max(1, ce - cf), 0, 1);
+			String shown = CelebrationText.casino("amountPill", "n", String.valueOf(Math.round(amount * (still() ? 1 : ease("outExpo", u)))));
+			CasinoDraw.Text at = CasinoDraw.Text.of(18, 900, GOLD);
+			at.gold = true;
+			double w = CasinoDraw.measure(CelebrationText.casino("amountPill", "n", String.valueOf(amount)), at);
+			double left = tx - (w + 20) / 2;
+			CasinoDraw.atlas().draw(g, "prism.s", left + 9, 231 + top, 1);
+			CasinoDraw.Text lt = CasinoDraw.Text.of(18, 900, GOLD).left();
+			lt.gold = true;
+			CasinoDraw.text(g, shown, left + 20, 232 + top, lt);
+		}
+		CasinoDraw.Burst b = shower();
+		burst(g, t, at("shower", 1200), hx, hy, 32, 61, b);
+		CasinoDraw.Burst shards = new CasinoDraw.Burst();
+		shards.coin = 0;
+		shards.shard = 1;
+		burst(g, t, at("shards", 1400), tx, 232 + top, 14, 67, shards);
+		bit(g, t, "cheer", null, 0, bx + 6, bfeet, bh * .85);
+	}
+
+	static String[] splitSerif(String title, double maxW, CasinoDraw.Text t)
+	{
+		String[] best = null;
+		double bestW = Double.MAX_VALUE;
+		for (int i = title.indexOf(' '); i > 0; i = title.indexOf(' ', i + 1))
+		{
+			String a = title.substring(0, i).trim();
+			String b = title.substring(i + 1).trim();
+			double wide = Math.max(CasinoDraw.measure(a, t), CasinoDraw.measure(b, t));
+			if (wide < bestW)
+			{
+				best = new String[]{a, b};
+				bestW = wide;
+			}
+		}
+		return best;
 	}
 
 	private void head(Graphics2D g, String s, double y, Color col)
@@ -1781,9 +1919,10 @@ final class CasinoScene
 				CasinoDraw.atlas().draw(g, "glow.cyan", x + 42, y + 42, 1, .4, 0, 1, 1, true);
 				CasinoDraw.atlas().draw(g, "prism", x + 42, y + 42, 1.5);
 				boolean welcome = "welcome".equals(c.text("reason"));
+				boolean challenge = "challenge".equals(c.text("reason"));
 				String amount = CelebrationText.casino("amountPill", "n", String.valueOf(c.number("amount", 0)));
-				title = welcome ? CelebrationText.casino("welcomeTitle") : CelebrationText.casino("prismRain", "n", String.valueOf(c.number("amount", 0)));
-				sub = welcome ? amount : CelebrationText.reason(c.text("reason"));
+				title = welcome ? CelebrationText.casino("welcomeTitle") : challenge ? CelebrationText.casino("challengeDoneTitle") : CelebrationText.casino("prismRain", "n", String.valueOf(c.number("amount", 0)));
+				sub = welcome ? amount : challenge ? CelebrationText.challengeDoneSub(c) : CelebrationText.reason(c.text("reason"));
 				extra = welcome ? CelebrationText.casino("welcomeSub") : null;
 				double[][] shards = {{226, 22}, {242, 40}, {222, 58}, {244, 66}};
 				for (int i = 0; i < shards.length; i++)
@@ -1869,8 +2008,15 @@ final class CasinoScene
 				java.time.Instant until = RewardsState.instant(c.text("repairUntil"));
 				title = CelebrationText.casino("streakLost", "n", String.valueOf(c.number("lost", 0)));
 				sub = until == null ? "Start a new one today" : CelebrationText.repairDeadline(until);
-				extra = until == null ? null : "In the " + CelebrationText.casino("rewardsPanel");
+				String ended = CelebrationText.challengeLostLine(c);
+				challengeLine = ended;
+				extra = ended != null ? ended : until == null ? null : "In the " + CelebrationText.casino("rewardsPanel");
 				bitPose = "sad";
+				if (ended != null)
+				{
+					bit = false;
+					tw = w - (tx - x) - 12;
+				}
 				break;
 			}
 			case "streak_repaired":
@@ -1879,6 +2025,23 @@ final class CasinoScene
 				long streak = c.number("streak", 0);
 				title = CelebrationText.casino("repairedTitle", "n", String.valueOf(streak));
 				sub = "Keep it going today";
+				break;
+			}
+			case FRIEND_QUEST:
+			{
+				JsonObject friend = RewardsState.object(c.data, "friend");
+				String colour = colourway(RewardsState.text(friend, "bitColor"));
+				double hop = lively() ? -2 * Math.abs(Math.sin(t / 300)) : 0;
+				CasinoDraw.atlas().draw(g, "glow.gold", x + 42, y + 44, 1, .3, 0, 1, 1, true);
+				CasinoDraw.atlas().draw(g, bitKey("idle") + ".s", x + 30, y + 46, 1.2);
+				CasinoDraw.atlas().draw(g, "bit." + colour + ".cheer.s", x + 54, y + 46 + hop, 1.2);
+				String name = RewardsState.text(friend, "name");
+				title = CelebrationText.casino("friendQuestDoneTitle");
+				sub = CelebrationText.casino("friendQuestDoneSub", "name", name == null ? "your friend" : name);
+				double chestHop = lively() ? -3 * Math.abs(Math.sin(t / 260)) : 0;
+				CasinoDraw.atlas().draw(g, "glow.gold", x + w - 28, y + 46, .8, .4, 0, 1, 1, true);
+				CasinoDraw.atlas().draw(g, "chest.gold.s", x + w - 28, y + 48 + chestHop, 1.3);
+				bit = false;
 				break;
 			}
 			case "note":
@@ -1931,6 +2094,32 @@ final class CasinoScene
 				fs -= .5;
 			}
 		}
+		String[] split = extra == null ? splitTitle(title, tw) : null;
+		if (split != null)
+		{
+			double ss = 15;
+			while (ss > 12 && Math.max(CasinoDraw.goldTextWidth(split[0], ss, false), CasinoDraw.goldTextWidth(split[1], ss, false)) > tw)
+			{
+				ss -= .5;
+			}
+			CasinoDraw.Text st = CasinoDraw.Text.of(Math.min(ss, 13.5), 900, GOLD).left();
+			st.gold = true;
+			CasinoDraw.text(g, split[0], tx, y + 20, st);
+			CasinoDraw.text(g, split[1], tx, y + 35, st);
+			titleLines = 2;
+			if (sub != null)
+			{
+				CasinoDraw.Text lt = CasinoDraw.Text.of(px(11), 600, FADED).left();
+				List<String> lines = CasinoDraw.wrap(sub, tw, lt, 2);
+				for (int i = 0; i < lines.size(); i++)
+				{
+					CasinoDraw.text(g, CasinoDraw.fit(lines.get(i), tw, lt), tx, y + 53 + i * 14, lt);
+				}
+			}
+			drawBit(g, bit, bitPose, x, y, w, t);
+			return;
+		}
+		titleLines = 1;
 		CasinoDraw.Text tt = CasinoDraw.Text.of(fs, 900, GOLD).left();
 		tt.gold = true;
 		CasinoDraw.text(g, CasinoDraw.fit(title, tw, tt), tx, y + tokens.num(34, "casino", "minor", "card", "title", "baseline") - 5, tt);
@@ -1947,15 +2136,53 @@ final class CasinoScene
 		}
 		else
 		{
-			line(g, sub, tx, subY, tw, FADED, 600);
-			line(g, extra, tx, extraY, tw, CasinoDraw.TEXT, 700);
+			CasinoDraw.Text et = CasinoDraw.Text.of(px(TEXT_MIN), 700, CasinoDraw.TEXT).left();
+			List<String> extraLines = extra == null ? null : CasinoDraw.wrap(extra, tw, et, 2);
+			if (extraLines != null && extraLines.size() == 2 && CasinoDraw.measure(extra, et) > tw)
+			{
+				line(g, sub, tx, subY - 3, tw, FADED, 600);
+				CasinoDraw.text(g, CasinoDraw.fit(extraLines.get(0), tw, et), tx, y + 61, et);
+				CasinoDraw.text(g, CasinoDraw.fit(extraLines.get(1), tw, et), tx, y + 74, et);
+			}
+			else
+			{
+				line(g, sub, tx, subY, tw, FADED, 600);
+				line(g, extra, tx, extraY, tw, CasinoDraw.TEXT, 700);
+			}
 		}
+		drawBit(g, bit, bitPose, x, y, w, t);
+	}
+
+	private void drawBit(Graphics2D g, boolean bit, String bitPose, double x, double y, double w, double t)
+	{
 		if (bit)
 		{
 			double feet = y + tokens.num(74, "casino", "minor", "card", "bit", "feetY");
 			double bob = lively() ? -1.5 * Math.abs(Math.sin(t / 450)) : 0;
 			CasinoDraw.atlas().draw(g, bitKey(bitPose) + ".s", x + w - 24, feet - 15 + bob, 1);
 		}
+	}
+
+	static String[] splitTitle(String title, double tw)
+	{
+		if (title == null || CasinoDraw.goldTextWidth(title, 12, false) <= tw)
+		{
+			return null;
+		}
+		String[] best = null;
+		double bestW = Double.MAX_VALUE;
+		for (int i = title.indexOf(' '); i > 0; i = title.indexOf(' ', i + 1))
+		{
+			String a = title.substring(0, i).trim();
+			String b = title.substring(i + 1).trim();
+			double wide = Math.max(CasinoDraw.goldTextWidth(a, 12, false), CasinoDraw.goldTextWidth(b, 12, false));
+			if (wide <= tw && wide < bestW)
+			{
+				best = new String[]{a, b};
+				bestW = wide;
+			}
+		}
+		return best;
 	}
 
 	private String questDiff()

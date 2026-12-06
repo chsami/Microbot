@@ -1022,6 +1022,41 @@ final class CasinoDraw
 		text(g, String.valueOf(v), x + w - 6, y + .5, Text.of(fs, 700, you ? SPARK_GOLD : TEXT).right());
 	}
 
+	static void friendRow(Graphics2D g, double x, double y, double w, Integer rank, String name, Integer sparks, String hidden, boolean you, double fs)
+	{
+		double rh = fs * 1.9;
+		if (you)
+		{
+			g.setColor(new Color(232, 183, 26, 31));
+			g.fill(rr(x, y - rh / 2, w, rh, 3));
+			g.setStroke(new BasicStroke(1f));
+			g.setColor(alpha(GOLD, .85));
+			g.draw(rr(x, y - rh / 2, w, rh, 3));
+		}
+		double cr = fs * .74;
+		if (rank != null && rank >= 1 && rank <= 3)
+		{
+			rankChip(g, x + cr + 5, y, cr, RANK[rank - 1]);
+			text(g, String.valueOf(rank), x + cr + 5, y + .5, Text.of(Math.max(10, fs * .8), 900, INK));
+		}
+		else
+		{
+			text(g, rank == null ? "–" : String.valueOf(rank), x + cr + 5, y + .5, Text.of(Math.max(10, fs * .95), 700, FADED));
+		}
+		double nameX = x + cr * 2 + 12;
+		String value = sparks == null ? hidden : String.valueOf(sparks);
+		Text vt = sparks == null ? Text.of(Math.max(10, fs), 500, MUTED).right() : Text.of(fs, 700, you ? SPARK_GOLD : TEXT).right();
+		double valueW = measure(value, vt);
+		double right = x + w - valueW - (sparks == null ? 12 : 26);
+		Text nt = Text.of(fs, you ? 900 : 600, you ? GOLD : TEXT).left();
+		text(g, fit(name, right - nameX, nt), nameX, y + .5, nt);
+		if (sparks != null)
+		{
+			atlas().draw(g, "spark.s", x + w - valueW - 16, y, fs / 17);
+		}
+		text(g, value, x + w - 6, y + .5, vt);
+	}
+
 	static String pacerChip()
 	{
 		String chip = RewardsTokens.get().str("casino", "copy", "strings", "pacerChip");

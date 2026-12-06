@@ -2708,7 +2708,7 @@
     }
   },
   "casino": {
-    "note": "Casino x Microbot restyle (C0, 2026-12-06). Replaces the osrs block (PLAN 3.7) on every surface; v2 kinds, queue, dismiss, origin and gating rules stay. Where casino and a v2/v3 key disagree, casino wins. Art comes from the shared atlas (atlas.*); everything in \"live\" is drawn by each surface from these numbers. Reference renders: shots/casino-reference/. Source renderer: casino/ (base.js + art.js + atlas.js build the atlas; refs.js draws the references from the atlas). C1 v5 (2026-12-06): casino.copy.strings is the one shared copy table, casino.milestones the streak milestone table, casino.honesty the honesty rules (PLAN 3.9); honesty wins over reel, wheel and sound.",
+    "note": "Casino x Microbot restyle (C0, 2026-12-06). Replaces the osrs block (PLAN 3.7) on every surface; v2 kinds, queue, dismiss, origin and gating rules stay. Where casino and a v2/v3 key disagree, casino wins. Art comes from the shared atlas (atlas.*); everything in \"live\" is drawn by each surface from these numbers. Reference renders: shots/casino-reference/. Source renderer: casino/ (base.js + art.js + atlas.js build the atlas; refs.js draws the references from the atlas). C1 v5 (2026-12-06): casino.copy.strings is the one shared copy table, casino.milestones the streak milestone table, casino.honesty the honesty rules (PLAN 3.9); honesty wins over reel, wheel and sound. D-FS (2026-12-06): Friends and the Streak Challenge. Additive within v5: new casino.copy.strings keys (challenge*, friends*, friendQuest*, prismReasons.challenge), casino.copy.chat friend_quest and prism_rain:challenge, casino.copy.rules challenge and friends, casino.moments prism_rain:challenge and friend_quest, casino.sound.byMoment for both, and the new blocks casino.challenge and casino.friends. No existing key changed. Atlas: icon.friends and icon.friends.ink (PLAN 3.10).",
     "source": {
       "approved": "styles/A2-casino-microbot (user 2026-12-06: casino look and feel with the Microbot theme)",
       "brand": "Microbot-Dashboard app/assets/theme.css + public/theme/*",
@@ -2948,7 +2948,8 @@
           "chest": "From a chest",
           "achievement": "Achievement reward",
           "league": "League reward",
-          "milestone": "Streak milestone"
+          "milestone": "Streak milestone",
+          "challenge": "Streak Challenge complete"
         },
         "communityName": "Community quest",
         "fuelButton": "Add {sparks} Sparks · {price} Prisms",
@@ -2989,7 +2990,145 @@
         "tapToFinish": "Click to see the result",
         "tapToClose": "Click to close · more in the Rewards panel",
         "earnApp": "on any Microbot app",
-        "earnBackHow": "Free: reach your goal and finish all 3 quests on one day before then (once every 30 days)"
+        "earnBackHow": "Free: reach your goal and finish all 3 quests on one day before then (once every 30 days)",
+        "challengeName": "Streak Challenge",
+        "challengeHead": "STREAK CHALLENGE",
+        "challengePitch": "Put in {cost} Prisms, meet your goal on {days} days and get {back} Prisms back.",
+        "challengeOption": "{days} days · get {back} back",
+        "challengeStart": "Start · {cost} Prisms",
+        "challengeRulesLink": "How it works",
+        "challengeRulesTitle": "How the Streak Challenge works",
+        "challengeRules": [
+          "Day 1 is today. A day counts when you meet your daily goal and do something yourself, the same rule as your streak.",
+          "A Streak Freeze, or a time zone change that skips a date, pauses the challenge for that day. It doesn't count and doesn't end it.",
+          "A missed day without a Streak Freeze ends the challenge, and the {cost} Prisms are not returned. Repairing your streak afterwards saves the streak, not the challenge.",
+          "You can cancel and get all {cost} Prisms back until {day} {time}. After that, stopping returns nothing.",
+          "It only depends on what you do. Nothing is random.",
+          "One challenge at a time. It never starts again by itself."
+        ],
+        "challengeReminderOpt": "Also remind me at {time} if my streak is at risk",
+        "challengeProgress": "{met} of {days} days done",
+        "challengeShort": "Challenge {met}/{days}",
+        "challengeBack": "+{back} Prisms when you finish",
+        "challengeToday": {
+          "met": "Today counted",
+          "pending": "Meet your goal today to count it"
+        },
+        "challengePaused": {
+          "one": "Paused 1 day so far",
+          "other": "Paused {n} days so far"
+        },
+        "challengeCommitted": "{cost} Prisms in your Streak Challenge",
+        "challengeCancel": "Cancel · get {cost} Prisms back",
+        "challengeCancelUntil": "Cancel for a full refund until {day} {time}",
+        "challengeStop": "Stop challenge",
+        "challengeStopConfirm": "Stop the challenge? The {cost} Prisms you put in are not returned.",
+        "challengeDoneTitle": "Streak Challenge complete",
+        "challengeDoneSub": "{days} of {days} days · +{back} Prisms",
+        "challengeEndedTitle": "Streak Challenge ended",
+        "challengeEndedSub": "A missed day ended it after {met} of {days} days. The {cost} Prisms were not returned.",
+        "challengeCancelledSub": "Cancelled · {cost} Prisms returned",
+        "challengeStoppedSub": "Stopped after {met} of {days} days",
+        "challengeAdminSub": "Ended by the Microbot team",
+        "challengeAgain": "Start another",
+        "challengeLostLine": "Your Streak Challenge ended after {met} of {days} days",
+        "challengeOptOutWarn": "Turning Rewards off ends your Streak Challenge. The {cost} Prisms come back only until day 1 ends.",
+        "challengeLocked": {
+          "streak_short": "Needs a 3-day streak",
+          "repair_open": "Not while a streak repair is open",
+          "insufficient_prisms": "Needs {cost} Prisms",
+          "active": "One challenge at a time",
+          "not_available": "Not available right now"
+        },
+        "friendsName": "Friends",
+        "friendsHead": "FRIENDS",
+        "friendsCount": {
+          "one": "1 friend",
+          "other": "{n} friends"
+        },
+        "friendsOfMax": "{n} of {max} friends",
+        "friendsCodeTitle": "Your friend code",
+        "friendsCodeHelp": "Share it with people you know. They send a request and you decide whether to accept.",
+        "friendsCopyCode": "Copy code",
+        "friendsCopyLink": "Copy invite link",
+        "friendsCopied": "Copied",
+        "friendsNewCode": "Make a new code",
+        "friendsNewCodeConfirm": "Make a new code? Your old code and invite link stop working. Your friends and requests stay.",
+        "friendsAddTitle": "Add a friend",
+        "friendsAddPlaceholder": "Friend code, like K7Q3M-9XHDA",
+        "friendsAddSend": "Send request",
+        "friendsInviteOpen": "Send a friend request to the owner of code {code}?",
+        "friendsSent": "Request sent to {name}",
+        "friendsErrors": {
+          "not_found": "No one has that code. Check it and try again.",
+          "self": "That's your own code",
+          "already_friends": "You're already friends",
+          "already_sent": "You already sent them a request",
+          "friend_limit": "You have {max} friends, the most you can have",
+          "their_limit": "They have the most friends they can have",
+          "limit_reached": "Too many requests for now. Try again later.",
+          "expired": "This request has expired",
+          "not_available": "Friends aren't available right now"
+        },
+        "friendsRequestsTitle": "Friend requests",
+        "friendsRequests": {
+          "one": "1 friend request",
+          "other": "{n} friend requests"
+        },
+        "friendsIncoming": "{name} wants to be friends",
+        "friendsAccept": "Accept",
+        "friendsDecline": "Decline",
+        "friendsBlock": "Block",
+        "friendsOutgoing": "Sent to {name} · waiting",
+        "friendsExpired": "Request to {name} expired",
+        "friendsCancelRequest": "Cancel request",
+        "friendsRemove": "Remove friend",
+        "friendsRemoveConfirm": "Remove {name}? They aren't told. A friend quest you share ends without a chest.",
+        "friendsBlockConfirm": "Block {name}? You stop being friends and they can't send you requests. They aren't told.",
+        "friendsBlocked": {
+          "one": "1 blocked",
+          "other": "{n} blocked"
+        },
+        "friendsUnblock": "Unblock",
+        "friendsEmpty": "No friends yet. Share your code with someone you know.",
+        "friendsHidden": "Hidden",
+        "friendsPrivacy": "Friends see your name as it shows in leagues, your frame, title and Bit colour, your streak and this week's Sparks. Nothing else.",
+        "friendsShowStreak": "Show my streak to friends",
+        "friendsShowSparks": "Show my weekly Sparks to friends",
+        "friendsBoardTitle": "Friends this week",
+        "friendsBoardNote": "Weekly Sparks from Monday to Sunday (UTC). Just you and your friends, no pacers.",
+        "friendsBoardYou": "You",
+        "friendsManageOther": "Manage friends on the dashboard",
+        "friendsGated": "Turn Rewards on to add friends",
+        "friendQuestName": "Friend quest",
+        "friendQuestChip": "FRIEND",
+        "friendQuestPitch": "You and a friend both meet your goal on {target} days this week. You each get a Gold chest.",
+        "friendQuestPick": "Pick a friend",
+        "friendQuestInvite": "Invite to friend quest",
+        "friendQuestInviteSent": "Invited {name} · waiting for them",
+        "friendQuestIncoming": "{name} invited you to a friend quest",
+        "friendQuestShareNote": "You'll both see each other's goal days for this quest.",
+        "friendQuestProgress": "You {mine}/{target} · {name} {theirs}/{target}",
+        "friendQuestDaysLeft": {
+          "one": "1 day left this week",
+          "other": "{n} days left this week"
+        },
+        "friendQuestNoPenalty": "No penalty if you don't finish.",
+        "friendQuestDoneTitle": "Friend quest complete",
+        "friendQuestDoneSub": "You and {name} · Gold chest ready",
+        "friendQuestEnded": "This week's friend quest ended",
+        "friendQuestExpired": "Friend quest ended at {mine}/{target}. A new week starts on Monday.",
+        "friendQuestLeave": "Leave friend quest",
+        "friendQuestRow": "Friend quest {mine}/{target} with {name}",
+        "friendQuestLocked": {
+          "quest_taken": "You have a friend quest this week",
+          "too_late": "Too late this week: a friend quest needs {target} days. Start one from Monday.",
+          "too_new": "Friend quests open after 7 days of Rewards",
+          "inactive": "Meet your goal on 3 days in the last 2 weeks to start one",
+          "friend_too_new": "You became friends less than a day ago",
+          "friend_busy": "{name} has a friend quest this week",
+          "friend_unavailable": "{name} can't start a friend quest yet"
+        }
       },
       "note": "C1 v5 (2026-12-06): every repeated user-facing label on every surface comes from casino.copy.strings; no surface keeps its own copy of these words. {x} placeholders are filled by the surface; {Tier}/{From}/{Rarity}/{Month}/{Next}/{Badge} are capitalised display names. Objects with one/other are plural forms (one when n == 1). Server copy (quest titles, nextUp.label, shop item names, pacer names and pacerLabel) is shown as is. Spelling: UK (fuelled, colour).",
       "rules": {
@@ -3007,7 +3146,9 @@
         "pacer": "pacer rows: name as sent (already \"Pacer · X\", never add a prefix), PACER chip (iron, muted text), grey Bit glyph (grayscale 1, opacity .6 / Java the lost grey), tooltip = member.pacerLabel or pacerTooltip; pacerExplainer once under every league table or board list that shows a pacer, on every surface incl. the classic client",
         "milestone": "{reward} = casino.milestones row short (pill in pills/callouts) for streak.nextMilestone; {Tier} = its chest tier; no surface keeps its own milestone table",
         "overlayHint": "Java overlays (Loader, classic client) draw no buttons: big/mid moments show one hint line at the CTA slot, tapToFinish while animating and tapToClose on the final frame",
-        "pages": "keys = dashboard.page_view page values and routes; values = the dashboard menu labels (Microbot-Dashboard app/layouts/default.vue, app/utils/breadcrumbs.ts @ 5558e2d). My sessions sits under the Emulator menu section and shows only with Mouse Lab access."
+        "pages": "keys = dashboard.page_view page values and routes; values = the dashboard menu labels (Microbot-Dashboard app/layouts/default.vue, app/utils/breadcrumbs.ts @ 5558e2d). My sessions sits under the Emulator menu section and shows only with Mouse Lab access.",
+        "challenge": "Streak Challenge copy says \"put in\" and \"get back\" for the Prisms; never any casino.copy.banned word (no wager, bet, stake, odds, double or nothing, luck). {day} {time} in challengeRules and challengeCancelUntil = challenge.active.cancelUntil minus 1 minute, formatted like repairDeadline. The rules sheet is shown before the first start on every device and from How it works; the start button stays disabled until the sheet was shown once.",
+        "friends": "Friend names are shown as sent (handle or display name, the friend chose via showNameInLeague); never add an e-mail, id or \"#\". null streak or weeklySparks shows friendsHidden in muted text, never 0. Codes are shown as XXXXX-XXXXX in Montserrat 800 with letter-spacing .08em. No copy says a request was declined or blocked: the sender only sees friendsOutgoing until friendsExpired."
       },
       "chat": {
         "rule": "Loader and the classic client add no lines to the real game chat. Only the Emulator (its own game) keeps one GAMEMESSAGE per minor moment, from these templates, colours goal #FFD36A and streak #FF8A1A, starting with the lead. Never \"Congratulations, you have\" phrasing. {week} = \"week 49\", tiers capitalised.",
@@ -3024,7 +3165,9 @@
         "boost_started": "Spark Boost · 2x Sparks for {minutes} min.",
         "prism_rain": "+{amount} Prisms.",
         "monthly_badge": "{Month} badge · {Badge}.",
-        "month_recap": "your {Month} recap is ready."
+        "month_recap": "your {Month} recap is ready.",
+        "friend_quest": "friend quest complete with {name} · Gold chest ready.",
+        "prism_rain:challenge": "Streak Challenge complete · +{amount} Prisms."
       }
     },
     "palette": {
@@ -3991,7 +4134,14 @@
           "counterTick"
         ],
         "chest_ready": [],
-        "unknown": []
+        "unknown": [],
+        "prism_rain:challenge": [
+          "chime",
+          "counterTick"
+        ],
+        "friend_quest": [
+          "chime"
+        ]
       }
     },
     "reduced": {
@@ -5306,6 +5456,101 @@
         "size": "minor",
         "durationMs": 2500,
         "layout": "minor.card: bit.classic.idle as art, title unknown, subtitle the kind text"
+      },
+      "prism_rain:challenge": {
+        "size": "mid",
+        "durationMs": 3400,
+        "layout": {
+          "head": "Cinzel 14 white challengeHead over the brush at head",
+          "hero": "flame.<flameTier of /state.streak or blaze> at heroL s 0.9; prism.l at heroL + (34, 30) s 0.55",
+          "title": "Cinzel 20 goldText challengeDoneTitle at (370, 160)",
+          "pips": "{days} pips at (370, 184) pitch 12 u (14 days: pitch 10 u): flame.ember.s s 0.5 each, all lit",
+          "line": "challengeDoneSub body 600 12 faded at (370, 204)",
+          "amount": "prism.s + goldText \"+{amount} Prisms\" 18 at (370, 232)",
+          "bit": "cheer"
+        },
+        "timeline": [
+          [
+            0,
+            200,
+            "backdrop.alpha",
+            0,
+            0.5,
+            "outCubic"
+          ],
+          [
+            100,
+            400,
+            "card.scale",
+            0.9,
+            1,
+            "pop"
+          ],
+          [
+            200,
+            700,
+            "hero.scale",
+            0.6,
+            1,
+            "outBack"
+          ],
+          [
+            500,
+            1100,
+            "pips.light",
+            0,
+            "N",
+            "linear"
+          ],
+          [
+            1100,
+            1400,
+            "text.alpha",
+            0,
+            1,
+            "linear"
+          ],
+          [
+            1400,
+            1400,
+            "shards",
+            14,
+            14,
+            "linear"
+          ],
+          [
+            1400,
+            2000,
+            "amount.count",
+            0,
+            "N",
+            "outExpo"
+          ],
+          [
+            1200,
+            1200,
+            "shower",
+            32,
+            32,
+            "linear"
+          ],
+          [
+            3150,
+            3400,
+            "exit.alpha",
+            1,
+            0,
+            "inCubic"
+          ]
+        ],
+        "reduced": "pips lit, amount final, no shards or shower; 2600 ms",
+        "surfaces": "dashboard and classic client: mid; Loader/Emulator: mid with the same layout (Loader focused-client gate applies); Off: minor card prism art, title challengeDoneTitle, subtitle challengeDoneSub"
+      },
+      "friend_quest": {
+        "size": "minor",
+        "durationMs": 2600,
+        "layout": "minor.card: art = two Bits, yours bit.<your colour>.idle.s at (30, 46) and the friend's bit.<data.friend.bitColor or classic>.cheer.s at (54, 46) (unknown colour key -> classic); title friendQuestDoneTitle; subtitle friendQuestDoneSub with {name} = data.friend.name; chest.gold.s hopping at the right like quest_complete",
+        "chat": "casino.copy.chat.friend_quest"
       }
     },
     "minor": {
@@ -5549,14 +5794,14 @@
       },
       "kb": {
         "core@1x": 293,
-        "core@2x": 954,
+        "core@2x": 961,
         "bits@1x": 49,
         "bits@2x": 122
       },
       "brandKb": 37,
       "fontsKb": 196,
-      "indexKb": 39,
-      "totalKb": 1494,
+      "indexKb": 40,
+      "totalKb": 1502,
       "perSurface": {
         "dashboard": "core@1x on dpr < 1.5, core@2x otherwise; bits@<k>x when a colourway is equipped; HiDPI heroes per dashboardHiDpi",
         "emulator": "core@1x when the layout scale <= 1 and core@2x above; bits on demand",
@@ -5769,6 +6014,66 @@
         "px": 10,
         "rule": "no live text below 10 px on screen (CSS px / Java logical px / Emulator canvas px after the moment scale); minor subtitle/extra minSize 10 (was 9.5); Java panel bodies 10 (was 9.5/9.6); when a scaled line would go under 10 px, clamp to 10 and wrap to 2 lines, then ellipsis, or drop the least important line"
       }
+    },
+    "challenge": {
+      "cost": 50,
+      "options": [
+        {
+          "days": 7,
+          "back": 100
+        },
+        {
+          "days": 14,
+          "back": 200
+        }
+      ],
+      "minStreak": 3,
+      "pips": {
+        "size": 10,
+        "gap": 3,
+        "met": "flame.ember.s s 0.5",
+        "paused": "icon.snowflake.ink s 0.45",
+        "today": "gold ring 1.5 px, pulse .6->1 1.6 s (static when reduced)",
+        "todo": "ring #3A3633 1 px",
+        "over10": "14-day challenges draw 2 rows of 7"
+      },
+      "card": {
+        "dashboard": "charcoal tile, brush title challengeHead Cinzel 13; h 132 available / 112 active / 72 result",
+        "option": "two option tiles 50% each, h 56, iron edge, selected = gold edge 2 + glow.ember .25; days Cinzel 22 white, challengeOption Montserrat 700 11"
+      },
+      "streakLost": "when streak_lost.data.challenge is set: one extra line challengeLostLine body 600 11 redText under the title; buttons unchanged"
+    },
+    "friends": {
+      "max": 50,
+      "code": {
+        "length": 10,
+        "alphabet": "0123456789ABCDEFGHJKMNPQRSTVWXYZ",
+        "display": "XXXXX-XXXXX",
+        "input": "ignore case, spaces and dashes; O -> 0, I and L -> 1"
+      },
+      "link": "{dashboardBase}/rewards?friend={code}",
+      "row": {
+        "h": 44,
+        "avatar": 32,
+        "frameRing": "avatar.<equipped frame key without frame_, month frames avatar.month.<badge>, none avatar.none> at s 32/64 around bit.<colour>.idle.s",
+        "name": "Montserrat 700 13 white",
+        "title": "chip.title.* s .8 after the name",
+        "streak": "flame.<tier>.s + Montserrat 700 12",
+        "sparks": "spark.s + Montserrat 800 12 tabular, right aligned"
+      },
+      "board": {
+        "rowH": 30,
+        "rankChips": "chip.medium gold / steel / bronze for 1-3 like the league card",
+        "me": "gold edge row like the league you row",
+        "hidden": "friendsHidden Montserrat 500 11 muted, sorted after visible rows"
+      },
+      "questTicket": {
+        "h": 58,
+        "chip": "friendQuestChip on chip.hard tinted gold (#E8B71A label #1A1817)",
+        "art": "two Bits .s",
+        "stub": "chest.gold.s or stamp.done"
+      },
+      "icon": "icon.friends (gold, 28 box) and icon.friends.ink (24 box)"
     }
   }
 }
