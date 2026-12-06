@@ -454,6 +454,7 @@ public class MicrobotPlugin extends Plugin
 	@Subscribe
 	public void onGameStateChanged(GameStateChanged gameStateChanged)
 	{
+	   LoginManager.onGameStateEvent(gameStateChanged.getGameState());
 	   if (isLoginServerRequest(LoginManager.getLastKnownGameState(), gameStateChanged.getGameState()))
 	   {
 		   executor.execute(() -> HopBudget.getInstance().recordHop());
@@ -494,9 +495,14 @@ public class MicrobotPlugin extends Plugin
 		   // Clear all cache states when logging out through Rs2CacheManager
 		   //Rs2CacheManager.emptyCacheState(); // should not be nessary here, handled in ClientShutdown event,
 		   // and we also handle correct cache loading in onRuneScapeProfileChanged event
-		   LoginManager.markLoggedOut();
+		   LoginManager.markLoggedOut(gameStateChanged.getGameState(), executor);
 		   Microbot.setLastKnownRegions(null);
 		   Rs2LeaguesTransport.onLogout();
+	   }
+	   if (gameStateChanged.getGameState() == GameState.LOGIN_SCREEN_AUTHENTICATOR)
+	   {
+		   // The authenticator screen answers a submitted login.
+		   LoginManager.markLoggedOut(GameState.LOGIN_SCREEN_AUTHENTICATOR, executor);
 	   }
 	   if (gameStateChanged.getGameState() == GameState.LOGIN_SCREEN)
 	   {

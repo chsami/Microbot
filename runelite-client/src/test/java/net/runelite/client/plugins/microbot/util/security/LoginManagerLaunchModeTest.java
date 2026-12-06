@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.atomic.AtomicReference;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.client.callback.ClientThread;
@@ -126,9 +125,7 @@ public class LoginManagerLaunchModeTest {
 
     @Before public void setUp() throws Exception {
         LoginLockout.getInstance().recordSuccessfulLogin();
-        var lastAttempt = LoginManager.class.getDeclaredField("LAST_LOGIN_ATTEMPT");
-        lastAttempt.setAccessible(true);
-        ((AtomicReference<?>) lastAttempt.get(null)).set(null);
+        LoginManager.resetForTest();
 
         client = mock(Client.class);
         when(client.getGameState()).thenReturn(GameState.LOGIN_SCREEN);
@@ -180,6 +177,7 @@ public class LoginManagerLaunchModeTest {
     }
 
     @After public void tearDown() {
+        LoginManager.resetForTest();
         microbot.close();
     }
 

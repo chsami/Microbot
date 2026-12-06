@@ -8,12 +8,16 @@ import net.runelite.api.GameState;
 import net.runelite.client.config.ConfigProfile;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.util.security.HopBudget;
+import net.runelite.client.plugins.microbot.util.security.LoginLatch;
 import net.runelite.client.plugins.microbot.util.security.LoginLockout;
 import net.runelite.client.plugins.microbot.util.security.LoginManager;
+import net.runelite.client.plugins.microbot.util.security.LoginOutcome;
 
 import java.io.IOException;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 @Slf4j
@@ -154,16 +158,42 @@ public class LoginHandler extends AgentHandler {
 			}
 		}
 
+		// The account this request logs in, and its profile by id (two profiles can share a name): the active profile can change while it waits.
+		ConfigProfile profile = activeProfile();
+		String account = profile == null ? null : profile.getName();
+		long profileId = profile == null ? -1 : profile.getId();
+		Optional<LoginOutcome> latched = LoginLatch.get(account);
+		if (latched.isPresent()) {
+			sendLatched(exchange, latched.get());
+			return;
+		}
+
 		boolean loginInitiated;
 		try {
-			if (targetWorld > 0) {
-				loginInitiated = LoginManager.login(targetWorld);
-			} else {
-				loginInitiated = LoginManager.login();
-			}
+			// Logs in only the profile read above, even if /profile switches it before the login starts.
+			loginInitiated = LoginManager.login(profile, targetWorld);
 		} catch (Exception e) {
 			log.error("Login attempt failed", e);
 			sendJson(exchange, 500, errorResponse("Login failed: " + e.getMessage()));
+			return;
+		}
+
+		LoginManager.Refusal refusal = loginInitiated ? null : LoginManager.lastRefusal();
+		if (refusal == LoginManager.Refusal.BUSY) {
+			sendJson(exchange, 409, errorResponse("Login attempt already in progress"));
+			return;
+		}
+		if (refusal == LoginManager.Refusal.INPUT_HELD) {
+			sendJson(exchange, 409, errorResponse("Scripts are paused or the mouse/keyboard is in use - login waits until they are free"));
+			return;
+		}
+		if (refusal == LoginManager.Refusal.PROFILE_CHANGED) {
+			sendProfileChanged(exchange);
+			return;
+		}
+		latched = LoginLatch.get(account);
+		if (refusal == LoginManager.Refusal.LATCHED && latched.isPresent()) {
+			sendLatched(exchange, latched.get());
 			return;
 		}
 
@@ -191,7 +221,16 @@ public class LoginHandler extends AgentHandler {
 			return;
 		}
 
-		LoginResult loginResult = waitForLoginResult(timeoutSeconds);
+		LoginResult loginResult = waitForLoginResult(timeoutSeconds, account, profileId);
+		if (loginResult == PROFILE_CHANGED) {
+			sendProfileChanged(exchange);
+			return;
+		}
+		latched = LoginLatch.get(account);
+		if (!loginResult.success && latched.isPresent()) {
+			sendLatched(exchange, latched.get());
+			return;
+		}
 
 		if (!loginResult.success && LoginLockout.isLockoutLoginIndex(loginResult.loginIndex)) {
 			LoginManager.checkLoginLockout();
@@ -215,6 +254,28 @@ public class LoginHandler extends AgentHandler {
 		sendJson(exchange, loginResult.success ? 200 : 401, result);
 	}
 
+	private void sendLatched(HttpExchange exchange, LoginOutcome outcome) throws IOException {
+		Map<String, Object> result = new LinkedHashMap<>();
+		result.put("success", false);
+		result.put("outcome", outcome.name());
+		result.put("message", "Automatic logins stopped for this profile: "
+			+ outcome.name().toLowerCase(Locale.ROOT).replace('_', ' ')
+			+ " - fix the account, then press Load profile in the Microbot profile panel");
+		if (client.getGameState() == GameState.LOGIN_SCREEN) {
+			int loginIndex = client.getLoginIndex();
+			result.put("loginIndex", loginIndex);
+			String loginError = describeLoginIndex(loginIndex);
+			if (loginError != null) {
+				result.put("loginError", loginError);
+			}
+		}
+		sendJson(exchange, 401, result);
+	}
+
+	private void sendProfileChanged(HttpExchange exchange) throws IOException {
+		sendJson(exchange, 409, errorResponse("The active profile changed while the login was waiting"));
+	}
+
 	private void sendLoginCooldown(HttpExchange exchange) throws IOException {
 		Map<String, Object> result = new LinkedHashMap<>();
 		result.put("success", false);
@@ -224,16 +285,34 @@ public class LoginHandler extends AgentHandler {
 		sendJson(exchange, 429, result);
 	}
 
-	private LoginResult waitForLoginResult(int timeoutSeconds) {
+	private static ConfigProfile activeProfile() {
+		return Microbot.getConfigManager() != null ? LoginManager.getActiveProfile() : null;
+	}
+
+	LoginResult waitForLoginResult(int timeoutSeconds, String account, long profileId) {
 		long deadline = System.currentTimeMillis() + (timeoutSeconds * 1000L);
+		boolean reachedLogin = false;
 
 		while (System.currentTimeMillis() < deadline) {
+			if (LoginLatch.get(account).isPresent()) {
+				return LoginResult.fail("Automatic logins stopped for this profile", 0);
+			}
+			// Logging in can switch to the account's default profile, so a change counts only before the login.
 			if (Microbot.isLoggedIn()) {
+				reachedLogin = true;
 				LoginResult stable = waitForStableLogin();
 				if (stable != null) {
 					return stable;
 				}
+				// Dropped: watch for a switch again, from the profile this login left active (possibly its default).
+				reachedLogin = false;
+				ConfigProfile afterLogin = activeProfile();
+				profileId = afterLogin == null ? -1 : afterLogin.getId();
 				continue;
+			}
+			ConfigProfile active = activeProfile();
+			if (!reachedLogin && profileId != (active == null ? -1 : active.getId())) {
+				return PROFILE_CHANGED;
 			}
 
 			GameState gs = client.getGameState();
@@ -286,9 +365,9 @@ public class LoginHandler extends AgentHandler {
 	private static String describeLoginIndex(int loginIndex) {
 		switch (loginIndex) {
 			case LOGIN_INDEX_AUTH_FAILURE:
-				return "Authentication failed - invalid credentials";
+				return "Wrong username or password";
 			case LOGIN_INDEX_INVALID_CREDENTIALS:
-				return "Invalid credentials";
+				return "Authenticator code needed";
 			case LOGIN_INDEX_BANNED:
 				return "Account is banned";
 			case LOGIN_INDEX_DISCONNECTED:
@@ -302,7 +381,9 @@ public class LoginHandler extends AgentHandler {
 		}
 	}
 
-	private static class LoginResult {
+	static final LoginResult PROFILE_CHANGED = LoginResult.fail("The active profile changed", 0);
+
+	static class LoginResult {
 		final boolean success;
 		final String message;
 		final int loginIndex;

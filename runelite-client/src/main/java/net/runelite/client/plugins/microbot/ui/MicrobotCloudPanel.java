@@ -15,6 +15,7 @@ import javax.inject.Singleton;
 import javax.swing.Box;
 import javax.swing.Icon;
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.Timer;
@@ -39,6 +40,8 @@ public class MicrobotCloudPanel extends JPanel
 	private final JLabel title = new JLabel("Microbot Cloud");
 	private final JLabel newBadge = newChip();
 	private final JPanel body = new JPanel(new GridLayout(0, 1, 0, 4));
+	private final JPanel content = new JPanel(new BorderLayout(0, 4));
+	private final JPanel rewardsSlot = new JPanel(new BorderLayout());
 	private final JLabel alertStatus = new JLabel();
 	private final JButton alertAction = new JButton();
 	private final Timer refresher = new Timer(1000, e -> refresh());
@@ -62,7 +65,7 @@ public class MicrobotCloudPanel extends JPanel
 			@Override
 			public void mouseClicked(MouseEvent e)
 			{
-				applyCollapsed(body.isVisible());
+				applyCollapsed(content.isVisible());
 				onUsed.run();
 			}
 		});
@@ -114,7 +117,11 @@ public class MicrobotCloudPanel extends JPanel
 			onUsed.run();
 		});
 		body.add(dashboard);
-		add(body, BorderLayout.CENTER);
+		rewardsSlot.setBorder(new EmptyBorder(4, 0, 0, 0));
+		rewardsSlot.setVisible(false);
+		content.add(rewardsSlot, BorderLayout.NORTH);
+		content.add(body, BorderLayout.CENTER);
+		add(content, BorderLayout.CENTER);
 
 		applyCollapsed(false);
 		refresh();
@@ -160,6 +167,18 @@ public class MicrobotCloudPanel extends JPanel
 		return newBadge.isVisible();
 	}
 
+	public void setRewards(JComponent section)
+	{
+		rewardsSlot.removeAll();
+		if (section != null)
+		{
+			rewardsSlot.add(section, BorderLayout.CENTER);
+		}
+		rewardsSlot.setVisible(section != null);
+		revalidate();
+		repaint();
+	}
+
 	void onUsed(Runnable listener)
 	{
 		onUsed = listener == null ? () -> { } : listener;
@@ -172,7 +191,7 @@ public class MicrobotCloudPanel extends JPanel
 
 	private void applyCollapsed(boolean collapsed)
 	{
-		body.setVisible(!collapsed);
+		content.setVisible(!collapsed);
 		title.setIcon(collapsed ? EXPAND_ICON : RETRACT_ICON);
 		title.setToolTipText(collapsed ? "Show Microbot Cloud" : "Minimize Microbot Cloud");
 		revalidate();

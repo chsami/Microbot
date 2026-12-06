@@ -15,6 +15,7 @@ import net.runelite.client.events.ProfileChanged;
 import net.runelite.client.events.RuneScapeProfileChanged;
 import net.runelite.client.events.SessionClose;
 import net.runelite.client.events.SessionOpen;
+import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.util.bank.Rs2Bank;
 import net.runelite.client.plugins.microbot.util.security.Encryption;
 import net.runelite.client.plugins.microbot.util.security.JagexCredentials;
@@ -50,10 +51,17 @@ import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.*;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+import java.util.function.LongSupplier;
 
 @Slf4j
 public class MicrobotProfilePanel extends MicrobotPluginPanel {
     final int MAX_PROFILES = 100;
+    private static final long LOGIN_INPUT_WAIT_MS = 10_000;
+    // The clock the Load button's input wait reads; tests replace it.
+    @com.google.common.annotations.VisibleForTesting
+    static LongSupplier clock = System::currentTimeMillis;
     private static final Color CARD_BACKGROUND = ClientTheme.classicOr(new Color(40, 40, 40), ColorScheme.DARKER_GRAY_COLOR);
     private static final Color CARD_HOVER = ClientTheme.classicOr(new Color(50, 50, 50), ColorScheme.DARKER_GRAY_HOVER_COLOR);
     private static final Color ACCENT_COLOR = ClientTheme.classicOr(new Color(255, 140, 0), ColorScheme.BRAND_ORANGE);
@@ -400,10 +408,11 @@ public class MicrobotProfilePanel extends MicrobotPluginPanel {
     }
 
     private void switchToProfile(long id) {
-        switchToProfile(id, false);
+        switchToProfile(id, 0);
     }
 
-    private void switchToProfile(long id, boolean loginAfterSwitch) {
+    // loginDeadline 0 switches without a login.
+    private void switchToProfile(long id, long loginDeadline) {
         ConfigProfile profile;
         try (ProfileManager.Lock lock = profileManager.lock()) {
             profile = lock.findProfile(id);
@@ -424,20 +433,76 @@ public class MicrobotProfilePanel extends MicrobotPluginPanel {
         executor.submit(() -> {
             configManager.switchProfile(selectedProfile);
 
-            if (loginAfterSwitch) {
-                initiateLogin();
+            if (loginDeadline != 0) {
+                initiateLogin(id, loginDeadline);
             }
         });
     }
 
-    private void initiateLogin() {
+    // The Load button. The profile and the input wait are fixed at the click, not when the shared executor gets to them.
+    void loadProfile(long id, boolean active) {
+        long deadline = clock.getAsLong() + LOGIN_INPUT_WAIT_MS;
+        if (active) {
+            initiateLogin(id, deadline);
+        } else {
+            switchToProfile(id, deadline);
+        }
+    }
+
+    private void initiateLogin(long requestedId, long deadline) {
+        // A Load that waits for free input logs in only the profile it was pressed for.
+        BooleanSupplier profileChanged = () -> {
+            ConfigProfile active = configManager.getProfile();
+            return active == null || active.getId() != requestedId;
+        };
         executor.submit(() -> {
-            try {
-                LoginManager.login();
-            } catch (Exception ex) {
-                log.error("Unable to login with active profile", ex);
+            // Pressing Load profile is the person asking, so a stopped profile may try again
+            ConfigProfile requested = configManager.getProfile();
+            if (requested == null || requested.getId() != requestedId) {
+                log.info("Login not started: the active profile changed");
+                return;
             }
+            LoginManager.clearLatch(requested.getName());
+            loginWhenInputFree(executor, profileChanged, LoginManager::inputHeld, () -> {
+                try {
+                    // LoginManager refuses (PROFILE_CHANGED) if another profile became active after the check above.
+                    if (LoginManager.login(requested, 0)) {
+                        return false;
+                    }
+                    LoginManager.Refusal refusal = LoginManager.lastRefusal();
+                    return refusal == LoginManager.Refusal.INPUT_HELD || refusal == LoginManager.Refusal.THROTTLED;
+                } catch (Exception ex) {
+                    log.error("Unable to login with active profile", ex);
+                    return false;
+                }
+            }, deadline);
         });
+    }
+
+    /**
+     * Moving the mouse from the game to this panel counts as human input for a moment, which holds logins,
+     * so check again every 200 ms (without blocking the shared executor) until it passes, then logs in.
+     * A login refused for held input (the mouse came back after the check) or throttled (a login was tried a moment ago) waits the same way.
+     * Input still held at {@code deadline} means scripts are paused or the mouse/keyboard is still in use.
+     * The wait ends without a login if the active profile changes.
+     */
+    static void loginWhenInputFree(ScheduledExecutorService scheduler, BooleanSupplier profileChanged, BooleanSupplier inputHeld,
+                                   BooleanSupplier loginRefusedForInput, long deadline) {
+        if (profileChanged.getAsBoolean()) {
+            log.info("Login not started: the active profile changed");
+            return;
+        }
+        boolean expired = clock.getAsLong() >= deadline;
+        // inputHeld first: login() picks and logs a world before LoginManager looks at input.
+        if (!expired && !inputHeld.getAsBoolean() && !loginRefusedForInput.getAsBoolean()) {
+            return;
+        }
+        if (expired) {
+            Microbot.status = "Login waits while scripts are paused or you're using the mouse/keyboard - press Load profile again when free";
+            log.info("Login not started: scripts are paused or the mouse/keyboard is in use");
+        } else {
+            scheduler.schedule(() -> loginWhenInputFree(scheduler, profileChanged, inputHeld, loginRefusedForInput, deadline), 200, TimeUnit.MILLISECONDS);
+        }
     }
 
     private void setRsProfileDefaultProfile(long id) {
@@ -676,11 +741,7 @@ public class MicrobotProfilePanel extends MicrobotPluginPanel {
             load.setBorder(new EmptyBorder(6, 8, 6, 8));
             load.setCursor(new Cursor(Cursor.HAND_CURSOR));
             load.addActionListener(ev -> {
-                if (active) {
-                    initiateLogin();
-                } else {
-                    switchToProfile(profile.getId(), true);
-                }
+                loadProfile(profile.getId(), active);
             });
             gbc.gridy++;
             gbc.insets = new Insets(8, 0, 0, 0);
