@@ -37,14 +37,16 @@ public class MicrobotCloudPanel extends JPanel
 	static final String SHARING = "Your stats power your dashboard: progress, hiscores, rewards and alerts.";
 	static final String SHARED_TOGGLE = "What's shared";
 	static final String SHARED_HIDE = "Hide what's shared";
-	static final String SHARED = "Sent while this client is linked:\n"
-		+ "Character name, levels and XP gained\n"
-		+ "World, position, HP, prayer and run energy\n"
-		+ "Inventory, gear and what your script is doing\n"
-		+ "Rewards: scripts you start, quests and daily check-ins (turn off in Microbot Rewards)\n"
-		+ "Input Recorder: mouse, keys, camera and menus, once Microbot gives you access (Upload my input, on by default)\n"
-		+ "Sent linked or not, without your account name:\n"
-		+ "Ban reports and hourly script run time (Ban reports and script runtime setting)\n"
+	static final String SHARED = "<b>Sent while this client is linked:</b>\n"
+		+ "\u2022 Character name, levels and XP gained\n"
+		+ "\u2022 World, position, HP, prayer and run energy\n"
+		+ "\u2022 Inventory, gear and what your script is doing\n"
+		+ "\u2022 Scripts you have installed, and script stop and error messages\n"
+		+ "\u2022 Screenshots when you ask for one on the dashboard (Allow dashboard screenshots)\n"
+		+ "\u2022 Rewards: scripts you start, quests and daily check-ins (turn off in Microbot Rewards)\n"
+		+ "\u2022 Input Recorder: mouse, game keys (never typed text), camera and menus, once Microbot gives you access (Upload my input)\n"
+		+ "<b>Sent linked or not, without your account name (unlinked: asks before a ban report):</b>\n"
+		+ "\u2022 Ban reports and hourly script run time (setting: Ban reports and script runtime)\n"
 		+ "Hiscores show a nickname, never your character name.";
 	private static final int TEXT_WIDTH = 170;
 	private static final Icon EXPAND_ICON = new ArrowIcon(false);

@@ -5,7 +5,7 @@ import lombok.AllArgsConstructor;
 @AllArgsConstructor
 public enum BanReportMode
 {
-	WHEN_LINKED("Always send when linked, else ask"),
+	WHEN_LINKED("Send if linked, else ask"),
 	ASK("Ask me"),
 	ALWAYS("Always send"),
 	NEVER("Never send");
