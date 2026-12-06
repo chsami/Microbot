@@ -76,6 +76,7 @@ public class RewardsPlugin extends Plugin
 	static final String TEST_MODE = "microbot.test.mode";
 	static final long SCRIPT_CHECK_NANOS = 1_000_000_000L;
 	static final long LEAGUE_NANOS = 120_000_000_000L;
+	static final long FRIENDS_NANOS = 300_000_000_000L;
 	private static final Logger log = LoggerFactory.getLogger(RewardsPlugin.class);
 
 	@Inject
@@ -126,6 +127,8 @@ public class RewardsPlugin extends Plugin
 	private volatile long heldVersion = -1;
 	private volatile JsonObject leagueBoard;
 	private volatile long leagueAt;
+	private volatile JsonObject friendsBoard;
+	private volatile long friendsAt;
 	private volatile String fuelKey;
 	private ScheduledFuture<?> nextPoll;
 	private ScheduledFuture<?> release;
@@ -589,7 +592,9 @@ public class RewardsPlugin extends Plugin
 				sent = false;
 			}
 			refreshLeague();
-			apply(api.state());
+			JsonObject fresh = api.state();
+			refreshFriends(fresh);
+			apply(fresh);
 			if (sent)
 			{
 				failures = 0;
@@ -637,6 +642,37 @@ public class RewardsPlugin extends Plugin
 		{
 			log.debug("Could not read the league board: {}", e.getMessage());
 		}
+	}
+
+	private void refreshFriends(JsonObject state)
+	{
+		if (!friendsDue(RewardsState.object(state, "friends") != null, panelShowing(), friendsAt, System.nanoTime()))
+		{
+			if (RewardsState.object(state, "friends") == null)
+			{
+				friendsBoard = null;
+				friendsAt = 0;
+			}
+			return;
+		}
+		friendsAt = System.nanoTime();
+		try
+		{
+			JsonObject board = api.friends();
+			if (running)
+			{
+				friendsBoard = RewardsState.bool(board, "available", false) ? board : null;
+			}
+		}
+		catch (IOException e)
+		{
+			log.debug("Could not read the friends board: {}", e.getMessage());
+		}
+	}
+
+	static boolean friendsDue(boolean friendsOn, boolean showing, long fetchedAt, long now)
+	{
+		return friendsOn && showing && (fetchedAt == 0 || now - fetchedAt >= FRIENDS_NANOS);
 	}
 
 	private void backoff(String note)
@@ -731,7 +767,7 @@ public class RewardsPlugin extends Plugin
 		{
 			return;
 		}
-		RewardsState next = RewardsState.parse(json, leagueBoard);
+		RewardsState next = RewardsState.parse(json, leagueBoard, friendsBoard);
 		if (next.gated())
 		{
 			gated();
@@ -785,6 +821,8 @@ public class RewardsPlugin extends Plugin
 		odds = null;
 		leagueBoard = null;
 		leagueAt = 0;
+		friendsBoard = null;
+		friendsAt = 0;
 		fuelKey = null;
 	}
 
@@ -1054,6 +1092,10 @@ public class RewardsPlugin extends Plugin
 		@Override
 		public void finished(Celebration celebration, CelebrationQueue.Show show)
 		{
+			if (CasinoScene.FRIEND_QUEST.equals(celebration.kind))
+			{
+				friendsAt = 0;
+			}
 			if (!celebration.local)
 			{
 				List<String> ids = new ArrayList<>();
