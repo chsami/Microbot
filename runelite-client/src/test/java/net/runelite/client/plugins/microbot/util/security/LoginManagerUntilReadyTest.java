@@ -287,6 +287,40 @@ public class LoginManagerUntilReadyTest extends LoginManagerTestBase {
         assertEquals(LoginManager.PROFILE_CHANGED, s.getMessage());
     }
 
+    @Test public void aSecondLoginsSwitchAfterADropIsProfileChanged() {
+        loggedOut();
+        onEnter = () -> {
+            if (enterPresses.get() == 3) {
+                loggedIn();
+                active.set(other); // this call's login: switch to the account's default profile
+            }
+        };
+        AtomicInteger readsAsOther = new AtomicInteger();
+        beforeRead = n -> {
+            int seen = active.get() == other ? readsAsOther.incrementAndGet() : 0;
+            if (seen == 2) {
+                loggedOut(); // dropped before READY settles
+            } else if (seen == 3) {
+                loggedIn(); // someone logs in another account by hand
+                active.set(user);
+            }
+        };
+
+        LoginStatus s = LoginManager.loginUntilReady(0, Duration.ofSeconds(10));
+
+        assertEquals(LoginOutcome.ERROR, s.getOutcome());
+        assertEquals(LoginManager.PROFILE_CHANGED, s.getMessage());
+    }
+
+    @Test public void clientNeverReadyReportsWhyAtTheDeadline() {
+        microbot.when(Microbot::getClient).thenReturn(null);
+
+        LoginStatus s = LoginManager.loginUntilReady(0, SHORT);
+
+        assertEquals(LoginOutcome.ERROR, s.getOutcome());
+        assertEquals("client not ready", s.getMessage());
+    }
+
     @Test public void startedLoggedInThenSwitchedIsProfileChanged() {
         // nothing submitted by this call, so a switch while logged in is not the login's default-profile switch
         loggedIn();

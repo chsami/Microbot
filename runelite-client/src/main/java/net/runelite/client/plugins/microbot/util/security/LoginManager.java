@@ -514,6 +514,7 @@ public final class LoginManager {
         boolean submitted = false;
         long submittedToken = 0;
         boolean wasLoggedIn = false;
+        boolean ownSwitchAccepted = false;
         boolean heldEveryRead = true;
         boolean othersHoldTurn = false;
         LoginStatus last = null;
@@ -530,9 +531,10 @@ public final class LoginManager {
             boolean loggedIn = isLoggedIn();
             boolean loginTransition = loggedIn && !wasLoggedIn;
             wasLoggedIn = loggedIn;
-            if (submitted && active != null && loginTransition) {
-                // this call's login can switch to the account's default profile: accepted once per login, a later switch is the user's
+            if (submitted && !ownSwitchAccepted && active != null && loginTransition) {
+                // this call's login can switch to the account's default profile: accepted once, a later login's switch is the user's
                 expected = active;
+                ownSwitchAccepted = true;
             } else if (activeId != expected.getId()) {
                 log.info("Login stopped waiting - the active profile changed");
                 return result(LoginOutcome.ERROR, PROFILE_CHANGED, s, start);
@@ -596,6 +598,10 @@ public final class LoginManager {
         }
         if (othersHoldTurn) {
             return result(LoginOutcome.BUSY, "Login attempt already in progress", last, start);
+        }
+        // Still waited out, since a client-thread stall passes; at the deadline its reason beats a bare timeout.
+        if (last != null && last.getOutcome() == LoginOutcome.ERROR) {
+            return last.withElapsed(nowMillis.getAsLong() - start);
         }
         return result(LoginOutcome.TIMED_OUT, "Login timed out after " + timeout.getSeconds() + "s", last, start);
     }

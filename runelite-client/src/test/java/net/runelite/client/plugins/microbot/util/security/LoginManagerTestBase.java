@@ -40,7 +40,7 @@ public abstract class LoginManagerTestBase {
     protected Client client;
     protected Mouse mouse;
     protected ClientThread clientThread;
-    private MockedStatic<Microbot> microbot;
+    protected MockedStatic<Microbot> microbot;
     private MockedStatic<Rs2Keyboard> keyboard;
     private MockedStatic<ScriptPauseController> pauseController;
     private MockedStatic<InputArbiter> inputArbiter;
