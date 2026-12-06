@@ -68,8 +68,12 @@ public class LoginHandler extends AgentHandler {
 	private Map<String, Object> buildStatusMap() {
 		Map<String, Object> result = new LinkedHashMap<>();
 
-		GameState gameState = client.getGameState();
-		result.put("loggedIn", Microbot.isLoggedIn());
+		// One client-thread read, so the reply describes a single moment of game state.
+		ClientSnapshot snapshot = Microbot.getClientThread()
+			.runOnClientThreadOptional(() -> new ClientSnapshot(client.getGameState(), client.getLoginIndex(), client.getWorld()))
+			.orElse(ClientSnapshot.UNAVAILABLE);
+		GameState gameState = snapshot.gameState;
+		result.put("loggedIn", gameState == GameState.LOGGED_IN);
 		result.put("gameState", gameState.name());
 		result.put("loginAttemptActive", LoginManager.isLoginAttemptActive());
 		long loginCooldownMs = LoginLockout.getInstance().remainingMillis();
@@ -82,13 +86,13 @@ public class LoginHandler extends AgentHandler {
 			result.put("nextHopInMs", hopBudget.millisUntilHopAllowed());
 		}
 
-		if (Microbot.isLoggedIn()) {
+		if (gameState == GameState.LOGGED_IN) {
 			long durationMs = LoginManager.getLoginDuration().toMillis();
 			result.put("loginDurationMs", durationMs);
 		}
 
 		if (gameState == GameState.LOGIN_SCREEN) {
-			int loginIndex = client.getLoginIndex();
+			int loginIndex = snapshot.loginIndex;
 			result.put("loginIndex", loginIndex);
 			String loginError = describeLoginIndex(loginIndex);
 			if (loginError != null) {
@@ -109,9 +113,23 @@ public class LoginHandler extends AgentHandler {
 			log.debug("Failed to read active profile", e);
 		}
 
-		result.put("currentWorld", client.getWorld());
+		result.put("currentWorld", snapshot.world);
 
 		return result;
+	}
+
+	private static final class ClientSnapshot {
+		static final ClientSnapshot UNAVAILABLE = new ClientSnapshot(GameState.UNKNOWN, -1, -1);
+
+		final GameState gameState;
+		final int loginIndex;
+		final int world;
+
+		ClientSnapshot(GameState gameState, int loginIndex, int world) {
+			this.gameState = gameState;
+			this.loginIndex = loginIndex;
+			this.world = world;
+		}
 	}
 
 	private void handleLogin(HttpExchange exchange) throws IOException {
@@ -154,7 +172,7 @@ public class LoginHandler extends AgentHandler {
 			Map<String, Object> result = new LinkedHashMap<>();
 			result.put("success", true);
 			result.put("message", "Already logged in");
-			result.put("currentWorld", client.getWorld());
+			result.put("currentWorld", Microbot.getClientThread().runOnClientThreadOptional(client::getWorld).orElse(-1));
 			sendJson(exchange, 200, result);
 			return;
 		}
