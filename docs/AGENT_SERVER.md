@@ -692,8 +692,8 @@ When the client is on the login screen, the response includes `loginIndex` and `
 
 | loginIndex | loginError | Description |
 |------------|------------|-------------|
-| 3 | Authentication failed - invalid credentials | Wrong username/password |
-| 4 | Invalid credentials | Wrong username/password |
+| 3 | Wrong username or password | Wrong username/password |
+| 4 | Authenticator code needed | The account needs an authenticator code |
 | 14 | Account is banned | Account has been banned |
 | 24 | Disconnected from server | Connection lost |
 | 34 | Non-member account cannot login to members world | F2P account on P2P world |
@@ -769,11 +769,13 @@ curl -X POST -H 'Content-Type: application/json' \
 |--------|---------|
 | 200 | Login successful (or already logged in) |
 | 400 | Login rejected (no profile, not on login screen) |
-| 401 | Login failed (auth failure, banned, non-member, or timeout) |
-| 409 | Login attempt already in progress |
+| 401 | Login failed (auth failure, banned, non-member, or timeout), or automatic logins are stopped for this profile |
+| 409 | Login attempt already in progress, scripts are paused / the mouse or keyboard is in use, or the active profile changed while the request waited (before the login completed); select the intended profile and retry |
 | 500 | Internal error (LoginManager not available) |
 
 The response always includes `success` (boolean) and `message` (string). On auth-related failures, `loginIndex` and `loginError` identify the specific issue so the caller can decide whether to retry with a different world or abort.
+
+**Paused or stopped:** while the user has paused scripts or is using the mouse or keyboard, `POST /login` answers 409 without touching the client; try again when they are free. After a login failure only a person can fix (expired session, wrong password, authenticator, ban), automatic logins stop for that profile and `POST /login` answers 401 with `"outcome"` (e.g. `"BAD_CREDENTIALS"`) until the account is fixed and Load profile is pressed in the Microbot profile panel.
 
 **Auto-dismiss on retry:** When a login fails (e.g., non-member on members world), the game shows an error dialog that blocks further attempts. On the next `POST /login` call, `LoginManager` automatically dismisses the error dialog before submitting the new credentials — no manual intervention needed. This means you can immediately retry with a different world:
 

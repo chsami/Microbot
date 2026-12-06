@@ -24,7 +24,7 @@ import java.awt.*;
 @PluginDescriptor(
         name = PluginDescriptor.Mocrosoft + "AutoLogin",
         description = "Microbot autologin plugin",
-        version = "1.0.7",
+        version = "1.0.9",
         tags = {"account", "microbot", "login"},
         enabledByDefault = false
 )

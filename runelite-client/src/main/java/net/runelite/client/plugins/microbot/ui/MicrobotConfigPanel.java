@@ -44,6 +44,7 @@ import net.runelite.client.plugins.microbot.breakhandler.breakhandlerv2.PluginSt
 import net.runelite.client.plugins.microbot.breakhandler.breakhandlerv2.PluginStopOption;
 import net.runelite.client.plugins.microbot.inventorysetups.InventorySetup;
 import net.runelite.client.plugins.microbot.inventorysetups.MInventorySetupsPlugin;
+import net.runelite.client.plugins.microbot.rewards.ManualStarts;
 import net.runelite.client.ui.ClientTheme;
 import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.DynamicGridLayout;
@@ -273,8 +274,10 @@ class MicrobotConfigPanel extends MicrobotPluginPanel {
             pluginToggle.addItemListener(i ->
             {
                 if (pluginToggle.isSelected()) {
+                    ManualStarts.toggledOn(pluginConfig.getPlugin());
                     pluginList.startPlugin(pluginConfig.getPlugin());
                 } else {
+                    ManualStarts.forget(pluginConfig.getPlugin());
                     pluginList.stopPlugin(pluginConfig.getPlugin());
                 }
             });
