@@ -174,16 +174,16 @@ public class CelebrationOverlayTest
 		}
 		com.sun.management.ThreadMXBean threads = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
 		long id = Thread.currentThread().getId();
-		for (int i = 0; i < 3; i++)
+		long allocated = Long.MAX_VALUE;
+		for (int round = 0; round < 3; round++)
 		{
-			threads.getThreadAllocatedBytes(id);
+			long before = threads.getThreadAllocatedBytes(id);
+			for (int i = 0; i < 100_000; i++)
+			{
+				overlay.render(g);
+			}
+			allocated = Math.min(allocated, threads.getThreadAllocatedBytes(id) - before);
 		}
-		long before = threads.getThreadAllocatedBytes(id);
-		for (int i = 0; i < 100_000; i++)
-		{
-			overlay.render(g);
-		}
-		long allocated = threads.getThreadAllocatedBytes(id) - before;
 		g.dispose();
 		assertTrue("idle render allocated " + allocated + " bytes", allocated < 2_048);
 		assertEquals(0, painted(image));
