@@ -40,6 +40,7 @@ public final class RewardsState
 	public final String celebrations;
 	public final boolean sound;
 	public final boolean reminderOffer;
+	public final boolean streakReminder;
 	public final String theme;
 	public final String title;
 	public final String frame;
@@ -102,7 +103,7 @@ public final class RewardsState
 		List<Chest> c = new ArrayList<>();
 		for (JsonObject item : objects(o, "chests"))
 		{
-			c.add(new Chest(text(item, "id"), text(item, "tier"), text(item, "source")));
+			c.add(new Chest(text(item, "id"), text(item, "tier"), text(item, "source"), bool(item, "welcome", false)));
 		}
 		chests = Collections.unmodifiableList(c);
 		List<Boost> b = new ArrayList<>();
@@ -129,6 +130,7 @@ public final class RewardsState
 		celebrations = settings == null || text(settings, "celebrations") == null ? "full" : text(settings, "celebrations");
 		sound = bool(settings, "sound", false);
 		reminderOffer = bool(object(o, "offers"), "streakReminder", false);
+		streakReminder = bool(settings, "streakReminder", false);
 		JsonObject equipped = object(o, "equipped");
 		theme = text(equipped, "theme");
 		title = text(equipped, "title");
@@ -139,7 +141,8 @@ public final class RewardsState
 		String me = null;
 		for (JsonObject item : objects(leagueBoard, "members"))
 		{
-			Member row = new Member((int) number(item, "rank", rows.size() + 1), text(item, "name"), number(item, "sparks", 0), bool(item, "isMe", false), bool(item, "isPacer", false));
+			Member row = new Member((int) number(item, "rank", rows.size() + 1), text(item, "name"), number(item, "sparks", 0), bool(item, "isMe", false), bool(item, "isPacer", false),
+				text(item, "pacerLabel"));
 			rows.add(row);
 			if (row.me && row.name != null)
 			{
@@ -381,12 +384,14 @@ public final class RewardsState
 		public final String id;
 		public final String tier;
 		public final String source;
+		public final boolean welcome;
 
-		Chest(String id, String tier, String source)
+		Chest(String id, String tier, String source, boolean welcome)
 		{
 			this.id = id;
 			this.tier = tier;
 			this.source = source;
+			this.welcome = welcome;
 		}
 	}
 
@@ -513,14 +518,16 @@ public final class RewardsState
 		public final long sparks;
 		public final boolean me;
 		public final boolean pacer;
+		public final String pacerLabel;
 
-		Member(int rank, String name, long sparks, boolean me, boolean pacer)
+		Member(int rank, String name, long sparks, boolean me, boolean pacer, String pacerLabel)
 		{
 			this.rank = rank;
 			this.name = name == null ? "?" : name;
 			this.sparks = sparks;
 			this.me = me;
 			this.pacer = pacer;
+			this.pacerLabel = pacerLabel;
 		}
 	}
 

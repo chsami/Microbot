@@ -75,8 +75,8 @@ public interface RewardsConfig extends Config
 
 	@ConfigItem(
 		keyName = OVERLAY,
-		name = "Rewards chip in the game",
-		description = "Draws a small chip with your streak and Prisms in the top-right corner of the game",
+		name = "Show the Rewards bar in the game",
+		description = "Draws the Rewards bar with your streak and Prisms in the top-right corner of the game",
 		position = 3
 	)
 	default boolean rewardsOverlay()

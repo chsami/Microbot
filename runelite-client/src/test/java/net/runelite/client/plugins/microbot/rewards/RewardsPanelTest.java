@@ -266,18 +266,92 @@ public class RewardsPanelTest
 		assertFalse("a fuelled week hides the button before the next update", made[0].fuelShown());
 		SwingUtilities.invokeAndWait(() -> made[0].show(after));
 		assertFalse(made[0].fuelShown());
-		assertEquals("You fuelled the bar this week (+50)", made[0].communityNote(after));
+		assertEquals("You fuelled the Community quest this week (+50 Sparks)", made[0].communityNote(after));
+		assertEquals("Add 50 Sparks \u00B7 100 Prisms", RewardsPanel.fuelLabel(s.community.fuel));
 	}
 
 	@Test
 	public void theTodayBreakdownReadsTheState()
 	{
-		assertEquals("Today: Client 12 \u00B7 Scripts 30", RewardsPanel.sourceLine(java.util.Map.of("client", 12, "automation", 30)));
-		assertEquals("Scripts can earn 10 more Sparks today", RewardsPanel.capsLine(java.util.Map.of("automation", 10)));
-		assertEquals("Script Sparks are maxed for today", RewardsPanel.capsLine(java.util.Map.of("automation", 0)));
+		assertEquals(null, CelebrationText.sourceLine(java.util.Map.of()));
 		RewardsState s = RewardsState.parse(RewardsFixtures.state(3, ""));
-		assertEquals("50 / 50 \u00B7 check in or switch a script on yourself", RewardsPanel.questStatus(s.quests.get(2)));
-		assertEquals(null, RewardsPanel.sourceLine(java.util.Map.of()));
+		assertEquals("50 / 50 \u00B7 Waiting for you: do one thing yourself today", RewardsPanel.questStatus(s.quests.get(2)));
+		RewardsState rich = CasinoFramesTest.state();
+		String tip = RewardsPanel.breakdown(rich);
+		assertTrue(tip, tip.contains("Today: " + CelebrationText.sourceLine(rich.bySource)));
+		assertTrue(tip, tip.contains(CelebrationText.capLines(rich.capsLeft).get(0)));
+		assertTrue("under 220 px the breakdown lives in the tooltip", RewardsPanel.breakdownLines(rich, 205).isEmpty());
+		assertFalse(RewardsPanel.breakdownLines(rich, 225).isEmpty());
+		assertEquals("the goal box height counts the same wrapped lines it paints", 45 + RewardsPanel.LINE * RewardsPanel.goalNoteLines(rich, 205).size() + RewardsPanel.LINE + 4,
+			RewardsPanel.goalBoxHeight(rich, 205));
+		assertEquals("one self-hint line for the quest waiting on the player", "Earn 50 Sparks is waiting for you. " + CelebrationText.selfHint(), RewardsPanel.pendingLine(s));
+		assertFalse("the goal duplicate of Next up is hidden", RewardsPanel.showNextUp(rich));
+	}
+
+	@Test
+	public void theLeagueShowsPacersWithAChipAndAnExplainer() throws Exception
+	{
+		JsonObject board = RewardsFixtures.json("{'week': '2026-W49', 'tier': 'steel', 'board': 'combined', 'members': ["
+			+ "{'rank': 1, 'name': 'Brisk Chinchompa', 'sparks': 520, 'isMe': false, 'isPacer': false},"
+			+ "{'rank': 2, 'name': 'Steady Pacer', 'sparks': 470, 'isMe': false, 'isPacer': true, 'pacerLabel': 'Pace-setter, not a real user'},"
+			+ "{'rank': 3, 'name': 'Swift Penguin', 'sparks': 412, 'isMe': true, 'isPacer': false}]}");
+		RewardsState s = RewardsState.parse(CasinoFramesTest.richState(), board);
+		List<RewardsState.Member> rows = RewardsPanel.boardRows(s);
+		assertTrue("the pacer sits in the shown rows", RewardsPanel.hasPacer(rows));
+		assertEquals("Pace-setter, not a real user", RewardsPanel.pacerTooltip(rows));
+		assertEquals("PACER", CasinoDraw.pacerChip());
+		assertEquals(List.of("Pacers are pace-setters, not real users"), RewardsPanel.pacerLines(225));
+		BufferedImage[] image = new BufferedImage[1];
+		List<String> shown = new ArrayList<>();
+		boolean[] open = new boolean[1];
+		SwingUtilities.invokeAndWait(() ->
+		{
+			RewardsPanel panel = new RewardsPanel(new FakeActions());
+			panel.setSize(225, 1600);
+			panel.show(s);
+			panel.clickOdds();
+			open[0] = panel.oddsOpen();
+			panel.oddsArrived(RewardsFixtures.json("{'enabled': true, 'crit': {'normal': 10, 'boosted': 25}, 'tiers': ["
+				+ "{'tier': 'wooden', 'upgradesTo': 'iron', 'rows': [{'kind': 'prisms', 'amount': 10, 'pct': 70, 'rarity': 'common'}, {'kind': 'boost', 'amount': 15, 'pct': 30, 'rarity': 'rare'}]}],"
+				+ "'welcome': {'tier': 'gold', 'prisms': 25}, 'freezeFullPrisms': 60}"));
+			shown.addAll(panel.oddsShown());
+			layout(panel);
+			int h = Math.min(1600, panel.getPreferredSize().height + 20);
+			panel.setSize(225, h);
+			layout(panel);
+			image[0] = new BufferedImage(225 * 2, h * 2, BufferedImage.TYPE_INT_ARGB);
+			Graphics2D g = image[0].createGraphics();
+			g.scale(2, 2);
+			panel.paint(g);
+			g.dispose();
+			panel.stop();
+		});
+		assertTrue("the Drop rates button opens the list", open[0]);
+		assertTrue("the drop rates list the rows: " + shown, shown.size() >= 3);
+		File dir = new File("build", "rewards-frames/casino");
+		dir.mkdirs();
+		ImageIO.write(image[0], "png", new File(dir, "panel-client-pacer-odds@2x.png"));
+		List<String> fallback = new ArrayList<>();
+		SwingUtilities.invokeAndWait(() ->
+		{
+			RewardsPanel panel = new RewardsPanel(new FakeActions());
+			panel.show(s);
+			panel.clickOdds();
+			fallback.addAll(panel.oddsShown());
+			panel.stop();
+		});
+		assertEquals("no answer points to the dashboard", List.of("Drop rates are on the Rewards page on the dashboard"), fallback);
+	}
+
+	@Test
+	public void aWelcomeChestIsNamedOnItsButton()
+	{
+		JsonObject json = RewardsFixtures.state(3, "");
+		json.add("chests", RewardsFixtures.json("{'a': [{'id': 'ch_w', 'tier': 'gold', 'source': 'welcome', 'welcome': true}]}").get("a"));
+		RewardsState s = RewardsState.parse(json);
+		assertEquals("Welcome chest", RewardsPanel.chestName(s.firstChest()));
+		RewardsState plain = RewardsState.parse(RewardsFixtures.state(3, ""));
+		assertEquals("Wooden chest", RewardsPanel.chestName(plain.firstChest()));
 	}
 
 	private static double contrast(Color a, Color b)
@@ -299,6 +373,7 @@ public class RewardsPanelTest
 
 	private static void layout(java.awt.Container c)
 	{
+		c.invalidate();
 		c.doLayout();
 		for (java.awt.Component child : c.getComponents())
 		{
@@ -314,7 +389,7 @@ public class RewardsPanelTest
 	{
 		RewardsState risky = RewardsState.parse(RewardsFixtures.state(10, ""));
 		assertEquals("worried", RewardsPanel.pose(risky));
-		assertEquals("Your streak needs 15 more Sparks today", RewardsPanel.goalNote(risky));
+		assertEquals("Streak at risk \u00B7 15 more Sparks today", RewardsPanel.goalNote(risky));
 		assertEquals("today: at risk", RewardsPanel.todayLine(risky));
 		RewardsState botOnly = RewardsState.parse(RewardsFixtures.json("{'enabled': true, 'stateVersion': 2, 'today': {'sparks': 45, 'goal': 40, 'goalMet': true, 'humanSeen': false},"
 			+ "'streak': {'current': 3, 'longest': 3, 'today': 'pending', 'atRisk': false}}"));
@@ -330,9 +405,9 @@ public class RewardsPanelTest
 	{
 		RewardsTokens tokens = RewardsTokens.get();
 		Celebration legendary = Celebration.chestOpen(RewardsFixtures.chest("gold", "prismatic", true, "prisms", 400, "legendary"));
-		assertEquals(List.of("reelStop", "nudge", "lidPop", "stinger.legendary", "ribbon", "counterTick"), CasinoSound.cues(tokens, legendary));
+		assertEquals(List.of("reelStop", "lidPop", "stinger.legendary", "ribbon", "counterTick", "stamp"), CasinoSound.cues(tokens, legendary));
 		Celebration rare = Celebration.chestOpen(RewardsFixtures.chest("wooden", "wooden", false, "prisms", 25, "rare"));
-		assertEquals(List.of("reelStop", "nudge", "lidPop", "stinger.rare"), CasinoSound.cues(tokens, rare));
+		assertEquals(List.of("reelStop", "lidPop", "stinger.rare"), CasinoSound.cues(tokens, rare));
 		Celebration demoted = RewardsFixtures.parsed("c2", "league_result", "server", 1, "2026-12-04T20:59:59Z", "{'tier': 'steel', 'newTier': 'iron', 'result': 'demoted'}");
 		assertEquals(List.of(), CasinoSound.cues(tokens, demoted));
 		Celebration daily = RewardsFixtures.parsed("c3", "daily_goal", "client", 3, "2026-12-04T20:59:59Z", "{'sparks': 45, 'goal': 40}");

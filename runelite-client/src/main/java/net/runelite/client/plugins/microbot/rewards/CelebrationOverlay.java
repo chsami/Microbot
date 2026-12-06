@@ -209,7 +209,7 @@ public final class CelebrationOverlay extends Overlay
 			}
 		}
 		long begun = System.nanoTime();
-		double ms = (now - startedAt) / 1_000_000.0 * Math.max(1, scene.duration() / LONGEST_MS);
+		double ms = elapsedMs(now);
 		used = true;
 		boolean going = now - startedAt < MAX_NANOS && scene.draw(graphics, view.get(), ms);
 		long spent = System.nanoTime() - begun;
@@ -230,18 +230,27 @@ public final class CelebrationOverlay extends Overlay
 		}
 	}
 
-	synchronized boolean skip()
+	synchronized boolean press(int x, int y)
 	{
-		if (scene == null || show == CelebrationQueue.Show.TOAST)
+		if (scene == null || show == CelebrationQueue.Show.TOAST || scene.size == CasinoScene.Size.MINOR || !scene.card.contains(x, y))
 		{
 			return false;
 		}
-		if ((clock.getAsLong() - startedAt) / 1_000_000L < RewardsTokens.get().durationMs("skipAfter"))
+		double ms = elapsedMs(pausedAt != 0 ? pausedAt : clock.getAsLong());
+		if (scene.showingResult(ms))
 		{
-			return false;
+			end();
 		}
-		end();
+		else
+		{
+			scene.jumpToEnd(ms);
+		}
 		return true;
+	}
+
+	private double elapsedMs(long now)
+	{
+		return (now - startedAt) / 1_000_000.0 * Math.max(1, scene.duration() / LONGEST_MS);
 	}
 
 	private boolean begin(long now)
@@ -293,7 +302,19 @@ public final class CelebrationOverlay extends Overlay
 				work = false;
 				return false;
 			}
-			queue.take(instant);
+			Celebration taken = queue.take(instant);
+			if (taken == null)
+			{
+				continue;
+			}
+			next = taken;
+			decided = CelebrationQueue.decide(next.kind, host.mode(), host.focused(), host.canvasShowing(), host.scriptRunning(), host.lowCpu(), false);
+			if (decided == CelebrationQueue.Show.WAIT)
+			{
+				queue.putBack(next, instant);
+				work = false;
+				return false;
+			}
 			if (decided == CelebrationQueue.Show.DROP)
 			{
 				host.finished(next, decided);
@@ -327,11 +348,6 @@ public final class CelebrationOverlay extends Overlay
 		a.loadAsync("core");
 		a.loadAsync("bits");
 		return false;
-	}
-
-	synchronized boolean ctaHit(int x, int y)
-	{
-		return scene != null && show != CelebrationQueue.Show.TOAST && scene.cta.width > 0 && scene.cta.contains(x, y);
 	}
 
 	private void start(Celebration celebration, CelebrationQueue.Show decided, long now, String text)

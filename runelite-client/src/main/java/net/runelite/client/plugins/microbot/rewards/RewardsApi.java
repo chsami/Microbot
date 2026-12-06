@@ -144,7 +144,14 @@ public final class RewardsApi
 
 	JsonObject openChest(String id) throws IOException
 	{
-		return call("POST", "/chests/" + RewardsKeys.pathSegment(id) + "/open", "{}");
+		JsonObject body = new JsonObject();
+		body.addProperty("source", SOURCE);
+		return call("POST", "/chests/" + RewardsKeys.pathSegment(id) + "/open", body.toString());
+	}
+
+	JsonObject odds() throws IOException
+	{
+		return call("GET", "/odds", null);
 	}
 
 	JsonObject repair() throws IOException

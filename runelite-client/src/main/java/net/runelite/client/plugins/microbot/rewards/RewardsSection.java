@@ -293,7 +293,7 @@ final class RewardsSection extends JPanel
 			CasinoDraw.Text st = CasinoDraw.Text.of(11, 800, s.atRisk ? CasinoDraw.AT_RISK : CasinoDraw.WHITE).left();
 			CasinoDraw.text(g, CasinoDraw.fit(streakLine(s), Math.max(10, textRight - 34), st), 34, 14, st);
 			String goal = s.todaySparks + "/" + s.goal;
-			CasinoDraw.Text gt = CasinoDraw.Text.of(9, 800, s.goalMet ? CasinoDraw.SUCCESS : CasinoDraw.SPARK_GOLD).right();
+			CasinoDraw.Text gt = CasinoDraw.Text.of(10, 800, s.goalMet ? CasinoDraw.SUCCESS : CasinoDraw.SPARK_GOLD).right();
 			double gw = CasinoDraw.measure(goal, gt);
 			CasinoDraw.progressBar(g, 34, 28, Math.max(10, w - 8 - gw - 6 - 34), 5, s.goal <= 0 ? 0 : s.todaySparks / (double) s.goal, s.goalMet);
 			CasinoDraw.text(g, goal, w - 8, 30.5, gt);

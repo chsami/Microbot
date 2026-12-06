@@ -51,6 +51,12 @@ final class RewardsChipOverlay extends Overlay
 		state = next;
 	}
 
+	boolean showing()
+	{
+		RewardsState s = state;
+		return enabled && s != null && !s.gated();
+	}
+
 	@Override
 	public Dimension render(Graphics2D graphics)
 	{
@@ -169,7 +175,10 @@ final class RewardsChipOverlay extends Overlay
 		}
 		if (s.atRisk)
 		{
-			CasinoDraw.text(g, "!", right, y + 15.5, CasinoDraw.Text.of(9, 900, CasinoDraw.AT_RISK));
+			g.setStroke(new BasicStroke(1.6f));
+			g.setColor(CasinoDraw.AT_RISK);
+			g.draw(new Ellipse2D.Double(right - 11, y + 4, 22, 22));
+			CasinoDraw.text(g, "!", right, y + 15.5, CasinoDraw.Text.of(10, 900, CasinoDraw.AT_RISK));
 		}
 		if (!s.chests.isEmpty())
 		{

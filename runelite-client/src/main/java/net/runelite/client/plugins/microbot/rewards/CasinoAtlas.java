@@ -26,6 +26,7 @@ final class CasinoAtlas
 	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(CasinoAtlas.class);
 	static final double USE_2X = 1.05;
 	static final double MAX_UPSCALE = 1.25;
+	static final String LOADER = "microbot-rewards-art";
 	private static volatile CasinoAtlas shared;
 
 	static final class Sprite
@@ -72,6 +73,7 @@ final class CasinoAtlas
 	private volatile double worstUpscale;
 	private volatile String worstKey;
 	private volatile boolean failed;
+	private volatile boolean blocking = true;
 	private final java.util.Set<String> loading = ConcurrentHashMap.newKeySet();
 	private final java.util.List<Runnable> listeners = new java.util.concurrent.CopyOnWriteArrayList<>();
 
@@ -208,9 +210,19 @@ final class CasinoAtlas
 					r.run();
 				}
 			}
-		}, "microbot-rewards-art");
+		}, LOADER);
 		loader.setDaemon(true);
 		loader.start();
+	}
+
+	void blocking(boolean on)
+	{
+		blocking = on;
+	}
+
+	boolean blocking()
+	{
+		return blocking;
 	}
 
 	void onLoaded(Runnable r)
@@ -297,7 +309,16 @@ final class CasinoAtlas
 		{
 			return found;
 		}
-		BufferedImage page = page(s.page, k);
+		BufferedImage page = pages.get(s.page + k);
+		if (page == null && !blocking && !LOADER.equals(Thread.currentThread().getName()))
+		{
+			loadAsync(s.page);
+			return null;
+		}
+		if (page == null)
+		{
+			page = page(s.page, k);
+		}
 		if (page == null)
 		{
 			return null;
@@ -414,6 +435,59 @@ final class CasinoAtlas
 		}
 		g.setComposite(was);
 		return true;
+	}
+
+	boolean drawGrey(Graphics2D g, String key, double x, double y, double s, double alpha)
+	{
+		Sprite m = sprites.get(key);
+		if (m == null || alpha <= 0.003 || s <= 0)
+		{
+			return m != null;
+		}
+		int k = pick(s * deviceScale(g));
+		String id = key + "@grey" + k;
+		BufferedImage grey = cut.get(id);
+		if (grey == null)
+		{
+			BufferedImage img = image(m, k);
+			if (img == null)
+			{
+				return false;
+			}
+			grey = greyscale(img);
+			cut.put(id, grey);
+		}
+		int[] r = k == 2 ? m.two : m.one;
+		AffineTransform at = g.getTransform();
+		Composite was = g.getComposite();
+		g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (float) (Math.min(1, alpha) * alphaOf(was))));
+		Object hint = g.getRenderingHint(RenderingHints.KEY_INTERPOLATION);
+		g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+		g.translate(x - r[4] / (double) k * s, y - r[5] / (double) k * s);
+		g.scale(s / k, s / k);
+		g.drawImage(grey, 0, 0, null);
+		g.setTransform(at);
+		if (hint != null)
+		{
+			g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, hint);
+		}
+		g.setComposite(was);
+		return true;
+	}
+
+	static BufferedImage greyscale(BufferedImage src)
+	{
+		BufferedImage out = new BufferedImage(src.getWidth(), src.getHeight(), BufferedImage.TYPE_INT_ARGB);
+		for (int yy = 0; yy < src.getHeight(); yy++)
+		{
+			for (int xx = 0; xx < src.getWidth(); xx++)
+			{
+				int argb = src.getRGB(xx, yy);
+				int l = (int) Math.round(.299 * (argb >> 16 & 255) + .587 * (argb >> 8 & 255) + .114 * (argb & 255));
+				out.setRGB(xx, yy, argb & 0xFF000000 | l << 16 | l << 8 | l);
+			}
+		}
+		return out;
 	}
 
 	static float alphaOf(Composite c)

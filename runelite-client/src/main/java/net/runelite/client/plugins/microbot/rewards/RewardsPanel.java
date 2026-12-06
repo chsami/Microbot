@@ -26,13 +26,9 @@ import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -55,8 +51,11 @@ final class RewardsPanel extends PluginPanel
 	static final int HEADER_H = 48;
 	static final int RULE_Y = 38;
 	static final int QUEST_ROW = 36;
+	static final int BREAKDOWN_MIN = 220;
+	static final double TEXT_MIN = 10;
+	static final int LINE = 13;
+	static final String TOOLTIP = "<html><body style='width:200px'>";
 	static final Color MUTED = J_MUTED;
-	private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("EEE HH:mm", Locale.ENGLISH);
 
 	interface Actions
 	{
@@ -75,6 +74,11 @@ final class RewardsPanel extends PluginPanel
 		void dismissReminder();
 
 		void openHub();
+
+		default void odds(java.util.function.Consumer<com.google.gson.JsonObject> done)
+		{
+			done.accept(null);
+		}
 
 		void celebrations(RewardsConfig.Celebrations mode);
 
@@ -108,6 +112,7 @@ final class RewardsPanel extends PluginPanel
 	private final Section nextUp = new Section(this::nextHeight, this::paintNext);
 	private final Section community = new Section(this::communityHeight, this::paintCommunity);
 	private final Section monthly = new Section(this::monthlyHeight, this::paintMonthly);
+	private final Section oddsSection = new Section(this::oddsHeight, this::paintOdds);
 	private final Section status = new Section(this::statusHeight, this::paintStatus);
 	private final CasinoButton checkin;
 	private final CasinoButton openChest;
@@ -115,12 +120,17 @@ final class RewardsPanel extends PluginPanel
 	private final CasinoButton fuel;
 	private final CasinoButton remindMe;
 	private final CasinoButton notNow;
+	private final CasinoButton oddsButton;
+	private boolean oddsOpen;
+	private boolean oddsAsked;
+	private boolean oddsLoaded;
+	private List<String> oddsLines = new ArrayList<>();
 	private final JPanel reminderRow = column();
 	private final Timer reminderDone;
 	private final JPanel settingsBody = column();
 	private final JComboBox<RewardsConfig.Celebrations> celebrationsBox = new JComboBox<>(RewardsConfig.Celebrations.values());
 	private final JCheckBox soundBox = new JCheckBox("Celebration sounds");
-	private final JCheckBox chipBox = new JCheckBox("Rewards chip in the game");
+	private final JCheckBox chipBox = new JCheckBox(CelebrationText.casinoIn("chipSetting", "game"));
 	private final Timer timer;
 	private volatile RewardsState state;
 	private boolean reminderAnswered;
@@ -146,9 +156,10 @@ final class RewardsPanel extends PluginPanel
 		openChest = new CasinoButton("Open chest", CasinoButton.Style.CRIMSON, 32);
 		repair = new CasinoButton("Repair", CasinoButton.Style.CRIMSON, 28);
 		fuel = new CasinoButton("Fuel", CasinoButton.Style.GHOST, 24);
-		remindMe = new CasinoButton("Remind me at 8 PM", CasinoButton.Style.GHOST, 26);
+		remindMe = new CasinoButton(CelebrationText.casino("reminderOfferShort", "time", CelebrationText.reminderTime()), CasinoButton.Style.GHOST, 26);
 		remindMe.icon("icon.bell");
-		notNow = new CasinoButton("Not now", CasinoButton.Style.FLAT, 22);
+		notNow = new CasinoButton(CelebrationText.casino("reminderOfferDismiss"), CasinoButton.Style.FLAT, 22);
+		oddsButton = new CasinoButton(CelebrationText.casino("oddsLink"), CasinoButton.Style.FLAT, 22);
 		setLayout(new BorderLayout());
 		setOpaque(true);
 		setBackground(CasinoDraw.PANEL_BG);
@@ -176,9 +187,14 @@ final class RewardsPanel extends PluginPanel
 		openChest.setToolTipText("While a script runs you get a short note instead of the reveal");
 		openChest.addActionListener(e -> openChest());
 		body.add(openChest);
-		remindMe.setToolTipText("Remind me at 8 PM your local time if my streak is at risk");
+		oddsButton.setToolTipText(CelebrationText.casino("oddsTitle"));
+		oddsButton.addActionListener(e -> toggleOdds());
+		body.add(gap(2));
+		body.add(oddsButton);
+		body.add(oddsSection);
+		remindMe.setToolTipText(CelebrationText.casino("reminderOffer", "time", CelebrationText.reminderTime()));
 		remindMe.addActionListener(e -> remind(true));
-		notNow.setToolTipText("Hide this offer. You can turn the reminder on later on the Rewards hub");
+		notNow.setToolTipText("Hide this offer. You can turn the reminder on later on the " + CelebrationText.casino("rewardsPage"));
 		notNow.addActionListener(e -> remind(false));
 		reminderRow.add(gap(8));
 		reminderRow.add(remindMe);
@@ -207,8 +223,8 @@ final class RewardsPanel extends PluginPanel
 		body.add(gap(4));
 		body.add(monthly);
 		body.add(gap(4));
-		CasinoButton hub = new CasinoButton("Open Rewards on the dashboard", CasinoButton.Style.FLAT, 24);
-		hub.setToolTipText("Your full streak calendar, league table, achievements and shop on the Microbot dashboard");
+		CasinoButton hub = new CasinoButton(CelebrationText.casinoIn("openRewardsPage", "dashboard"), CasinoButton.Style.FLAT, 24);
+		hub.setToolTipText(CelebrationText.casinoIn("openRewardsPage", "other") + ": your full streak calendar, league table, achievements and shop");
 		hub.addActionListener(e -> actions.openHub());
 		body.add(hub);
 		body.add(gap(6));
@@ -240,7 +256,7 @@ final class RewardsPanel extends PluginPanel
 		style(chipBox);
 		chipBox.addActionListener(e -> actions.chip(chipBox.isSelected()));
 		settingsBody.add(chipBox);
-		settingsBody.add(new Section((s, w) -> 13 * wrapped(SETTINGS_NOTE, small(), w, 4).size() + 4, (g, s, w) -> lines(g, wrapped(SETTINGS_NOTE, small(), w, 4), 0, 7, MUTED, small())));
+		settingsBody.add(new Section((s, w) -> LINE * wrapped(SETTINGS_NOTE, small(), w, 9).size() + 4, (g, s, w) -> lines(g, wrapped(SETTINGS_NOTE, small(), w, 9), 0, 7, MUTED, small())));
 		CasinoButton off = new CasinoButton("Turn Microbot Rewards off", CasinoButton.Style.FLAT, 22);
 		off.setToolTipText("Hides this panel and the Rewards card and sends nothing more. Turn it back on from the card under Microbot Cloud");
 		off.addActionListener(e -> actions.turnOff());
@@ -281,14 +297,13 @@ final class RewardsPanel extends PluginPanel
 		show(null);
 	}
 
-	static final String PENDING_HUMAN = "Check in to count it";
-
 	boolean wide()
 	{
 		return (getWidth() > 0 ? getWidth() : PluginPanel.PANEL_WIDTH) >= WIDE;
 	}
 
-	static final String SETTINGS_NOTE = "Celebrations play only in the focused client: small cards while a script runs, still cards when the game runs slowly. A click on the game skips one after a moment.";
+	static final String SETTINGS_NOTE = "Celebrations play only in the focused client: small cards while a script runs, still cards when the game runs slowly. Click a celebration to see the result, click again to close it; clicks next to it go to the game. "
+		+ CelebrationText.casino("celebrationsOff") + ".";
 
 	private void style(JCheckBox box)
 	{
@@ -406,7 +421,7 @@ final class RewardsPanel extends PluginPanel
 
 	static CasinoDraw.Text small()
 	{
-		return CasinoDraw.Text.of(9, 600, MUTED).left();
+		return CasinoDraw.Text.of(TEXT_MIN, 600, MUTED).left();
 	}
 
 	static List<String> wrapped(String text, CasinoDraw.Text t, int w, int max)
@@ -421,7 +436,7 @@ final class RewardsPanel extends PluginPanel
 		{
 			CasinoDraw.Text c = CasinoDraw.Text.of(t.size, t.weight, colour).left();
 			CasinoDraw.text(g, line, x, y, c);
-			y += t.size + 4;
+			y += LINE;
 		}
 	}
 
@@ -443,7 +458,7 @@ final class RewardsPanel extends PluginPanel
 		atlas.draw(g, bitKey(s, pose) + ".s", w - 14, 12, 1);
 		if (s == null)
 		{
-			CasinoDraw.text(g, "Loading your rewards...", 0, 30, CasinoDraw.Text.of(9, 600, MUTED).left());
+			CasinoDraw.text(g, "Loading your rewards...", 0, 30, small());
 		}
 	}
 
@@ -503,7 +518,7 @@ final class RewardsPanel extends PluginPanel
 		String name = s.handle == null ? "You" : s.handle;
 		CasinoDraw.Text nt = CasinoDraw.Text.of(10.5, 800, WHITE).left();
 		String title = CelebrationText.titleName(s.title);
-		double titleW = title == null ? 0 : Math.min(w - x - 60, CasinoDraw.measure(title, CasinoDraw.Text.of(9, 700, WHITE)) + 16);
+		double titleW = title == null ? 0 : Math.min(w - x - 60, CasinoDraw.measure(title, CasinoDraw.Text.of(TEXT_MIN, 700, WHITE)) + 16);
 		String shownName = CasinoDraw.fit(name, w - x - (title == null ? 0 : titleW + 6), nt);
 		double nw = CasinoDraw.text(g, shownName, x, 12, nt);
 		if (title != null && titleW > 24)
@@ -512,7 +527,7 @@ final class RewardsPanel extends PluginPanel
 			double tx = x + nw + 6;
 			atlas.nine(g, "chip.title." + kind, tx, 4, titleW, 17, 1);
 			Color col = "earned".equals(kind) ? new Color(0x2A0606) : "month".equals(kind) ? new Color(0x9CC8F0) : WHITE;
-			CasinoDraw.Text tt = CasinoDraw.Text.of(9, 700, col);
+			CasinoDraw.Text tt = CasinoDraw.Text.of(TEXT_MIN, 700, col);
 			CasinoDraw.text(g, CasinoDraw.fit(title, titleW - 12, tt), tx + titleW / 2, 12.5, tt);
 		}
 	}
@@ -545,27 +560,33 @@ final class RewardsPanel extends PluginPanel
 		atlas.draw(g, "glow.ember", 28, 36, 1.4, .3, 0, 1, 1, true);
 		atlas.draw(g, "flame." + tier, 26, 33 + 22 * (1 - flicker), 44 / 96.0, 1, 0, 1, flicker, false);
 		String streak = String.valueOf(Math.max(0, s.streak));
-		double tile = streak.length() >= 3 ? 19 : 23;
-		CasinoDraw.flaps(g, 85, 25, streak, tile, 1);
-		atlas.draw(g, "word.DAY_STREAK", 85, 55, .44);
 		boolean narrow = w < NARROW;
+		double tile = streak.length() >= 3 ? 19 : narrow ? 20 : 23;
+		double fx = narrow ? 80 : 85;
+		CasinoDraw.flaps(g, fx, 25, streak, tile, 1);
+		atlas.draw(g, "word.DAY_STREAK", fx, 55, narrow ? .4 : .44);
 		double rx = w - (narrow ? 6 : 8);
-		CasinoDraw.text(g, "Best " + Math.max(s.longest, s.streak), rx, narrow ? 15 : 14, CasinoDraw.Text.of(narrow ? 9 : 9.5, 700, TEXT).right());
-		String tierAt = s.nextMilestone == null ? null : CelebrationText.pretty(CasinoScene.milestoneTier(s.nextMilestone));
-		String next = s.nextMilestone == null ? null : narrow ? tierAt + " at " + s.nextMilestone : tierAt + " chest";
+		CasinoDraw.Text rt = CasinoDraw.Text.of(TEXT_MIN, 600, J_MUTED).right();
+		double upper = rx - (narrow ? 106 : 112);
+		double lower = rx - (narrow ? 150 : 132);
+		CasinoDraw.text(g, "Best " + Math.max(s.longest, s.streak), rx, 12, CasinoDraw.Text.of(TEXT_MIN, 700, TEXT).right());
+		String next = CelebrationText.milestoneTiny(s.nextMilestone);
+		if (next == null && s.nextMilestone != null)
+		{
+			next = "Next: day " + s.nextMilestone;
+		}
 		if (next != null)
 		{
-			CasinoDraw.text(g, next, rx, narrow ? 29 : 28, CasinoDraw.Text.of(narrow ? 8.5 : 9, 600, J_MUTED).right());
-			if (!narrow)
-			{
-				CasinoDraw.text(g, "at day " + s.nextMilestone, rx, 40, CasinoDraw.Text.of(9, 600, J_MUTED).right());
-			}
+			CasinoDraw.text(g, CasinoDraw.fit(next, upper, rt), rx, 25, rt);
 		}
-		int slots = Math.min(5, Math.max(0, s.maxFreezes));
-		for (int i = 0; i < slots; i++)
+		String freezes = CelebrationText.freezeShort(s);
+		CasinoDraw.Text ft = CasinoDraw.Text.of(TEXT_MIN, 700, s.freezes > 0 ? CasinoDraw.ICE : J_MUTED).right();
+		double fw = CasinoDraw.text(g, freezes, rx, 38, ft);
+		atlas.draw(g, s.freezes > 0 ? "icon.snowflake" : "icon.snowflake.ink", rx - fw - 7, 37.5, .5, s.freezes > 0 ? 1 : .4);
+		CasinoDraw.Text tl = CasinoDraw.Text.of(TEXT_MIN, s.atRisk ? 700 : 600, s.atRisk ? AT_RISK : J_MUTED).right();
+		if (CasinoDraw.measure(todayLine(s), tl) <= lower)
 		{
-			double cx = rx - 5 - (slots - 1 - i) * 12;
-			atlas.draw(g, i < s.freezes ? "icon.snowflake" : "icon.snowflake.ink", cx, 54, .62, i < s.freezes ? 1 : .35);
+			CasinoDraw.text(g, todayLine(s), rx, 52, tl);
 		}
 	}
 
@@ -575,71 +596,66 @@ final class RewardsPanel extends PluginPanel
 		{
 			return 0;
 		}
-		int h = 45 + 12 * goalNoteLines(s, w).size();
-		if (!s.boosts.isEmpty())
-		{
-			h += 13;
-		}
-		h += 12 * breakdown(s, w).size();
-		if (reminderNote != null)
-		{
-			h += 16;
-		}
-		return h;
+		return goalBoxHeight(s, w) + (reminderNote != null ? 16 : 0);
+	}
+
+	static int goalBoxHeight(RewardsState s, int w)
+	{
+		return 45 + LINE * goalNoteLines(s, w).size() + (s.boosts.isEmpty() ? 0 : LINE) + LINE * breakdownLines(s, w).size() + 4;
 	}
 
 	static CasinoDraw.Text goalNoteText(RewardsState s)
 	{
 		boolean warn = s.atRisk || s.goalMet && !s.humanSeen;
-		return CasinoDraw.Text.of(9, warn ? 700 : 600, warn ? AT_RISK : J_MUTED).left();
+		return CasinoDraw.Text.of(TEXT_MIN, warn ? 700 : 600, warn ? AT_RISK : !s.humanSeen ? SPARK_GOLD : J_MUTED).left();
 	}
 
 	static List<String> goalNoteLines(RewardsState s, int w)
 	{
-		String note = s.goalMet && s.humanSeen ? "Goal wheel: +1 streak day" : goalNote(s);
-		return CasinoDraw.wrap(note, w - 56 - 6, goalNoteText(s), 2);
+		String note = s.goalMet && s.humanSeen ? "Goal met \u00B7 " + CelebrationText.casino("goalWheel") + " for your streak" : goalNote(s);
+		return CasinoDraw.wrap(note, w - 56 - 6, goalNoteText(s), 3);
 	}
 
-	List<String> breakdown(RewardsState s, int w)
+	static List<String> breakdownLines(RewardsState s, int w)
 	{
 		List<String> out = new ArrayList<>();
-		CasinoDraw.Text t = small();
-		String from = sourceLine(s.bySource);
+		if (w < BREAKDOWN_MIN)
+		{
+			return out;
+		}
+		String from = CelebrationText.sourceLine(s.bySource);
 		if (from != null)
 		{
-			out.addAll(CasinoDraw.wrap(from, w - 16, t, 2));
+			out.addAll(CasinoDraw.wrap("Today: " + from, w - 16, small(), 2));
 		}
-		String caps = capsLine(s.capsLeft);
-		if (caps != null)
+		for (String cap : CelebrationText.capLines(s.capsLeft))
 		{
-			out.add(CasinoDraw.fit(caps, w - 16, t));
+			out.add(CasinoDraw.fit(cap, w - 16, small()));
 		}
 		return out;
 	}
 
-	static String sourceLine(Map<String, Integer> bySource)
+	static String breakdown(RewardsState s)
 	{
-		StringBuilder b = new StringBuilder();
-		String[][] names = {{"loader", "Loader"}, {"client", "Client"}, {"emulator", "Emulator"}, {"dashboard", "Dashboard"}, {"automation", "Scripts"}, {"system", "Bonus"}};
-		for (String[] n : names)
+		List<String> lines = new ArrayList<>();
+		String from = CelebrationText.sourceLine(s.bySource);
+		if (from != null)
 		{
-			Integer v = bySource.get(n[0]);
-			if (v != null && v > 0)
-			{
-				b.append(b.length() == 0 ? "Today: " : " · ").append(n[1]).append(' ').append(v);
-			}
+			lines.add("Today: " + from);
 		}
-		return b.length() == 0 ? null : b.toString();
-	}
-
-	static String capsLine(Map<String, Integer> capsLeft)
-	{
-		Integer bots = capsLeft.get("automation");
-		if (bots == null)
+		List<String> caps = CelebrationText.capLines(s.capsLeft);
+		if (!caps.isEmpty())
 		{
-			return null;
+			lines.add(CelebrationText.casino("capsTitle"));
+			lines.addAll(caps);
 		}
-		return bots <= 0 ? "Script Sparks are maxed for today" : "Scripts can earn " + bots + " more Sparks today";
+		lines.add(CelebrationText.casino("botsNote"));
+		StringBuilder b = new StringBuilder(TOOLTIP);
+		for (int i = 0; i < lines.size(); i++)
+		{
+			b.append(i == 0 ? "" : "<br>").append(lines.get(i).replace("&", "&amp;").replace("<", "&lt;"));
+		}
+		return b.append("</html>").toString();
 	}
 
 	private void paintGoal(Graphics2D g, RewardsState s, int w)
@@ -651,41 +667,42 @@ final class RewardsPanel extends PluginPanel
 		int y = 0;
 		if (reminderNote != null)
 		{
-			CasinoDraw.text(g, CasinoDraw.fit(reminderNote, w, small()), 0, 6, CasinoDraw.Text.of(9, 700, reminderNoteColour).left());
+			CasinoDraw.text(g, CasinoDraw.fit(reminderNote, w, small()), 0, 6, CasinoDraw.Text.of(TEXT_MIN, 700, reminderNoteColour).left());
 			y += 16;
 		}
-		int h = goalHeight(s, w) - y;
+		int h = goalBoxHeight(s, w);
 		CasinoDraw.panelBox(g, 0, y, w, h);
 		double frac = s.goal <= 0 ? 0 : Math.min(1, s.todaySparks / (double) s.goal);
 		double t = seconds();
-		CasinoDraw.goalRing(g, 28, y + 29, 17, frac, t, 12, s.goalMet, s.goalMet ? "chase" : "chase");
+		CasinoDraw.goalRing(g, 28, y + 29, 17, frac, t, 12, s.goalMet, "chase");
 		String number = String.valueOf(s.todaySparks);
 		CasinoDraw.goldText(g, number, 28, y + 30, number.length() >= 3 ? 10 : 12, false, 0);
 		double tx = 56;
 		double tw = w - tx - 6;
 		CasinoDraw.Text head = CasinoDraw.Text.of(11, 800, WHITE).left();
 		CasinoDraw.text(g, CasinoDraw.fit(s.goalMet ? "Daily goal met" : "Daily goal", tw, head), tx, y + 16, head);
-		CasinoDraw.text(g, s.todaySparks + " / " + s.goal + " Sparks", tx, y + 31, CasinoDraw.Text.of(9.5, 700, GOLD).left());
+		CasinoDraw.text(g, s.todaySparks + " / " + s.goal + " " + CelebrationText.casino("sparksUnit"), tx, y + 31, CasinoDraw.Text.of(TEXT_MIN, 700, GOLD).left());
 		CasinoDraw.Text nt = goalNoteText(s);
 		int ly = y + 45;
 		for (String line : goalNoteLines(s, w))
 		{
 			CasinoDraw.text(g, line, tx, ly, nt);
-			ly += 12;
+			ly += LINE;
 		}
-		ly += 1;
 		if (!s.boosts.isEmpty())
 		{
 			RewardsState.Boost boost = s.boosts.get(0);
-			String left = boost.endsAt == null || s.serverNow == null ? "" : " · " + Math.max(1, Duration.between(s.serverNow, boost.endsAt).toMinutes()) + " min left";
-			atlas.draw(g, "spark.s", 14, ly + 2, .55);
-			CasinoDraw.text(g, "2x Sparks" + left, 24, ly + 2, CasinoDraw.Text.of(9, 800, SUCCESS).left());
-			ly += 13;
+			long mins = boost.endsAt == null || s.serverNow == null ? 0 : (Math.max(0, Duration.between(s.serverNow, boost.endsAt).getSeconds()) + 59) / 60;
+			String line = mins <= 0 ? CelebrationText.casino("boostTitle") : CelebrationText.casino("boostTitle") + " \u00B7 " + mins + " min left";
+			atlas.draw(g, "spark.s", 14, ly, .55);
+			CasinoDraw.Text bt = CasinoDraw.Text.of(TEXT_MIN, 800, SUCCESS).left();
+			CasinoDraw.text(g, CasinoDraw.fit(line, w - 30, bt), 24, ly, bt);
+			ly += LINE;
 		}
-		for (String line : breakdown(s, w))
+		for (String line : breakdownLines(s, w))
 		{
-			CasinoDraw.text(g, line, 8, ly + 1, small());
-			ly += 12;
+			CasinoDraw.text(g, line, 8, ly, small());
+			ly += LINE;
 		}
 	}
 
@@ -697,19 +714,50 @@ final class RewardsPanel extends PluginPanel
 		}
 		if (s.quests.isEmpty())
 		{
-			return 15 + 13 * 2 + 6;
+			return 15 + LINE * 2 + 6;
 		}
 		int h = 15;
 		for (RewardsState.Quest q : s.quests)
 		{
 			h += questRow(q, w) + 4;
 		}
-		return h + 4;
+		return h + 4 + LINE * pendingLines(s, w).size();
 	}
 
 	int questRow(RewardsState.Quest q, int w)
 	{
-		return QUEST_ROW + (titleLines(q, w).size() > 1 ? 11 : 0) + (q.pendingHuman && !q.done ? 11 : 0);
+		return QUEST_ROW + (titleLines(q, w).size() > 1 ? 11 : 0);
+	}
+
+	static List<String> pendingLines(RewardsState s, int w)
+	{
+		String line = pendingLine(s);
+		return line == null ? new ArrayList<>() : CasinoDraw.wrap(line, w, pendingText(), 4);
+	}
+
+	static CasinoDraw.Text pendingText()
+	{
+		return CasinoDraw.Text.of(TEXT_MIN, 700, SPARK_GOLD).left();
+	}
+
+	static String pendingLine(RewardsState s)
+	{
+		RewardsState.Quest only = null;
+		int n = 0;
+		for (RewardsState.Quest q : s.quests)
+		{
+			if (q.pendingHuman && !q.done)
+			{
+				only = q;
+				n++;
+			}
+		}
+		if (n == 0)
+		{
+			return null;
+		}
+		String lead = n == 1 ? (only.title == null ? CelebrationText.pretty(only.key) : only.title) + " is waiting for you. " : "";
+		return lead + CelebrationText.selfHint();
 	}
 
 	static String questStatus(RewardsState.Quest q)
@@ -718,12 +766,12 @@ final class RewardsPanel extends PluginPanel
 		{
 			return q.chestTier != null && !q.chestOpened ? "Chest ready" : "Done";
 		}
-		return q.pendingHuman ? q.progress + " / " + q.target + " · check in or switch a script on yourself" : q.progress + " / " + q.target;
+		return q.pendingHuman ? q.progress + " / " + q.target + " \u00B7 " + CelebrationText.casino("selfHintTitle") : q.progress + " / " + q.target;
 	}
 
 	static CasinoDraw.Text questTitleText(boolean done)
 	{
-		return CasinoDraw.Text.of(9.6, 700, done ? WHITE : TEXT).left();
+		return CasinoDraw.Text.of(TEXT_MIN, 700, done ? WHITE : TEXT).left();
 	}
 
 	List<String> titleLines(RewardsState.Quest q, int w)
@@ -793,6 +841,12 @@ final class RewardsPanel extends PluginPanel
 			questRow(g, 0, y, w, h, q);
 			y += h + 4;
 		}
+		y += 6;
+		for (String line : pendingLines(s, w))
+		{
+			CasinoDraw.text(g, line, 0, y, pendingText());
+			y += LINE;
+		}
 	}
 
 	private void questRow(Graphics2D g, double x, double y, double w, double h, RewardsState.Quest q)
@@ -806,7 +860,7 @@ final class RewardsPanel extends PluginPanel
 			g.fill(CasinoDraw.rr(x, y, w, h, 4));
 		}
 		g.setStroke(new BasicStroke(1f));
-		g.setColor(done ? CasinoDraw.alpha(GOLD, .65) : q.pendingHuman ? CasinoDraw.alpha(AT_RISK, .5) : CasinoDraw.CARD_EDGE);
+		g.setColor(done ? CasinoDraw.alpha(GOLD, .65) : q.pendingHuman ? CasinoDraw.alpha(SPARK_GOLD, .5) : CasinoDraw.CARD_EDGE);
 		g.draw(CasinoDraw.rr(x + .5, y + .5, w - 1, h - 1, 4));
 		double rh = QUEST_ROW;
 		double r = rh * .29;
@@ -824,17 +878,12 @@ final class RewardsPanel extends PluginPanel
 			ty += 11;
 		}
 		double rw = 24;
-		double bw = w - (tx - x) - rw - 32;
+		String value = Math.min(q.progress, Math.max(q.target, q.progress)) + "/" + q.target;
+		CasinoDraw.Text vt = CasinoDraw.Text.of(TEXT_MIN, 800, done ? GOLD : q.pendingHuman ? SPARK_GOLD : FADED).left();
+		double bw = w - (tx - x) - rw - 14 - CasinoDraw.measure(value, vt);
 		double by = ty - 11 + rh * .29;
 		CasinoDraw.progressBar(g, tx, by, bw, 4, q.target <= 0 ? 0 : q.progress / (double) q.target, false);
-		String value = Math.min(q.progress, Math.max(q.target, q.progress)) + "/" + q.target;
-		CasinoDraw.Text vt = CasinoDraw.Text.of(7.9, 800, done ? GOLD : FADED).left();
-		CasinoDraw.text(g, CasinoDraw.fit(value, 30, vt), tx + bw + 4, by + 2.5, vt);
-		if (q.pendingHuman && !done)
-		{
-			CasinoDraw.Text pt = CasinoDraw.Text.of(8.5, 700, AT_RISK).left();
-			CasinoDraw.text(g, CasinoDraw.fit(PENDING_HUMAN, w - (tx - x) - 6, pt), tx, by + 12, pt);
-		}
+		CasinoDraw.text(g, value, tx + bw + 4, by + 2.5, vt);
 		if (q.chestTier != null)
 		{
 			String tier = CasinoScene.validTier(q.chestTier);
@@ -851,19 +900,19 @@ final class RewardsPanel extends PluginPanel
 
 	private int repairHeight(RewardsState s, int w)
 	{
-		return s == null || s.repair == null ? 0 : 13 * repairLines(s, w).size() + 26;
+		return s == null || s.repair == null ? 0 : LINE * repairLines(s, w).size() + 26;
 	}
 
 	private List<String> repairLines(RewardsState s, int w)
 	{
 		List<String> out = new ArrayList<>();
-		CasinoDraw.Text t = CasinoDraw.Text.of(9, 600, TEXT).left();
-		String until = s.repair.until == null ? "" : " before " + TIME.format(LocalDateTime.ofInstant(s.repair.until, ZoneId.systemDefault()));
-		out.addAll(CasinoDraw.wrap("Your " + s.repair.lostStreak + "-day streak broke. Bring it back" + until + ".", w - 16, t, 2));
+		CasinoDraw.Text t = CasinoDraw.Text.of(TEXT_MIN, 600, TEXT).left();
+		String until = s.repair.until == null ? "" : " " + CelebrationText.repairDeadline(s.repair.until) + ".";
+		out.addAll(CasinoDraw.wrap(CelebrationText.casino("streakLost", "n", String.valueOf(s.repair.lostStreak)) + "." + until, w - 16, t, 3));
 		String earn = earnBack(s.repair);
 		if (!earn.isEmpty())
 		{
-			out.addAll(CasinoDraw.wrap(earn, w - 16, t, 3));
+			out.addAll(CasinoDraw.wrap(earn, w - 16, t, 5));
 		}
 		return out;
 	}
@@ -874,8 +923,8 @@ final class RewardsPanel extends PluginPanel
 		{
 			return "";
 		}
-		return "Or earn it back free: meet your goal and finish all 3 quests in one day (goal " + (repair.earnBackGoalMet ? "met" : "to do") + ", quests "
-			+ Math.min(3, repair.earnBackQuestsDone) + "/3).";
+		return CelebrationText.casino("earnBackHow") + " \u00B7 goal " + (repair.earnBackGoalMet ? "met" : "to do") + ", quests "
+			+ Math.min(3, repair.earnBackQuestsDone) + "/3";
 	}
 
 	private void paintRepair(Graphics2D g, RewardsState s, int w)
@@ -893,8 +942,8 @@ final class RewardsPanel extends PluginPanel
 		double y = 26;
 		for (String line : repairLines(s, w))
 		{
-			CasinoDraw.text(g, line, 8, y, CasinoDraw.Text.of(9, 600, TEXT).left());
-			y += 13;
+			CasinoDraw.text(g, line, 8, y, CasinoDraw.Text.of(TEXT_MIN, 600, TEXT).left());
+			y += LINE;
 		}
 	}
 
@@ -905,7 +954,36 @@ final class RewardsPanel extends PluginPanel
 			return 0;
 		}
 		List<RewardsState.Member> rows = boardRows(s);
-		return 40 + 12 * leagueLines(s, w).size() + (rows.isEmpty() ? 0 : 18 * rows.size() + 6);
+		return 40 + LINE * leagueLines(s, w).size() + (rows.isEmpty() ? 0 : 20 * rows.size() + 6) + (hasPacer(rows) ? LINE * pacerLines(w).size() + 4 : 0);
+	}
+
+	static boolean hasPacer(List<RewardsState.Member> rows)
+	{
+		for (RewardsState.Member m : rows)
+		{
+			if (m.pacer)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	static List<String> pacerLines(int w)
+	{
+		return CasinoDraw.wrap(CelebrationText.casino("pacerExplainer"), w - 16, small(), 2);
+	}
+
+	static String pacerTooltip(List<RewardsState.Member> rows)
+	{
+		for (RewardsState.Member m : rows)
+		{
+			if (m.pacer)
+			{
+				return m.pacerLabel != null ? m.pacerLabel : CelebrationText.casino("pacerTooltip");
+			}
+		}
+		return null;
 	}
 
 	List<String> leagueLines(RewardsState s, int w)
@@ -919,12 +997,12 @@ final class RewardsPanel extends PluginPanel
 		CasinoDraw.Text t = small();
 		if (!l.ranked)
 		{
-			out.addAll(CasinoDraw.wrap("Earn Sparks yourself this week to be ranked.", w - 16, t, 2));
+			out.addAll(CasinoDraw.wrap(CelebrationText.casino("unrankedHint"), w - 16, t, 2));
 			return out;
 		}
 		if ("combined".equals(l.board) && l.promotionLine != null)
 		{
-			out.add("Promotion line: " + l.promotionLine + " · you " + l.sparks);
+			out.addAll(CasinoDraw.wrap(CelebrationText.casino("promotionLine", "n", String.valueOf(l.promotionLine), "mine", String.valueOf(l.sparks)), w - 16, small(), 2));
 		}
 		if (l.season != null)
 		{
@@ -938,7 +1016,7 @@ final class RewardsPanel extends PluginPanel
 		return out;
 	}
 
-	List<RewardsState.Member> boardRows(RewardsState s)
+	static List<RewardsState.Member> boardRows(RewardsState s)
 	{
 		List<RewardsState.Member> rows = new ArrayList<>();
 		if (s.league == null || !s.league.ranked)
@@ -989,7 +1067,7 @@ final class RewardsPanel extends PluginPanel
 		{
 			atlas.draw(g, "badge.bronze.s", 18, 19, .95, .45);
 			CasinoDraw.text(g, "League", 36, 14, CasinoDraw.Text.of(10.5, 800, WHITE).left());
-			CasinoDraw.Text t = CasinoDraw.Text.of(8.5, 600, J_MUTED).left();
+			CasinoDraw.Text t = CasinoDraw.Text.of(TEXT_MIN, 600, J_MUTED).left();
 			CasinoDraw.text(g, CasinoDraw.fit("Leagues start with your first Sparks this week", w - 42, t), 36, 28, t);
 			return;
 		}
@@ -1008,7 +1086,7 @@ final class RewardsPanel extends PluginPanel
 			{
 				atlas.draw(g, up ? "arrow.up" : "arrow.down", 41, 28, .5);
 			}
-			CasinoDraw.text(g, zone(l.zone), up || down ? 49 : 36, 28.5, CasinoDraw.Text.of(9, 800, up ? GOLD : down ? RED_TEXT : FADED).left());
+			CasinoDraw.text(g, zone(l.zone), up || down ? 49 : 36, 28.5, CasinoDraw.Text.of(TEXT_MIN, 800, up ? GOLD : down ? RED_TEXT : FADED).left());
 		}
 		atlas.draw(g, "spark.s", w - 8 - sw - 8, 20, .7);
 		CasinoDraw.text(g, sparks, w - 8, 20.5, st);
@@ -1016,7 +1094,7 @@ final class RewardsPanel extends PluginPanel
 		for (String line : leagueLines(s, w))
 		{
 			CasinoDraw.text(g, CasinoDraw.fit(line, w - 16, small()), 8, y + 1, small());
-			y += 12;
+			y += LINE;
 		}
 		List<RewardsState.Member> rows = boardRows(s);
 		if (!rows.isEmpty())
@@ -1024,8 +1102,17 @@ final class RewardsPanel extends PluginPanel
 			y += 4;
 			for (RewardsState.Member m : rows)
 			{
-				CasinoDraw.rankRow(g, 6, y + 7, w - 12, m.rank, m.me ? "You" : m.name, m.sparks, m.me, 9);
-				y += 18;
+				CasinoDraw.rankRow(g, 6, y + 8, w - 12, m.rank, m.me ? "You" : m.name, m.sparks, m.me, m.pacer, 10);
+				y += 20;
+			}
+		}
+		if (hasPacer(rows))
+		{
+			y += 6;
+			for (String line : pacerLines(w))
+			{
+				CasinoDraw.text(g, line, 8, y, small());
+				y += LINE;
 			}
 		}
 	}
@@ -1044,46 +1131,55 @@ final class RewardsPanel extends PluginPanel
 		CasinoDraw.panelBox(g, 0, 0, w, 44);
 		atlas.draw(g, "glow.cyan", 20, 22, .7, .3, 0, 1, 1, true);
 		atlas.draw(g, "prism", 20, 22, .68);
-		CasinoDraw.text(g, "Prisms", 38, 15, CasinoDraw.Text.of(9.5, 700, FADED).left());
-		CasinoDraw.text(g, "free currency", 38, 29, CasinoDraw.Text.of(8.5, 600, J_MUTED).left());
 		int digits = Math.max(3, String.valueOf(Math.max(0, s.prisms)).length());
 		double cw = digits > 5 ? 12 : 15;
 		double ow = CasinoDraw.odoWidth(digits, cw);
+		CasinoDraw.text(g, "Prisms", 38, 13, CasinoDraw.Text.of(TEXT_MIN, 700, FADED).left());
+		List<String> sub = CasinoDraw.wrap(CelebrationText.casino("walletSub"), w - 46 - ow - 12, small(), 2);
+		for (int i = 0; i < sub.size(); i++)
+		{
+			CasinoDraw.text(g, sub.get(i), 38, 25 + i * 11, small());
+		}
 		CasinoDraw.odo(g, w - 8 - ow / 2, 22, s.prisms, cw, digits);
 	}
 
 	private int nextHeight(RewardsState s, int w)
 	{
-		return s == null || s.nextUp == null ? 0 : 13 * CasinoDraw.wrap("Next up: " + s.nextUp.label, w, small(), 2).size() + 6;
+		return !showNextUp(s) ? 0 : LINE * CasinoDraw.wrap("Next up: " + s.nextUp.label, w, small(), 2).size() + 6;
+	}
+
+	static boolean showNextUp(RewardsState s)
+	{
+		return s != null && s.nextUp != null && !"goal".equals(s.nextUp.kind);
 	}
 
 	private void paintNext(Graphics2D g, RewardsState s, int w)
 	{
-		if (s == null || s.nextUp == null)
+		if (!showNextUp(s))
 		{
 			return;
 		}
-		List<String> wrapped = CasinoDraw.wrap("Next up: " + s.nextUp.label, w, CasinoDraw.Text.of(9, 600, FADED).left(), 2);
+		List<String> wrapped = CasinoDraw.wrap("Next up: " + s.nextUp.label, w, CasinoDraw.Text.of(TEXT_MIN, 600, FADED).left(), 2);
 		double y = 6;
 		for (int i = 0; i < wrapped.size(); i++)
 		{
 			String line = wrapped.get(i);
 			if (i == 0 && line.startsWith("Next up:"))
 			{
-				double lw = CasinoDraw.text(g, "Next up:", 0, y, CasinoDraw.Text.of(9, 800, GOLD).left());
-				CasinoDraw.text(g, line.substring("Next up:".length()), lw, y, CasinoDraw.Text.of(9, 600, FADED).left());
+				double lw = CasinoDraw.text(g, "Next up:", 0, y, CasinoDraw.Text.of(TEXT_MIN, 800, GOLD).left());
+				CasinoDraw.text(g, line.substring("Next up:".length()), lw, y, CasinoDraw.Text.of(TEXT_MIN, 600, FADED).left());
 			}
 			else
 			{
-				CasinoDraw.text(g, line, 0, y, CasinoDraw.Text.of(9, 600, FADED).left());
+				CasinoDraw.text(g, line, 0, y, CasinoDraw.Text.of(TEXT_MIN, 600, FADED).left());
 			}
-			y += 13;
+			y += LINE;
 		}
 	}
 
 	private int communityHeight(RewardsState s, int w)
 	{
-		return s == null || s.community == null ? 0 : 50 + (communityNote(s) == null ? 0 : 12) + 4;
+		return s == null || s.community == null ? 0 : 50 + (communityNote(s) == null ? 0 : LINE) + 4;
 	}
 
 	String communityNote(RewardsState s)
@@ -1095,7 +1191,7 @@ final class RewardsPanel extends PluginPanel
 		}
 		if (f.used)
 		{
-			return "You fuelled the bar this week (+" + f.sparks + ")";
+			return CelebrationText.casino("fuelDone", "sparks", String.valueOf(f.sparks));
 		}
 		return s.prisms < f.price ? "Fuel costs " + f.price + " Prisms" : null;
 	}
@@ -1109,12 +1205,13 @@ final class RewardsPanel extends PluginPanel
 		RewardsState.Community c = s.community;
 		int h = communityHeight(s, w) - 4;
 		CasinoDraw.panelBox(g, 0, 0, w, h);
-		CasinoDraw.text(g, "Community quest", 8, 11, CasinoDraw.Text.of(10, 800, WHITE).left());
-		CasinoDraw.text(g, c.sparks + " / " + c.target, w - 8, 11, CasinoDraw.Text.of(9, 800, SPARK_GOLD).right());
+		CasinoDraw.text(g, CelebrationText.casino("communityName"), 8, 11, CasinoDraw.Text.of(TEXT_MIN, 800, WHITE).left());
+		CasinoDraw.text(g, c.sparks + " / " + c.target, w - 8, 11, CasinoDraw.Text.of(TEXT_MIN, 800, SPARK_GOLD).right());
 		CasinoDraw.progressBar(g, 8, 20, w - 16, 5, c.target <= 0 ? 0 : c.sparks / (double) c.target, true);
 		String who = c.participants == 1 ? "1 player" : c.participants + " players";
-		String line = c.reached ? "Reached! " + CelebrationText.pretty(c.chestTier) + " chest for everyone in it" : who + " · " + CelebrationText.pretty(c.chestTier) + " chest if reached";
-		CasinoDraw.Text lt = CasinoDraw.Text.of(9, c.reached ? 800 : 600, c.reached ? SUCCESS : J_MUTED).left();
+		String chestName = CelebrationText.casino("chestTitle", "Tier", CelebrationText.pretty(c.chestTier));
+		String line = c.reached ? "Reached! " + chestName + " for everyone in it" : who + " \u00B7 " + chestName + " if reached";
+		CasinoDraw.Text lt = CasinoDraw.Text.of(TEXT_MIN, c.reached ? 800 : 600, c.reached ? SUCCESS : J_MUTED).left();
 		CasinoDraw.text(g, CasinoDraw.fit(line, w - 16, lt), 8, 36, lt);
 		String note = communityNote(s);
 		if (note != null)
@@ -1138,10 +1235,10 @@ final class RewardsPanel extends PluginPanel
 		String key = m.key != null && atlas.has("month." + m.key) ? m.key : CelebrationText.BADGES[Math.max(0, Math.min(11, CelebrationText.monthIndex(m.month)))];
 		atlas.draw(g, "month." + key, 11, 12, .2, m.done ? 1 : .6);
 		String done = m.done ? "Done" : null;
-		CasinoDraw.Text dt = CasinoDraw.Text.of(9, 800, SUCCESS).right();
+		CasinoDraw.Text dt = CasinoDraw.Text.of(TEXT_MIN, 800, SUCCESS).right();
 		double dw = done == null ? 0 : CasinoDraw.measure(done, dt) + 6;
 		String line = CelebrationText.pretty(m.key) + " challenge: " + m.progress + " / " + m.target;
-		CasinoDraw.Text lt = CasinoDraw.Text.of(9, 700, TEXT).left();
+		CasinoDraw.Text lt = CasinoDraw.Text.of(TEXT_MIN, 700, TEXT).left();
 		CasinoDraw.text(g, CasinoDraw.fit(line, w - 26 - dw, lt), 26, 12, lt);
 		if (done != null)
 		{
@@ -1151,8 +1248,8 @@ final class RewardsPanel extends PluginPanel
 
 	private int statusHeight(RewardsState s, int w)
 	{
-		int n = CasinoDraw.wrap((chestNote + " " + statusText).trim(), w, small(), 3).size();
-		return (chestNote.isEmpty() && statusText.isEmpty() ? 0 : 13 * n + 2) + (dashboardNote.isEmpty() ? 0 : 13 * CasinoDraw.wrap(dashboardNote, w, small(), 2).size());
+		int n = CasinoDraw.wrap((chestNote + " " + statusText).trim(), w, small(), 4).size();
+		return (chestNote.isEmpty() && statusText.isEmpty() ? 0 : LINE * n + 2) + (dashboardNote.isEmpty() ? 0 : LINE * CasinoDraw.wrap(dashboardNote, w, small(), 2).size());
 	}
 
 	private void paintStatus(Graphics2D g, RewardsState s, int w)
@@ -1160,9 +1257,9 @@ final class RewardsPanel extends PluginPanel
 		double y = 6;
 		if (!chestNote.isEmpty() || !statusText.isEmpty())
 		{
-			List<String> wrapped = CasinoDraw.wrap((chestNote + " " + statusText).trim(), w, small(), 3);
+			List<String> wrapped = CasinoDraw.wrap((chestNote + " " + statusText).trim(), w, small(), 4);
 			lines(g, wrapped, 0, y, J_MUTED, small());
-			y += 13 * wrapped.size() + 2;
+			y += LINE * wrapped.size() + 2;
 		}
 		if (!dashboardNote.isEmpty())
 		{
@@ -1311,7 +1408,7 @@ final class RewardsPanel extends PluginPanel
 		{
 			if (reminderOnWanted)
 			{
-				reminderNote = "Reminder on";
+				reminderNote = CelebrationText.casino("reminderOn", "time", CelebrationText.reminderTime());
 				reminderNoteColour = SUCCESS;
 				reminderDone.restart();
 			}
@@ -1379,18 +1476,20 @@ final class RewardsPanel extends PluginPanel
 		}
 		RewardsState.Chest chest = s == null ? null : s.firstChest();
 		openChest.setVisible(chest != null);
+		oddsButton.setVisible(s != null);
 		if (chest != null)
 		{
-			openChest.setText("Open chest");
-			openChest.setToolTipText(CelebrationText.pretty(chest.tier) + " chest" + (s.chests.size() > 1 ? ", " + s.chests.size() + " waiting" : "")
-				+ ". While a script runs you get a short note instead of the reveal");
+			String name = chestName(chest);
+			openChest.setText(chest.welcome ? "Open " + name : CelebrationText.casino("openChest"));
+			openChest.setToolTipText(name + (s.chests.size() > 1 ? ", " + s.chests.size() + " waiting" : "")
+				+ ". " + CelebrationText.freeLine() + ". While a script runs you get a short note instead of the reveal");
 			openChest.icon("chest." + CasinoScene.validTier(chest.tier) + ".s");
 			openChest.count(String.valueOf(s.chests.size()));
 		}
 		repair.setVisible(s != null && s.repair != null);
 		if (s != null && s.repair != null)
 		{
-			repair.setText("Repair · " + s.repair.costPrisms + " Prisms");
+			repair.setText(CelebrationText.casino("repairButton", "price", String.valueOf(s.repair.costPrisms)));
 			repair.icon("prism.s");
 			repair.setEnabled(s.prisms >= s.repair.costPrisms);
 			repair.setToolTipText(s.prisms >= s.repair.costPrisms ? null : "You have " + s.prisms + " Prisms" + (s.repair.earnBackAvailable ? ". Meeting your goal and all 3 quests in one day also brings it back" : ""));
@@ -1400,18 +1499,150 @@ final class RewardsPanel extends PluginPanel
 		fuel.setVisible(f != null && !fuelled);
 		if (f != null && !fuelled)
 		{
-			fuel.setText(fuelArmed ? "Click again to spend " + f.price + " Prisms" : "Add " + f.sparks + " to the community bar");
+			fuel.setText(fuelArmed ? "Click again to spend " + f.price + " Prisms" : fuelLabel(f));
 			fuel.setEnabled(!fueling && s.prisms >= f.price);
-			fuel.setToolTipText("Adds " + f.sparks + " Sparks to this week's community bar, once a week. Your own league and goal Sparks don't change");
+			fuel.setToolTipText(CelebrationText.casino("fuelTooltip", "price", String.valueOf(f.price), "sparks", String.valueOf(f.sparks)));
 		}
 		dashboardNote = dashboardNote(s, (RewardsConfig.Celebrations) celebrationsBox.getSelectedItem());
-		for (Section section : new Section[]{header, identity, streakCard, goal, quests, repairCard, league, prismsCard, nextUp, community, monthly, status})
+		goal.setToolTipText(s == null ? null : breakdown(s));
+		streakCard.setToolTipText(s == null ? null : streakTooltip(s));
+		league.setToolTipText(s == null ? null : pacerTooltip(boardRows(s)));
+		for (Section section : new Section[]{header, identity, streakCard, goal, quests, repairCard, league, prismsCard, nextUp, community, monthly, oddsSection, status})
 		{
 			section.refresh();
 		}
 		revalidate();
 		repaint();
 		wake();
+	}
+
+	static String chestName(RewardsState.Chest chest)
+	{
+		return chest.welcome ? CelebrationText.casino("welcomeChest") : CelebrationText.casino("chestTitle", "Tier", CelebrationText.pretty(chest.tier));
+	}
+
+	static String fuelLabel(RewardsState.Fuel f)
+	{
+		return CelebrationText.casino("fuelButton", "sparks", String.valueOf(f.sparks), "price", String.valueOf(f.price));
+	}
+
+	static String streakTooltip(RewardsState s)
+	{
+		String next = CelebrationText.milestoneNext(s.nextMilestone);
+		StringBuilder b = new StringBuilder(TOOLTIP);
+		if (s.atRisk)
+		{
+			b.append(CelebrationText.atRiskLine(s)).append("<br>");
+		}
+		if (next != null)
+		{
+			b.append(next).append("<br>");
+		}
+		return b.append(CelebrationText.freezeTooltip(s)).append("</html>").toString();
+	}
+
+	private int oddsHeight(RewardsState s, int w)
+	{
+		if (!oddsButton.isVisible())
+		{
+			return 0;
+		}
+		int n = 1;
+		if (oddsOpen)
+		{
+			n += oddsLines.isEmpty() ? 1 : wrappedOdds(w).size();
+		}
+		return LINE * n + 4;
+	}
+
+	private List<String> wrappedOdds(int w)
+	{
+		List<String> out = new ArrayList<>();
+		for (String line : oddsLines)
+		{
+			if (line.startsWith("#"))
+			{
+				out.add(line);
+			}
+			else
+			{
+				out.addAll(CasinoDraw.wrap(line, w - 6, small(), 4));
+			}
+		}
+		return out;
+	}
+
+	private void paintOdds(Graphics2D g, RewardsState s, int w)
+	{
+		if (!oddsButton.isVisible())
+		{
+			return;
+		}
+		CasinoDraw.text(g, CelebrationText.freeLine(), w / 2.0, 7, CasinoDraw.Text.of(TEXT_MIN, 600, MUTED));
+		if (!oddsOpen)
+		{
+			return;
+		}
+		int y = 7 + LINE;
+		if (oddsLines.isEmpty())
+		{
+			CasinoDraw.text(g, oddsAsked ? "Loading drop rates..." : "", 0, y, small());
+			return;
+		}
+		for (String line : wrappedOdds(w))
+		{
+			if (line.startsWith("#"))
+			{
+				CasinoDraw.text(g, line.substring(1), 0, y, CasinoDraw.Text.of(TEXT_MIN, 800, GOLD).left());
+			}
+			else
+			{
+				CasinoDraw.text(g, line, 6, y, CasinoDraw.Text.of(TEXT_MIN, 600, TEXT).left());
+			}
+			y += LINE;
+		}
+	}
+
+	private void toggleOdds()
+	{
+		oddsOpen = !oddsOpen;
+		if (oddsOpen && !oddsLoaded && !oddsAsked)
+		{
+			oddsAsked = true;
+			oddsLines = new ArrayList<>();
+			actions.odds(this::oddsArrived);
+		}
+		oddsSection.refresh();
+		revalidate();
+	}
+
+	void oddsArrived(com.google.gson.JsonObject odds)
+	{
+		oddsAsked = false;
+		List<String> got = CelebrationText.oddsLines(odds);
+		oddsLoaded = !got.isEmpty();
+		if (got.isEmpty())
+		{
+			got.add("Drop rates are on the " + CelebrationText.casino("rewardsPage") + " on the dashboard");
+		}
+		oddsLines = got;
+		oddsSection.refresh();
+		revalidate();
+	}
+
+	boolean oddsOpen()
+	{
+		return oddsOpen;
+	}
+
+	List<String> oddsShown()
+	{
+		return oddsLines;
+	}
+
+	void clickOdds()
+	{
+		oddsButton.doClick(0);
 	}
 
 	static String dashboardNote(RewardsState s, RewardsConfig.Celebrations local)
@@ -1549,13 +1780,13 @@ final class RewardsPanel extends PluginPanel
 
 	static String goalNote(RewardsState s)
 	{
-		if (s.goalMet && !s.humanSeen)
+		if (s.atRisk || s.goalMet && !s.humanSeen)
 		{
-			return "Bots alone don't keep your streak: check in";
+			return CelebrationText.atRiskLine(s);
 		}
-		if (s.atRisk)
+		if (!s.humanSeen && pendingLine(s) == null)
 		{
-			return "Your streak needs " + s.sparksToGoal() + " more Sparks today";
+			return CelebrationText.selfHint();
 		}
 		if (s.goalMet)
 		{

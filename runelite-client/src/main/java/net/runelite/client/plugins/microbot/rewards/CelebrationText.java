@@ -1,131 +1,280 @@
 package net.runelite.client.plugins.microbot.rewards;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.Month;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
 import java.time.format.TextStyle;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
 final class CelebrationText
 {
-	private static final DateTimeFormatter LOCAL_TIME = DateTimeFormatter.ofPattern("EEE HH:mm", Locale.ENGLISH);
+	static final String PLACE = "client";
+	static final LocalTime REMINDER_AT = LocalTime.of(20, 0);
+	static final String[] BADGES = {"snowfall", "ember", "thaw", "bloom", "sprout", "sunburst", "tide", "harvest", "gale", "lantern", "ash", "frost"};
 
 	private CelebrationText()
 	{
 	}
 
-	static String title(Celebration c, RewardsState state)
+	static String casino(String key, String... pairs)
 	{
-		switch (c.kind)
+		JsonElement e = RewardsTokens.get().at("casino", "copy", "strings", key);
+		return fill(e != null && e.isJsonPrimitive() ? e.getAsString() : null, pairs);
+	}
+
+	static String casinoIn(String group, String key, String... pairs)
+	{
+		JsonElement e = RewardsTokens.get().at("casino", "copy", "strings", group, key);
+		return fill(e != null && e.isJsonPrimitive() ? e.getAsString() : null, pairs);
+	}
+
+	static String plural(String key, long n, String... pairs)
+	{
+		String form = n == 1 ? "one" : "other";
+		String[] all = new String[pairs.length + 4];
+		System.arraycopy(pairs, 0, all, 0, pairs.length);
+		all[pairs.length] = "n";
+		all[pairs.length + 1] = String.valueOf(n);
+		all[pairs.length + 2] = "k";
+		all[pairs.length + 3] = String.valueOf(n);
+		return casinoIn(key, form, all);
+	}
+
+	private static String fill(String template, String... pairs)
+	{
+		if (template == null)
 		{
-			case "daily_goal":
-				return "Daily goal met";
-			case "streak_extended":
-				return c.number("to", 0) + "-day streak!";
-			case "streak_milestone":
-				return c.number("days", 0) + "-day streak!";
-			case "quest_complete":
-			{
-				String title = questTitle(c, state);
-				return title == null ? "Quest complete" : title;
-			}
-			case Celebration.CHEST_OPEN:
-				return reward(c.data);
-			case "chest_ready":
-				return "A chest is ready";
-			case "achievement_tier":
-			{
-				String title = c.text("title");
-				return (title == null ? pretty(c.text("family")) : title) + " " + roman((int) c.number("tier", 1));
-			}
-			case "league_result":
-				return leagueTitle(c);
-			case "prism_rain":
-				return "+" + c.number("amount", 0) + " Prisms";
-			case "freeze_used":
-				return "Streak saved!";
-			case "streak_lost":
-				return "Your " + c.number("lost", 0) + "-day streak ended";
-			case "streak_repaired":
-				return "Streak repaired";
-			case "boost_started":
-				return "Spark Boost · 2x";
-			case "monthly_badge":
-				return monthName(c.text("month")) + " badge";
-			default:
-				return "Reward";
+			return "";
 		}
-	}
-
-	static String subtitle(Celebration c, RewardsState state)
-	{
-		switch (c.kind)
+		String out = template;
+		for (int i = 0; i + 1 < pairs.length; i += 2)
 		{
-			case "daily_goal":
-				return c.number("sparks", 0) + "/" + c.number("goal", 0) + " Sparks today";
-			case "streak_extended":
-				return c.flag("tierChanged") ? "Your flame grew to " + pretty(c.text("flameTier")) : "Come back tomorrow to keep it burning";
-			case "streak_milestone":
-				return c.text("chestId") != null ? "Milestone chest waiting in the Rewards panel" : "Milestone reached";
-			case "quest_complete":
-				return c.flag("allDone") ? "All 3 done · " + pretty(c.text("chestTier")) + " chest in the panel" : pretty(c.text("chestTier")) + " chest waiting in the Rewards panel";
-			case Celebration.CHEST_OPEN:
-			{
-				JsonObject chest = c.data;
-				JsonObject reward = RewardsState.object(chest, "reward");
-				String rarity = reward == null ? null : RewardsState.text(reward, "rarity");
-				String tier = RewardsState.text(chest, "finalTier");
-				boolean upgraded = RewardsState.bool(chest, "upgraded", false);
-				String from = RewardsState.text(chest, "tier");
-				return (rarity == null ? "" : pretty(rarity) + " · ") + pretty(tier == null ? from : tier) + " chest"
-					+ (upgraded && from != null && !from.equals(tier) ? " · upgraded from " + pretty(from) + "!" : upgraded ? " · upgraded!" : "");
-			}
-			case "achievement_tier":
-				return "+" + c.number("prisms", 0) + " Prisms";
-			case "league_result":
-				return leagueSubtitle(c);
-			case "prism_rain":
-				return reason(c.text("reason"));
-			case "freeze_used":
-				long left = c.number("freezesLeft", 0);
-				return c.number("streak", 0) + "-day streak kept · " + (left == 1 ? "1 freeze left" : left + " freezes left");
-			case "streak_lost":
-			{
-				Instant until = RewardsState.instant(c.text("repairUntil"));
-				return until == null ? "Start a new one today" : "Repair it in the Rewards panel by " + LOCAL_TIME.format(LocalDateTime.ofInstant(until, ZoneId.systemDefault()));
-			}
-			case "streak_repaired":
-				return c.number("streak", 0) + " days and still burning";
-			case "boost_started":
-			{
-				Instant ends = RewardsState.instant(c.text("endsAt"));
-				Instant made = c.createdAt == null ? Instant.now() : c.createdAt;
-				long minutes = ends == null ? 15 : Math.max(1, Math.round((ends.getEpochSecond() - made.getEpochSecond()) / 60.0));
-				return "What you do yourself counts double for " + minutes + " min";
-			}
-			case "monthly_badge":
-				return pretty(c.text("key")) + " challenge complete";
-			default:
-				return "";
+			out = out.replace("{" + pairs[i] + "}", pairs[i + 1] == null ? "" : pairs[i + 1]);
 		}
+		return out;
 	}
 
-	static String toast(Celebration c, RewardsState state)
+	static String time(LocalTime time)
 	{
-		String sub = subtitle(c, state);
-		return sub == null || sub.isEmpty() ? title(c, state) : title(c, state) + " · " + sub;
+		return DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(Locale.getDefault()).format(time);
 	}
 
-	static final String[] MONTH_TITLES = {"the Snowbound", "", "the Thawborn", "", "the Sprouting", "", "the Tidecaller", "", "the Galeborn", "", "the Ashwalker", ""};
-	static final String[] BADGES = {"snowfall", "ember", "thaw", "bloom", "sprout", "sunburst", "tide", "harvest", "gale", "lantern", "ash", "frost"};
+	static String reminderTime()
+	{
+		return casino("reminderTime", "time", time(REMINDER_AT));
+	}
+
+	static String repairDeadline(Instant until)
+	{
+		if (until == null)
+		{
+			return "";
+		}
+		LocalDateTime last = LocalDateTime.ofInstant(until, ZoneId.systemDefault()).minusMinutes(1);
+		String day = last.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.getDefault());
+		return casino("repairDeadline", "day", day, "time", time(last.toLocalTime()));
+	}
+
+	static String more(int count)
+	{
+		return plural("moreRewards", count, "place", casinoIn("moreRewardsPlace", PLACE));
+	}
+
+	static String atRiskToast(RewardsState s)
+	{
+		String sub = s.goalMet || s.sparksToGoal() <= 0 ? casino("atRiskBotsOnly") : casino("atRiskToastSub", "k", String.valueOf(s.sparksToGoal()));
+		return casino("atRiskToastTitle", "n", String.valueOf(s.streak)) + " · " + sub;
+	}
+
+	static String atRiskLine(RewardsState s)
+	{
+		if (s.goalMet && !s.humanSeen)
+		{
+			return casino("atRiskBotsOnly");
+		}
+		return casino("atRiskChip", "k", String.valueOf(s.sparksToGoal()));
+	}
+
+	static String selfHint()
+	{
+		return casinoIn("selfHint", PLACE);
+	}
+
+	static String freezeShort(RewardsState s)
+	{
+		return casino("freezeShort", "k", String.valueOf(s.freezes), "max", String.valueOf(Math.max(1, s.maxFreezes)));
+	}
+
+	static String freezeTooltip(RewardsState s)
+	{
+		return casino("freezeTooltip", "k", String.valueOf(s.freezes), "max", String.valueOf(Math.max(1, s.maxFreezes)));
+	}
+
+	static JsonObject milestone(int days)
+	{
+		JsonElement list = RewardsTokens.get().at("casino", "milestones", "list");
+		if (list != null && list.isJsonArray())
+		{
+			for (JsonElement e : list.getAsJsonArray())
+			{
+				JsonObject row = e.getAsJsonObject();
+				if (row.get("days").getAsInt() == days)
+				{
+					return row;
+				}
+			}
+		}
+		JsonElement after = RewardsTokens.get().at("casino", "milestones", "after365");
+		if (days > 365 && after != null && after.isJsonObject())
+		{
+			int every = after.getAsJsonObject().get("every").getAsInt();
+			if (every > 0 && days % every == 0)
+			{
+				return after.getAsJsonObject();
+			}
+		}
+		return null;
+	}
+
+	static String milestoneChest(int days)
+	{
+		JsonObject row = milestone(days);
+		return row == null ? null : RewardsState.text(row, "chest");
+	}
+
+	static String milestoneShort(int days)
+	{
+		JsonObject row = milestone(days);
+		return row == null ? null : RewardsState.text(row, "short");
+	}
+
+	static String milestonePill(int days)
+	{
+		JsonObject row = milestone(days);
+		return row == null ? null : RewardsState.text(row, "pill");
+	}
+
+	static String milestoneNext(Integer next)
+	{
+		String reward = next == null ? null : milestoneShort(next);
+		return reward == null ? null : casino("milestoneNext", "next", String.valueOf(next), "reward", reward);
+	}
+
+	static String milestoneTiny(Integer next)
+	{
+		String chest = next == null ? null : milestoneChest(next);
+		return chest == null ? null : casino("milestoneNextTiny", "Tier", pretty(chest), "next", String.valueOf(next));
+	}
+
+	static boolean welcome(JsonObject chest)
+	{
+		return RewardsState.bool(chest, "welcome", false);
+	}
+
+	static String finalTier(JsonObject chest)
+	{
+		String f = RewardsState.text(chest, "finalTier");
+		return f == null ? RewardsState.text(chest, "tier") : f;
+	}
+
+	static boolean upgraded(JsonObject chest)
+	{
+		String from = RewardsState.text(chest, "tier");
+		String to = finalTier(chest);
+		return !welcome(chest) && RewardsState.bool(chest, "upgraded", false) && from != null && !from.equals(to);
+	}
+
+	static String chestTitle(JsonObject chest)
+	{
+		return welcome(chest) ? casino("welcomeChest") : casino("chestTitle", "Tier", pretty(finalTier(chest)));
+	}
+
+	static String chestResult(JsonObject chest)
+	{
+		if (welcome(chest))
+		{
+			return casino("chestResultWelcome");
+		}
+		String tier = pretty(finalTier(chest));
+		if (upgraded(chest))
+		{
+			return casino("chestResultUpgraded", "Tier", tier, "From", pretty(RewardsState.text(chest, "tier")));
+		}
+		return casino("chestResult", "Tier", tier, "Rarity", pretty(rarity(chest)));
+	}
+
+	static String rarity(JsonObject chest)
+	{
+		JsonObject reward = RewardsState.object(chest, "reward");
+		String r = reward == null ? null : RewardsState.text(reward, "rarity");
+		return r == null ? "common" : r;
+	}
+
+	static String rewardPill(JsonObject chest)
+	{
+		JsonObject reward = RewardsState.object(chest, "reward");
+		if (reward == null)
+		{
+			return casino("rarityReward", "Rarity", pretty(rarity(chest)));
+		}
+		String kind = RewardsState.text(reward, "kind");
+		String n = String.valueOf(RewardsState.number(reward, "amount", 0));
+		if ("cosmetic".equals(kind))
+		{
+			return casinoIn("rewardPill", "cosmetic", "Item", itemName(RewardsState.text(reward, "itemKey")));
+		}
+		if ("boost".equals(kind) || "freeze".equals(kind) || "prisms".equals(kind))
+		{
+			return casinoIn("rewardPill", kind, "n", n);
+		}
+		return casino("rarityReward", "Rarity", pretty(rarity(chest)));
+	}
+
+	static long bonusPrisms(JsonObject chest)
+	{
+		JsonObject reward = RewardsState.object(chest, "reward");
+		return reward == null ? 0 : RewardsState.number(reward, "bonusPrisms", 0);
+	}
+
+	static String chestNote(JsonObject chest)
+	{
+		long bonus = bonusPrisms(chest);
+		return rewardPill(chest) + (bonus > 0 ? " · " + casino("chestBonus", "n", String.valueOf(bonus)) : "") + " · " + chestResult(chest);
+	}
+
+	static String freeLine()
+	{
+		return casino("freeLine");
+	}
+
+	static String oddsHint()
+	{
+		return casino("oddsLink") + " in the Rewards panel · " + casino("freeLine");
+	}
+
+	static String itemName(String key)
+	{
+		if (key == null || key.isEmpty())
+		{
+			return "";
+		}
+		if (key.startsWith("title_"))
+		{
+			return titleName(key);
+		}
+		return pretty(key);
+	}
 
 	static String titleName(String key)
 	{
@@ -133,38 +282,12 @@ final class CelebrationText
 		{
 			return null;
 		}
-		switch (key)
+		JsonElement name = RewardsTokens.get().at("casino", "copy", "strings", "titleNames", key);
+		if (name != null && name.isJsonPrimitive())
 		{
-			case "title_rookie":
-				return "the Rookie";
-			case "title_consistent":
-				return "the Consistent";
-			case "title_collector":
-				return "the Collector";
-			case "title_unwavering":
-				return "the Unwavering";
-			case "title_pacer_breaker":
-				return "Pacer Breaker";
-			default:
-				break;
+			return name.getAsString();
 		}
-		String badge = monthBadge(key);
-		if (badge != null)
-		{
-			if (key.endsWith("_holder"))
-			{
-				return pretty(badge) + " Champion";
-			}
-			for (int i = 0; i < BADGES.length; i++)
-			{
-				if (BADGES[i].equals(badge) && !MONTH_TITLES[i].isEmpty())
-				{
-					return MONTH_TITLES[i];
-				}
-			}
-			return pretty(badge);
-		}
-		return pretty(key);
+		return key.startsWith("title_") ? key.substring("title_".length()) : key;
 	}
 
 	static String monthBadge(String key)
@@ -181,29 +304,32 @@ final class CelebrationText
 		return "title_rookie".equals(key) || "title_collector".equals(key);
 	}
 
-	static String popupTitle(Celebration c, RewardsState state)
+	static String sourceLine(Map<String, Integer> bySource)
 	{
-		switch (c.kind)
+		StringBuilder b = new StringBuilder();
+		for (String key : new String[]{"loader", "client", "emulator", "dashboard", "automation", "system"})
 		{
-			case "streak_milestone":
-				return c.number("days", 0) + "-day streak!";
-			case Celebration.CHEST_OPEN:
-				return pretty(c.text("finalTier") == null ? c.text("tier") : c.text("finalTier")) + " chest opened";
-			case "league_result":
-				return leagueTitle(c);
-			case "monthly_badge":
-				return "Badge earned!";
-			case "month_recap":
-				return monthName(c.text("month")) + " recap";
-			case "streak_lost":
-				return "Streak ended";
-			case "streak_repaired":
-				return "Streak repaired";
-			case "note":
-				return "Microbot Rewards";
-			default:
-				return c.kind == null ? "Reward" : title(c, state);
+			Integer v = bySource.get(key);
+			if (v != null && v > 0)
+			{
+				b.append(b.length() == 0 ? "" : " · ").append(casinoIn("sourceNames", key)).append(' ').append(v);
+			}
 		}
+		return b.length() == 0 ? null : b.toString();
+	}
+
+	static List<String> capLines(Map<String, Integer> capsLeft)
+	{
+		List<String> out = new ArrayList<>();
+		for (String key : new String[]{"human", "emulator", "automation", "mouse", "encounter"})
+		{
+			Integer v = capsLeft.get(key);
+			if (v != null && v > 0)
+			{
+				out.add(casino("capLine", "source", casinoIn("capNames", key), "n", String.valueOf(v)));
+			}
+		}
+		return out;
 	}
 
 	static long boostMinutes(Celebration c)
@@ -243,25 +369,18 @@ final class CelebrationText
 		JsonObject best = RewardsState.object(c.data, "bestDay");
 		if (best != null && RewardsState.number(best, "sparks", 0) > 0)
 		{
-			b.append(" · best day ").append(RewardsState.number(best, "sparks", 0));
+			b.append(" · best day ").append(RewardsState.number(best, "sparks", 0)).append(" Sparks");
 		}
 		return b.toString();
 	}
 
-	static String seasonLine(Celebration c, RewardsState state)
+	static String week(String week)
 	{
-		JsonObject end = RewardsState.object(c.data, "seasonEnd");
-		if (end != null)
+		if (week == null || !week.contains("-W"))
 		{
-			return "Season " + (RewardsState.number(end, "season", 0) + 1) + " starts you in " + pretty(RewardsState.text(end, "startTier")) + ".";
+			return null;
 		}
-		RewardsState.Season season = state == null || state.league == null ? null : state.league.season;
-		if (season != null)
-		{
-			return "Season " + season.number + " · week " + season.week + " of " + season.weeks;
-		}
-		long prisms = c.number("prisms", 0);
-		return prisms > 0 ? "+" + prisms + " Prisms" : null;
+		return "week " + week.substring(week.indexOf("-W") + 2).replaceFirst("^0", "");
 	}
 
 	static List<String[]> recapRows(Celebration c)
@@ -303,93 +422,6 @@ final class CelebrationText
 		}
 	}
 
-	static String chat(Celebration c, RewardsState state, RewardsTokens tokens)
-	{
-		String kind = c.kind;
-		String template = tokens.str("osrs", "chat", kind);
-		if (template == null)
-		{
-			return null;
-		}
-		Map<String, String> v = new HashMap<>();
-		for (String key : c.data.keySet())
-		{
-			String value = c.text(key);
-			if (value != null)
-			{
-				v.put(key, value);
-			}
-		}
-		switch (kind)
-		{
-			case "quest_complete":
-			{
-				String title = questTitle(c, state);
-				v.put("title", title == null ? pretty(c.text("key")) : title);
-				v.put("chestTier", pretty(c.text("chestTier")));
-				break;
-			}
-			case Celebration.CHEST_OPEN:
-				v.put("tier", pretty(c.text("finalTier") == null ? c.text("tier") : c.text("finalTier")));
-				v.put("items", reward(c.data).replace("+", "").replace(" · ", " for "));
-				break;
-			case "achievement_tier":
-				v.put("title", title(c, state));
-				break;
-			case "streak_lost":
-			{
-				Instant until = RewardsState.instant(c.text("repairUntil"));
-				if (until == null)
-				{
-					return "Your streak has ended. Start a new one today.";
-				}
-				v.put("repairUntil", LOCAL_TIME.format(LocalDateTime.ofInstant(until, ZoneId.systemDefault())));
-				break;
-			}
-			case "league_result":
-				v.put("tier", pretty(c.text("tier")));
-				break;
-			case "boost_started":
-				v.put("minutes", String.valueOf(boostMinutes(c)));
-				break;
-			case "monthly_badge":
-				v.put("badge", pretty(c.text("key")));
-				break;
-			case "month_recap":
-				v.put("month", monthName(c.text("month")));
-				break;
-			default:
-				break;
-		}
-		StringBuilder out = new StringBuilder();
-		int i = 0;
-		while (i < template.length())
-		{
-			int open = template.indexOf('{', i);
-			int close = open < 0 ? -1 : template.indexOf('}', open);
-			if (open < 0 || close < 0)
-			{
-				out.append(template, i, template.length());
-				break;
-			}
-			out.append(template, i, open);
-			String name = template.substring(open + 1, close);
-			String value = v.get(name);
-			if (value == null)
-			{
-				return null;
-			}
-			out.append(value);
-			i = close + 1;
-		}
-		return out.toString();
-	}
-
-	static String more(int count)
-	{
-		return "+" + count + " more reward" + (count == 1 ? "" : "s") + " · open the Rewards panel";
-	}
-
 	static String questTitle(Celebration c, RewardsState state)
 	{
 		if (state == null)
@@ -407,110 +439,107 @@ final class CelebrationText
 		return null;
 	}
 
-	static String reward(JsonObject chest)
-	{
-		JsonObject reward = RewardsState.object(chest, "reward");
-		if (reward == null)
-		{
-			return "Chest opened";
-		}
-		String kind = RewardsState.text(reward, "kind");
-		long amount = RewardsState.number(reward, "amount", 0);
-		if ("prisms".equals(kind))
-		{
-			return "+" + amount + " Prisms";
-		}
-		long bonus = RewardsState.number(reward, "bonusPrisms", 0);
-		String extra = bonus > 0 ? " + " + bonus + " Prisms" : "";
-		if ("boost".equals(kind))
-		{
-			return "Spark Boost · " + amount + " min" + extra;
-		}
-		if ("freeze".equals(kind))
-		{
-			return (amount > 1 ? amount + " Streak Freezes" : "Streak Freeze") + extra;
-		}
-		if ("cosmetic".equals(kind))
-		{
-			String item = RewardsState.text(reward, "itemKey");
-			String type = item == null || item.indexOf('_') < 0 ? null : item.substring(0, item.indexOf('_'));
-			String label = "frame".equals(type) ? "New frame: " : "title".equals(type) ? "New title: " : "theme".equals(type) ? "New theme: " : "New: ";
-			return label + pretty(item);
-		}
-		return "Chest opened";
-	}
-
-	private static String leagueTitle(Celebration c)
-	{
-		String result = c.text("result");
-		String tier = pretty(c.text("tier"));
-		String next = pretty(c.text("newTier"));
-		if ("champion".equals(result))
-		{
-			return "Champion of the " + tier + " League!";
-		}
-		if ("promoted".equals(result))
-		{
-			return "Promoted to the " + next + " League!";
-		}
-		if ("demoted".equals(result))
-		{
-			return "Moved to the " + next + " League";
-		}
-		if ("unranked".equals(result))
-		{
-			return "Not ranked this week";
-		}
-		return "You stayed in the " + tier + " League";
-	}
-
-	private static String leagueSubtitle(Celebration c)
-	{
-		String result = c.text("result");
-		long prisms = c.number("prisms", 0);
-		String paid = prisms > 0 ? " · +" + prisms + " Prisms" : "";
-		if ("demoted".equals(result) || "stayed".equals(result))
-		{
-			return "Finished #" + c.number("rank", 0) + paid + " · Win it back this week";
-		}
-		if ("unranked".equals(result))
-		{
-			return "Earn Sparks yourself to join a league";
-		}
-		return "Finished #" + c.number("rank", 0) + paid;
-	}
-
-	static boolean bigLeague(Celebration c)
-	{
-		String result = c.text("result");
-		return "promoted".equals(result) || "champion".equals(result);
-	}
-
 	static String reason(String reason)
 	{
 		String base = reason == null ? "" : reason.split("[:.]", 2)[0];
 		switch (base)
 		{
 			case "streak_milestone":
-				return "Streak milestone";
+			case "milestone":
+				return casinoIn("prismReasons", "milestone");
 			case "chest":
-				return "From a chest";
+				return casinoIn("prismReasons", "chest");
 			case "league":
 			case "league_result":
-				return "League reward";
+				return casinoIn("prismReasons", "league");
 			case "achievement":
 			case "achievement_tier":
-				return "Achievement reward";
+				return casinoIn("prismReasons", "achievement");
 			case "monthly":
 			case "monthly_badge":
 				return "Monthly challenge";
 			case "admin":
-				return "From the Microbot team";
+				return casinoIn("prismReasons", "admin");
 			case "welcome":
-				return "Welcome gift";
+				return casinoIn("prismReasons", "welcome");
 			default:
-				return "Reward";
+				return casino("unknown");
 		}
+	}
+
+	static List<String> oddsLines(JsonObject odds)
+	{
+		List<String> out = new ArrayList<>();
+		if (odds == null)
+		{
+			return out;
+		}
+		JsonArray tiers = odds.has("tiers") && odds.get("tiers").isJsonArray() ? odds.getAsJsonArray("tiers") : new JsonArray();
+		for (JsonElement t : tiers)
+		{
+			if (!t.isJsonObject())
+			{
+				continue;
+			}
+			JsonObject tier = t.getAsJsonObject();
+			out.add("#" + casino("chestTitle", "Tier", pretty(RewardsState.text(tier, "tier"))));
+			for (JsonObject row : RewardsState.objects(tier, "rows"))
+			{
+				out.add(casino("oddsRow", "reward", oddsReward(row), "pct", pct(row)));
+			}
+		}
+		JsonObject crit = RewardsState.object(odds, "crit");
+		if (crit != null)
+		{
+			out.add(casino("oddsUpgrade", "normal", number(crit, "normal"), "boosted", number(crit, "boosted")));
+		}
+		if (RewardsState.object(odds, "welcome") != null)
+		{
+			out.add(casino("oddsWelcome"));
+		}
+		if (odds.has("freezeFullPrisms"))
+		{
+			out.add(casino("oddsFreezeFull"));
+		}
+		return out;
+	}
+
+	private static String oddsReward(JsonObject row)
+	{
+		String kind = RewardsState.text(row, "kind");
+		String n = number(row, "amount");
+		long bonus = RewardsState.number(row, "bonusPrisms", 0);
+		String extra = bonus > 0 ? " · " + casino("chestBonus", "n", String.valueOf(bonus)) : "";
+		if ("cosmetic".equals(kind))
+		{
+			List<String> names = new ArrayList<>();
+			for (JsonElement r : row.has("rarities") && row.get("rarities").isJsonArray() ? row.getAsJsonArray("rarities") : new JsonArray())
+			{
+				names.add(r.getAsString());
+			}
+			return casino("oddsCosmetic", "rarities", String.join(" or ", names));
+		}
+		if ("boost".equals(kind) || "freeze".equals(kind) || "prisms".equals(kind))
+		{
+			return casinoIn("rewardPill", kind, "n", n) + extra;
+		}
+		return pretty(kind);
+	}
+
+	private static String pct(JsonObject row)
+	{
+		return number(row, "pct");
+	}
+
+	private static String number(JsonObject o, String key)
+	{
+		JsonElement e = o == null ? null : o.get(key);
+		if (e == null || e.isJsonNull())
+		{
+			return "0";
+		}
+		double v = e.getAsDouble();
+		return v == Math.rint(v) ? String.valueOf((long) v) : String.valueOf(v);
 	}
 
 	static String pretty(String key)
@@ -546,6 +575,21 @@ final class CelebrationText
 		}
 	}
 
+	static String seasonLine(Celebration c, RewardsState state)
+	{
+		JsonObject end = RewardsState.object(c.data, "seasonEnd");
+		if (end != null)
+		{
+			return "Season " + (RewardsState.number(end, "season", 0) + 1) + " starts you in " + pretty(RewardsState.text(end, "startTier")) + ".";
+		}
+		RewardsState.Season season = state == null || state.league == null ? null : state.league.season;
+		if (season != null)
+		{
+			return "Season " + season.number + " \u00B7 week " + season.week + " of " + season.weeks;
+		}
+		return null;
+	}
+
 	static int monthIndex(String month)
 	{
 		try
@@ -555,25 +599,6 @@ final class CelebrationText
 		catch (RuntimeException e)
 		{
 			return 0;
-		}
-	}
-
-	static String rarityOfChestTier(String tier)
-	{
-		if (tier == null)
-		{
-			return "common";
-		}
-		switch (tier)
-		{
-			case "iron":
-				return "uncommon";
-			case "gold":
-				return "rare";
-			case "prismatic":
-				return "epic";
-			default:
-				return "common";
 		}
 	}
 }
