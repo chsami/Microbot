@@ -23,6 +23,8 @@ import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
+import net.runelite.client.ui.ClientTheme;
+import net.runelite.client.ui.ColorScheme;
 
 final class CasinoDraw
 {
@@ -41,11 +43,13 @@ final class CasinoDraw
 	static final Color AT_RISK = new Color(0xFFB020);
 	static final Color SUCCESS = new Color(0x4CD964);
 	static final Color ICE = new Color(0x8FD3FF);
-	static final Color PANEL_BG = new Color(0x282828);
-	static final Color CARD = new Color(0x1E1E1E);
-	static final Color CARD_EDGE = new Color(0x363636);
-	static final Color J_TEXT = new Color(0xE6E6E6);
-	static final Color J_MUTED = new Color(0xADADAD);
+	// The side-panel surfaces (Rewards tab, Microbot Cloud section) follow the client theme; stock keeps its exact old colours.
+	// The casino colours above and the celebration scenes stay fixed: they are the rewards look, not panel chrome.
+	static final Color PANEL_BG = ClientTheme.classicOr(new Color(0x282828), ColorScheme.DARK_GRAY_COLOR);
+	static final Color CARD = ClientTheme.classicOr(new Color(0x1E1E1E), ColorScheme.DARKER_GRAY_COLOR);
+	static final Color CARD_EDGE = ClientTheme.classicOr(new Color(0x363636), ColorScheme.MEDIUM_GRAY_COLOR);
+	static final Color J_TEXT = ClientTheme.classicOr(new Color(0xE6E6E6), ColorScheme.TEXT_COLOR);
+	static final Color J_MUTED = ClientTheme.classicOr(new Color(0xADADAD), ColorScheme.LIGHT_GRAY_COLOR);
 	static final Color WHITE = Color.WHITE;
 	static final double TAU = Math.PI * 2;
 	static final float[] GOLD_STOPS = {0f, .2f, .46f, .56f, .8f, 1f};
