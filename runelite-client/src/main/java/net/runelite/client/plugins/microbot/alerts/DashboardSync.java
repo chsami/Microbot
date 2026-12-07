@@ -70,6 +70,7 @@ public class DashboardSync
 	private final ScheduledExecutorService executor;
 	private final Gson gson;
 	private final XpTracker xpTracker = new XpTracker();
+	private final QuestCounter questCounter = new QuestCounter();
 	private final AtomicBoolean capturing = new AtomicBoolean();
 	private volatile boolean running;
 	private volatile Call inFlight;
@@ -369,7 +370,7 @@ public class DashboardSync
 			try
 			{
 				GameState status = client.getGameState();
-				if (captured.complete(DashboardGameState.capture(client, itemManager, xpTracker)))
+				if (captured.complete(DashboardGameState.capture(client, itemManager, xpTracker, questCounter)))
 				{
 					reportedStatus = status;
 				}
