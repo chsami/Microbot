@@ -20,7 +20,7 @@ final class DashboardGameState
 	{
 	}
 
-	static JsonObject capture(Client client, ItemManager itemManager, XpTracker xpTracker)
+	static JsonObject capture(Client client, ItemManager itemManager, XpTracker xpTracker, QuestCounter questCounter)
 	{
 		JsonObject state = new JsonObject();
 		GameState gameState = client.getGameState();
@@ -57,6 +57,7 @@ final class DashboardGameState
 
 		state.add("skills", skills(client, xpTracker));
 		state.addProperty("account", xpTracker.account());
+		state.addProperty("questsCompleted", questCounter.completed(client, System.currentTimeMillis()));
 		state.add("inventory", items(client.getItemContainer(InventoryID.INV), itemManager, false));
 		state.add("equipment", items(client.getItemContainer(InventoryID.WORN), itemManager, true));
 		return state;
