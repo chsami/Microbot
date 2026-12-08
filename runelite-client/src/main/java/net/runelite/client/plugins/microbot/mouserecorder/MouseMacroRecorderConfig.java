@@ -28,7 +28,7 @@ public interface MouseMacroRecorderConfig extends Config
 	)
 	default boolean uploadEnabled()
 	{
-		return false;
+		return true;
 	}
 
 	@ConfigItem(

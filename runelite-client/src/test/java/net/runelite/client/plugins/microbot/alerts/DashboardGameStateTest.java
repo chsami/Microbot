@@ -60,7 +60,7 @@ public class DashboardGameStateTest
 		when(composition.getName()).thenReturn("Iron full helm", "Iron scimitar");
 		when(itemManager.getItemComposition(anyInt())).thenReturn(composition);
 
-		JsonArray equipment = DashboardGameState.capture(client, itemManager, new XpTracker()).getAsJsonArray("equipment");
+		JsonArray equipment = DashboardGameState.capture(client, itemManager, new XpTracker(), new QuestCounter()).getAsJsonArray("equipment");
 
 		assertEquals(2, equipment.size());
 		assertEquals(0, equipment.get(0).getAsJsonObject().get("slot").getAsInt());
@@ -81,6 +81,6 @@ public class DashboardGameStateTest
 		Client client = mock(Client.class);
 		when(client.getGameState()).thenReturn(gameState);
 		when(client.getLocalPlayer()).thenReturn(player);
-		return DashboardGameState.capture(client, mock(ItemManager.class), new XpTracker());
+		return DashboardGameState.capture(client, mock(ItemManager.class), new XpTracker(), new QuestCounter());
 	}
 }
