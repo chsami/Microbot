@@ -59,8 +59,10 @@ public class BanReportDialogTest
 	}
 
 	@Test
-	public void banReportsAskByDefault()
+	public void banReportsSendWhenLinkedAndAskOtherwiseByDefault()
 	{
-		assertEquals(BanReportMode.ASK, new net.runelite.client.plugins.microbot.MicrobotConfig() { }.banReports());
+		assertEquals(BanReportMode.WHEN_LINKED, new net.runelite.client.plugins.microbot.MicrobotConfig() { }.banReports());
+		assertEquals(BanReportMode.ALWAYS, BanReportMode.WHEN_LINKED.resolve(true));
+		assertEquals(BanReportMode.ASK, BanReportMode.WHEN_LINKED.resolve(false));
 	}
 }
