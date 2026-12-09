@@ -5997,7 +5997,11 @@
 3063 3000 0	3060 3000 1	Cross;Gangplank;60522								3	
 3308 3491 0	3308 3493 0	Climb-over;Broken fence;2618								6	
 3308 3493 0	3308 3491 0	Climb-over;Broken fence;2618								6	
-2893 3507 0	2893 9907 0	Climb-down;Ladder;17374								1	
+2902 3510 0	2901 3510 0	Open;Door;2624				Heroes' Quest				1
+2901 3510 0	2902 3510 0	Open;Door;2624				Heroes' Quest				1
+2902 3511 0	2901 3511 0	Open;Door;2625				Heroes' Quest				1
+2901 3511 0	2902 3511 0	Open;Door;2625				Heroes' Quest				1
+2893 3507 0	2893 9907 0	Climb-down;Ladder;17374				Heroes' Quest				1
 2893 9907 0	2893 3507 0	Climb-up;Ladder;17387								1	
 3026 3511 1	3025 3511 1	Open;Sturdy door;2339									
 3025 3511 1	3026 3511 1	Open;Sturdy door;2339									
