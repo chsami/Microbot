@@ -599,9 +599,11 @@ public class Rs2DepositBox {
      */
     public static boolean walkToAndUseDepositBox(DepositBoxLocation depositBoxLocation) {
         if (isOpen()) return true;
+        WorldPoint playerLocation = Rs2Player.getWorldLocation();
+        if (playerLocation == null) return false;
         Rs2Player.toggleRunEnergy(true);
         Microbot.status = "Walking to nearest deposit box " + depositBoxLocation.name();
-        boolean result = depositBoxLocation.getWorldPoint().distanceTo(Rs2Player.getWorldLocation()) <= 8;
+        boolean result = depositBoxLocation.getWorldPoint().distanceTo(playerLocation) <= 8;
         if (result) {
             return openDepositBox();
         } else {
