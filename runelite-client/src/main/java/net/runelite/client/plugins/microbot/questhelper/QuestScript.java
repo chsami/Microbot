@@ -97,7 +97,12 @@ public class QuestScript extends Script {
 
     boolean unreachableTarget = false;
     int unreachableTargetCheckDist = 1;
-    private volatile boolean lockedMessageSeen = false;
+    private static final int PICK_LOCK_FAILURE_LIMIT = 3;
+    private volatile int openedObjectId = -1;
+    private volatile String openedObjectName;
+    private volatile int lockedObjectId = -1;
+    private volatile String lockedObjectName;
+    private volatile int pickLockFailures = 0;
 
     private QuestHelperConfig config;
     private QuestHelperPlugin mQuestPlugin;
@@ -1980,6 +1985,9 @@ public class QuestScript extends Script {
 	public void shutdown() {
 		super.shutdown();
 		multiNpcTarget.release();
+		openedObjectId = -1;
+		lockedObjectId = -1;
+		pickLockFailures = 0;
 		reset();
 	}
 
@@ -2318,16 +2326,19 @@ public class QuestScript extends Script {
         if (objComp == null)
             return "";
 
-        String[] actions;
-        if (objComp.getImpostorIds() != null) {
-            actions = objComp.getImpostor().getActions();
-        } else {
-            actions = objComp.getActions();
-        }
+        ObjectComposition comp = objComp.getImpostorIds() != null ? objComp.getImpostor() : objComp;
+        return chooseObjectAction(object.getId(), comp.getName(), step.getText(), comp.getActions());
+    }
 
-        boolean lockedSeen = lockedMessageSeen;
-        lockedMessageSeen = false;
-        return chooseObjectAction(step.getText(), actions, lockedSeen || Rs2Inventory.contains(ItemID.LOCKPICK));
+    String chooseObjectAction(int objectId, String objectName, List<String> stepText, String[] actions) {
+        boolean knownLocked = objectId == lockedObjectId;
+        String action = chooseObjectAction(stepText, actions, knownLocked);
+        boolean opening = "Open".equalsIgnoreCase(action);
+        openedObjectId = opening ? objectId : -1;
+        openedObjectName = opening ? objectName : null;
+        if (knownLocked && isPickLockAction(action) && pickLockFailures < PICK_LOCK_FAILURE_LIMIT)
+            Microbot.status = "Quest helper: " + lockedObjectName + " is locked, trying Pick-lock";
+        return action;
     }
 
     static String chooseObjectAction(List<String> stepText, String[] actions, boolean canPickLock) {
@@ -2348,19 +2359,36 @@ public class QuestScript extends Script {
         String fallback = Arrays.stream(actions).filter(x -> x != null && !x.isEmpty()).findFirst().orElse("");
         if (canPickLock && "Open".equalsIgnoreCase(fallback)) {
             return Arrays.stream(actions)
-                    .filter(x -> x != null && x.replaceAll("[\\s-]", "").equalsIgnoreCase("picklock"))
+                    .filter(QuestScript::isPickLockAction)
                     .findFirst().orElse(fallback);
         }
         return fallback;
+    }
+
+    static boolean isPickLockAction(String action) {
+        return action != null && action.replaceAll("[\\s-]", "").equalsIgnoreCase("picklock");
     }
 
     static boolean isLockedMessage(String message) {
         return message != null && message.toLowerCase().contains(" locked");
     }
 
+    static boolean isPickLockFailedMessage(String message) {
+        if (message == null)
+            return false;
+        String text = message.toLowerCase();
+        return text.contains("fail to pick the lock") || text.contains("you need a thieving level");
+    }
+
     public void onGameMessage(String message) {
-        if (isLockedMessage(message))
-            lockedMessageSeen = true;
+        if (isLockedMessage(message) && openedObjectId != -1) {
+            if (lockedObjectId != openedObjectId)
+                pickLockFailures = 0;
+            lockedObjectId = openedObjectId;
+            lockedObjectName = openedObjectName;
+        } else if (lockedObjectId != -1 && isPickLockFailedMessage(message) && ++pickLockFailures >= PICK_LOCK_FAILURE_LIMIT) {
+            Microbot.status = "Quest helper: can't pick the lock on " + lockedObjectName + ". Check your Thieving level or open it manually.";
+        }
     }
 
     private String chooseCorrectNPCOption(QuestStep step, Rs2NpcModel npc) {
