@@ -427,7 +427,11 @@ public class Rs2BoatModel implements WorldEntity, IEntity {
                 .param0(0)
                 .param1(0)
                 .forceLeftClick(false);
-        var worldview = Microbot.getClientThread().invoke(() -> Microbot.getClient().getLocalPlayer().getWorldView());
+        var worldview = Microbot.getClientThread().invoke(() ->
+        {
+            Player player = Microbot.getClient().getLocalPlayer();
+            return player == null ? null : player.getWorldView();
+        });
 
         if (worldview == null)
         {
