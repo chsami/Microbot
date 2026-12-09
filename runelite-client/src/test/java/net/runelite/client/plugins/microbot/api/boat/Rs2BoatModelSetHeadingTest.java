@@ -22,6 +22,7 @@ import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
 public class Rs2BoatModelSetHeadingTest {
@@ -74,12 +75,12 @@ public class Rs2BoatModelSetHeadingTest {
     }
 
     @Test
-    public void usesTopLevelWorldViewWhenLocalPlayerIsMissing() {
+    public void doesNotInvokeWhenLocalPlayerIsMissing() {
         when(client.getLocalPlayer()).thenReturn(null);
 
         boat.setHeading(Heading.NORTH);
 
-        assertEquals(TOP_LEVEL_WORLD_VIEW_ID, invokedEntry().getWorldViewId());
+        microbot.verify(() -> Microbot.doInvoke(any(NewMenuEntry.class), any(Rectangle.class)), never());
     }
 
     @Test
