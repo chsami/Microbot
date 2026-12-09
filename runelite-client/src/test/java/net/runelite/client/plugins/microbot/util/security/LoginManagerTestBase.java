@@ -40,7 +40,7 @@ public abstract class LoginManagerTestBase {
     protected Client client;
     protected Mouse mouse;
     protected ClientThread clientThread;
-    private MockedStatic<Microbot> microbot;
+    protected MockedStatic<Microbot> microbot;
     private MockedStatic<Rs2Keyboard> keyboard;
     private MockedStatic<ScriptPauseController> pauseController;
     private MockedStatic<InputArbiter> inputArbiter;
@@ -48,6 +48,7 @@ public abstract class LoginManagerTestBase {
     @Before public void setUpLoginManager() {
         LoginManager.resetForTest();
         LoginManager.nowMillis = now::get;
+        LoginManager.pollSleep = now::addAndGet; // loginUntilReady's waits move the fake clock instead of sleeping
         LoginManager.setLastKnownGameState(gameState.get());
         LoginManager.onGameStateEvent(gameState.get());
         LoginLockout.getInstance().recordSuccessfulLogin();

@@ -92,6 +92,7 @@ public class MicrobotProfilePanelLoginTest extends LoginManagerTestBase {
 
             assertEquals(0, logins.get());
             assertTrue(scheduled.isEmpty());
+            assertTrue(Microbot.status.startsWith("Login not started: the mouse/keyboard or a recent login attempt held it for 10 s"));
         } finally {
             Microbot.status = previousStatus;
         }

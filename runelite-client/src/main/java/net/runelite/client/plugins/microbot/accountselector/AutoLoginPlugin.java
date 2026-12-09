@@ -56,7 +56,9 @@ public class AutoLoginPlugin extends Plugin {
 
     @Subscribe
     public void onAutoLoginSuppressionRequest(AutoLoginSuppressionRequest event) {
-        if (event.isRenewal()) {
+        if (event.isRelease()) {
+            accountSelectorScript.resumeAutoLogin();
+        } else if (event.isRenewal()) {
             accountSelectorScript.renewAutoLoginSuppression();
         } else if (event.isLoggedOut()) {
             accountSelectorScript.holdAutoLoginLoggedOut();

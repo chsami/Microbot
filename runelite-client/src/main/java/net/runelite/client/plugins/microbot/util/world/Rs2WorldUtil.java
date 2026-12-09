@@ -122,6 +122,15 @@ public class Rs2WorldUtil {
         return worldTypes != null && worldTypes.contains(net.runelite.api.WorldType.HARDCORE_MAIN);
     }
 
+    /**
+     * True only when the saved reading itself was free-to-play: recorded, 0 credit days and not a member. A member whose
+     * saved days have since counted down to 0 is not known free-to-play (they may have renewed); never-recorded profiles are unknown.
+     */
+    public static boolean isKnownFreeToPlay(ConfigProfile profile, long now) {
+        return profile != null && profile.getMemberExpireDaysTimeStemp() > 0
+            && profile.getMemberExpireDays() == 0 && !profile.isMember();
+    }
+
     public static boolean isMemberAccount(){
         ConfigProfile activeProfile = LoginManager.getActiveProfile();
          // try to get membership status from cached varplayer data
