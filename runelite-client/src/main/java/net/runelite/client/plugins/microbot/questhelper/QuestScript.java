@@ -77,6 +77,7 @@ public class QuestScript extends Script {
     public static double version = 0.6;
 
     private static final long MISSING_REQUIREMENT_NOTIFY_INTERVAL_MS = 10_000L;
+    static final int DEFINED_POINT_ITEM_USE_DISTANCE = 3;
     private static final Pattern KILL_WORD = Pattern.compile("\\bkill(?:s|ing|ed)?\\b", Pattern.CASE_INSENSITIVE);
     private static final Map<Integer, Long> lastMissingRequirementNotice = new HashMap<>();
 
@@ -2415,6 +2416,11 @@ public class QuestScript extends Script {
 
 				if (itemRequirement.shouldHighlightInInventory(Microbot.getClient())
 						&& Rs2Inventory.contains(itemRequirement.getAllIds().stream().mapToInt(i -> i).toArray())) {
+					if (!Microbot.getClient().isInInstancedRegion()
+							&& isAwayFromDefinedPoint(Rs2Player.getWorldLocation(), definedPoint)) {
+						Rs2Walker.walkTo(definedPoint, DEFINED_POINT_ITEM_USE_DISTANCE - 1);
+						return true;
+					}
 					var itemId = itemRequirement.getAllIds().stream().filter(Rs2Inventory::contains).findFirst().orElse(-1);
 					Rs2Inventory.interact(itemId, chooseCorrectItemOption(conditionalStep, itemId));
 					sleep(100, 200);
@@ -2447,6 +2453,11 @@ public class QuestScript extends Script {
 		}
 
 		return usingItems;
+	}
+
+	static boolean isAwayFromDefinedPoint(WorldPoint playerLocation, WorldPoint definedPoint) {
+		return playerLocation != null && definedPoint != null
+				&& playerLocation.distanceTo(definedPoint) > DEFINED_POINT_ITEM_USE_DISTANCE;
 	}
 
 	static boolean isUnautomatedStep(DetailedQuestStep step, WorldPoint definedPoint, boolean usingItems) {
