@@ -567,10 +567,12 @@ public class Rs2DepositBox {
      */
     public static boolean walkToDepositBox(DepositBoxLocation depositBoxLocation) {
         if (isOpen()) return true;
+        if (Rs2Player.getWorldLocation() == null) return false;
         Rs2Player.toggleRunEnergy(true);
         Microbot.status = "Walking to nearest deposit box " + depositBoxLocation.name();
         Rs2Walker.walkTo(depositBoxLocation.getWorldPoint(), 4);
-        return depositBoxLocation.getWorldPoint().distanceTo2D(Rs2Player.getWorldLocation()) <= 4;
+        WorldPoint playerLocation = Rs2Player.getWorldLocation();
+        return playerLocation != null && depositBoxLocation.getWorldPoint().distanceTo2D(playerLocation) <= 4;
     }
     
     /**
@@ -658,13 +660,17 @@ public class Rs2DepositBox {
 
         if (distance > 10) distance = 10;
 
-        if (initialPlayerLocation.distanceTo(Rs2Player.getWorldLocation()) > distance || !Rs2Tile.isTileReachable(initialPlayerLocation)) {
+        WorldPoint playerLocation = Rs2Player.getWorldLocation();
+        if (playerLocation == null) return false;
+
+        if (initialPlayerLocation.distanceTo(playerLocation) > distance || !Rs2Tile.isTileReachable(initialPlayerLocation)) {
             Rs2Walker.walkTo(initialPlayerLocation, distance);
         } else {
             Rs2Walker.walkFastCanvas(initialPlayerLocation);
         }
 
-        return !(Rs2Inventory.getEmptySlots() <= emptySlotCount) && initialPlayerLocation.distanceTo(Rs2Player.getWorldLocation()) <= distance;
+        WorldPoint locationAfterWalk = Rs2Player.getWorldLocation();
+        return locationAfterWalk != null && !(Rs2Inventory.getEmptySlots() <= emptySlotCount) && initialPlayerLocation.distanceTo(locationAfterWalk) <= distance;
     }
 
     /**
