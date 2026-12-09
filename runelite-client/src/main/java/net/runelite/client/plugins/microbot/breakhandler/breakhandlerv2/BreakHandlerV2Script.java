@@ -106,7 +106,7 @@ public class BreakHandlerV2Script extends Script {
     private static final int MAX_SAFETY_CHECK_ATTEMPTS = 60;
     private static final int SAFETY_CHECK_DELAY_MS = 5000; // 5 seconds between checks
 
-    public static String version = "2.0.14";
+    public static String version = "2.0.15";
     private boolean restoredPauseNeedsPreparation;
     private final BreakHandlerTickGuard tickGuard = new BreakHandlerTickGuard();
 

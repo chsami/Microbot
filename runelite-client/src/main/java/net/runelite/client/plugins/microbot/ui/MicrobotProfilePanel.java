@@ -501,7 +501,7 @@ public class MicrobotProfilePanel extends MicrobotPluginPanel {
             Microbot.status = "Login waits while scripts are paused or you're using the mouse/keyboard - press Load profile again when free";
             log.info("Login not started: scripts are paused or the mouse/keyboard is in use");
         } else if (expired) {
-            Microbot.status = "Login not started in time - press Load profile again";
+            Microbot.status = "Login not started: the mouse/keyboard or a recent login attempt held it for " + LOGIN_INPUT_WAIT_MS / 1000 + " s - press Load profile again";
             log.info("Login not started: the wait for free input ran out");
         } else {
             scheduler.schedule(() -> loginWhenInputFree(scheduler, profileChanged, inputHeld, loginRefusedForInput, deadline), 200, TimeUnit.MILLISECONDS);

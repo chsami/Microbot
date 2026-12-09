@@ -216,20 +216,38 @@ public class LoginManagerUntilReadyTest extends LoginManagerTestBase {
         assertEquals(0, enterPresses.get());
     }
 
-    @Test public void profileSwitchIsErrorNotReady() {
+    /** Switches to {@code target} while LOGGING_IN (after the third Enter), then logs in two reads later. */
+    private LoginStatus switchDuringLoggingIn(ConfigProfile target) {
         loggedOut();
-        // switched while the login is still connecting: once logged in, a switch can be the account's default profile
+        when(configManager.getRSProfileKey()).thenReturn("rs1");
         onEnter = () -> {
-            active.set(other);
             if (enterPresses.get() == 3) {
                 changeGameState(GameState.LOGGING_IN);
+                active.set(target);
             }
         };
+        AtomicInteger readsLoggingIn = new AtomicInteger();
+        beforeRead = n -> {
+            if (gameState.get() == GameState.LOGGING_IN && readsLoggingIn.incrementAndGet() == 3) {
+                loggedIn();
+            }
+        };
+        return LoginManager.loginUntilReady(0, Duration.ofSeconds(10));
+    }
 
-        LoginStatus s = LoginManager.loginUntilReady(0, SHORT);
+    @Test public void profileSwitchIsErrorNotReady() {
+        when(other.getDefaultForRsProfiles()).thenReturn(List.of("rs2"));
+
+        LoginStatus s = switchDuringLoggingIn(other);
 
         assertEquals(LoginOutcome.ERROR, s.getOutcome());
         assertEquals(LoginManager.PROFILE_CHANGED, s.getMessage());
+    }
+
+    @Test public void aSwitchDuringLoggingInToTheDefaultProfileIsAccepted() {
+        when(other.getDefaultForRsProfiles()).thenReturn(List.of("rs1"));
+
+        assertEquals(LoginOutcome.READY, switchDuringLoggingIn(other).getOutcome());
     }
 
     @Test public void profileSwitchAfterADropIsNotReportedAsThisLogin() {
@@ -394,11 +412,12 @@ public class LoginManagerUntilReadyTest extends LoginManagerTestBase {
         LoginManager.loginUntilReady(0, Duration.ofSeconds(16));
 
         List<AutoLoginSuppressionRequest> posts = suppressionPosts();
-        assertEquals(4, posts.size());
+        assertEquals(5, posts.size());
         assertFalse(posts.get(0).isRenewal());
         for (int i = 1; i < 4; i++) {
             assertTrue(posts.get(i).isRenewal());
         }
+        assertTrue("the failed wait lifts the hold", posts.get(4).isRelease());
     }
 
     @Test public void profileSwitchBetweenCheckAndSubmitDoesNotSubmitOtherProfile() {
@@ -486,6 +505,9 @@ public class LoginManagerUntilReadyTest extends LoginManagerTestBase {
         verify(configManager).setMember(user, false);
         verify(configManager).setMemberExpireDays(user, 0);
         verify(configManager).setMemberExpireDaysTimeStemp(eq(user), anyLong());
+        ArgumentCaptor<Object> posted = ArgumentCaptor.forClass(Object.class);
+        verify(eventBus, atLeast(0)).post(posted.capture());
+        assertTrue(posted.getAllValues().stream().anyMatch(MembershipRecorder.MembershipSaved.class::isInstance));
     }
 
     @Test public void screen34AfterAProfileSwitchChangesNothing() {
@@ -581,6 +603,97 @@ public class LoginManagerUntilReadyTest extends LoginManagerTestBase {
         LoginStatus s = LoginManager.loginUntilReady(0, SHORT);
 
         assertEquals(LoginOutcome.LOCKED_OUT, s.getOutcome());
+        assertEquals(0, enterPresses.get());
+    }
+
+    @Test public void aSwitchLandingAfterTheFirstLoggedInReadIsAccepted() {
+        loggedOut();
+        when(configManager.getRSProfileKey()).thenReturn("rs1");
+        when(other.getDefaultForRsProfiles()).thenReturn(List.of("rs1"));
+        onEnter = () -> {
+            if (enterPresses.get() == 3) {
+                loggedIn(); // the profile has not switched yet
+            }
+        };
+        AtomicInteger readsLoggedIn = new AtomicInteger();
+        beforeRead = n -> {
+            if (gameState.get() == GameState.LOGGED_IN && readsLoggedIn.incrementAndGet() == 3) {
+                active.set(other); // the executor's switchProfile lands later
+            }
+        };
+
+        LoginStatus s = LoginManager.loginUntilReady(0, Duration.ofSeconds(10));
+
+        assertEquals(LoginOutcome.READY, s.getOutcome());
+    }
+
+    @Test public void aLateSwitchToAProfileNotDefaultForTheAccountIsProfileChanged() {
+        loggedOut();
+        when(configManager.getRSProfileKey()).thenReturn("rs1");
+        when(other.getDefaultForRsProfiles()).thenReturn(List.of("rs2"));
+        onEnter = () -> {
+            if (enterPresses.get() == 3) {
+                loggedIn();
+            }
+        };
+        AtomicInteger readsLoggedIn = new AtomicInteger();
+        beforeRead = n -> {
+            if (gameState.get() == GameState.LOGGED_IN && readsLoggedIn.incrementAndGet() == 3) {
+                active.set(other);
+            }
+        };
+
+        LoginStatus s = LoginManager.loginUntilReady(0, Duration.ofSeconds(10));
+
+        assertEquals(LoginManager.PROFILE_CHANGED, s.getMessage());
+    }
+
+    @Test public void failedWaitReleasesTheAutoLoginHold() {
+        loggedOut();
+        paused.set(true);
+
+        LoginStatus s = LoginManager.loginUntilReady(0, SHORT);
+
+        assertEquals(LoginOutcome.PAUSED, s.getOutcome());
+        assertTrue(s.getMessage().startsWith("Login not started:"));
+        List<AutoLoginSuppressionRequest> posts = suppressionPosts();
+        assertTrue(posts.get(posts.size() - 1).isRelease());
+    }
+
+    @Test public void readyKeepsTheHold() {
+        loggedOut();
+        onEnter = () -> {
+            if (enterPresses.get() == 3) {
+                loggedIn();
+            }
+        };
+
+        assertEquals(LoginOutcome.READY, LoginManager.loginUntilReady(0, Duration.ofSeconds(10)).getOutcome());
+        assertTrue(suppressionPosts().stream().noneMatch(AutoLoginSuppressionRequest::isRelease));
+    }
+
+    @Test public void backOnThePlainLoginScreenWithoutAnAnswerReturnsEarly() {
+        loggedOut(); // Enter is pressed, the game never answers; the turn goes stale after 20 s on the login screen
+
+        LoginStatus s = LoginManager.loginUntilReady(0, Duration.ofSeconds(120));
+
+        assertEquals(LoginOutcome.TIMED_OUT, s.getOutcome());
+        assertTrue("elapsed " + s.getElapsedMs(), s.getElapsedMs() < 60_000);
+        assertTrue(s.getMessage().contains("no answer"));
+    }
+
+    @Test public void nothingSubmittedByTheDeadlineIsPausedNotTimedOut() {
+        loggedOut();
+        onEnter = () -> loginIndex.set(24); // a login just answered: the throttle refuses the next one for 1.5 s
+        assertTrue(LoginManager.login("user", "", 301));
+        onEnter = () -> {};
+        loginIndex.set(2);
+        enterPresses.set(0);
+
+        LoginStatus s = LoginManager.loginUntilReady(0, Duration.ofSeconds(1));
+
+        assertEquals(LoginOutcome.PAUSED, s.getOutcome());
+        assertEquals("Login not started", s.getMessage());
         assertEquals(0, enterPresses.get());
     }
 }

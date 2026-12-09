@@ -9,6 +9,7 @@ import net.runelite.client.config.ConfigProfile;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.util.security.HopBudget;
 import net.runelite.client.plugins.microbot.util.security.LoginLatch;
+import net.runelite.client.plugins.microbot.util.security.LoginIndex;
 import net.runelite.client.plugins.microbot.util.security.LoginLockout;
 import net.runelite.client.plugins.microbot.util.security.LoginManager;
 import net.runelite.client.plugins.microbot.util.security.LoginOutcome;
@@ -24,11 +25,6 @@ import java.util.Optional;
 @Slf4j
 public class LoginHandler extends AgentHandler {
 
-	private static final int LOGIN_INDEX_AUTH_FAILURE = 3;
-	private static final int LOGIN_INDEX_INVALID_CREDENTIALS = 4;
-	private static final int LOGIN_INDEX_BANNED = 14;
-	private static final int LOGIN_INDEX_DISCONNECTED = 24;
-	private static final int LOGIN_INDEX_NON_MEMBER = 34;
 	private static final int LOGIN_INDEX_TOO_MANY_ATTEMPTS = LoginLockout.LOGIN_INDEX_TOO_MANY_ATTEMPTS;
 
 	private static final int DEFAULT_TIMEOUT_SECONDS = 30;
@@ -358,21 +354,6 @@ public class LoginHandler extends AgentHandler {
 	}
 
 	private static String describeLoginIndex(int loginIndex) {
-		switch (loginIndex) {
-			case LOGIN_INDEX_AUTH_FAILURE:
-				return "Wrong username or password";
-			case LOGIN_INDEX_INVALID_CREDENTIALS:
-				return "Authenticator code needed";
-			case LOGIN_INDEX_BANNED:
-				return "Account is banned";
-			case LOGIN_INDEX_DISCONNECTED:
-				return "Disconnected from server";
-			case LOGIN_INDEX_NON_MEMBER:
-				return "Non-member account cannot login to members world";
-			case LOGIN_INDEX_TOO_MANY_ATTEMPTS:
-				return "Too many login attempts - wait before retrying";
-			default:
-				return null;
-		}
+		return LoginIndex.describe(loginIndex);
 	}
 }

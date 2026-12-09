@@ -28,6 +28,14 @@ public class TerminalLogoutHoldTest {
         return hold;
     }
 
+    @Test public void releaseLiftsTheHoldInsteadOfRearmingIt() {
+        TerminalLogoutHold hold = new TerminalLogoutHold();
+        hold.onAutoLoginSuppressionRequest(new AutoLoginSuppressionRequest());
+        assertTrue(hold.isActive());
+        hold.onAutoLoginSuppressionRequest(AutoLoginSuppressionRequest.release());
+        assertFalse(hold.isActive());
+    }
+
     @Test public void ordinaryLogoutsDoNotHold() {
         TerminalLogoutHold hold = new TerminalLogoutHold();
         hold.onGameStateChanged(gameState(GameState.LOGIN_SCREEN));

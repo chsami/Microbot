@@ -35,7 +35,7 @@ public class Rs2WorldUtilKnownF2pTest {
         assertFalse(Rs2WorldUtil.isKnownFreeToPlay(profile(NOW - DAY, 0, true), NOW));
     }
 
-    @Test public void expiredMembershipIsKnownF2p() {
-        assertTrue(Rs2WorldUtil.isKnownFreeToPlay(profile(NOW - 10 * DAY, 5, true), NOW));
+    @Test public void memberWhoseSavedDaysCountedDownIsNotKnownF2p() {
+        assertFalse(Rs2WorldUtil.isKnownFreeToPlay(profile(NOW - 10 * DAY, 5, true), NOW));
     }
 }
