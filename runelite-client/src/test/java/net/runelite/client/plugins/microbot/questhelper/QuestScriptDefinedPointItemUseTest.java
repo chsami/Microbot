@@ -1,14 +1,44 @@
 package net.runelite.client.plugins.microbot.questhelper;
 
 import net.runelite.api.coords.WorldPoint;
+import net.runelite.api.gameval.ItemID;
+import net.runelite.client.plugins.microbot.questhelper.requirements.item.ItemRequirement;
 import org.junit.Test;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class QuestScriptDefinedPointItemUseTest
 {
 	private static final WorldPoint TAI_BWO_WANNAI = new WorldPoint(2795, 3089, 0);
+
+	private final ItemRequirement zadimusCorpse = new ItemRequirement("Zadimus corpse", ItemID.ZQZADIMUSBONES);
+
+	@Test
+	public void walkStatusNamesTheItem()
+	{
+		assertEquals("Quest helper: walking to the step location to use Zadimus corpse",
+				QuestScript.definedPointWalkStatus(zadimusCorpse));
+	}
+
+	@Test
+	public void unreachableStatusTellsPlayerToWalkThere()
+	{
+		assertEquals("Quest helper: can't find a route to where Zadimus corpse must be used. "
+						+ "Walk there yourself (see the marker in the Quest Helper panel) and I will continue.",
+				QuestScript.definedPointUnreachableStatus(zadimusCorpse));
+	}
+
+	@Test
+	public void recognisesOnlyItsOwnStatuses()
+	{
+		assertTrue(QuestScript.isDefinedPointWalkStatus(QuestScript.definedPointWalkStatus(zadimusCorpse)));
+		assertTrue(QuestScript.isDefinedPointWalkStatus(QuestScript.definedPointUnreachableStatus(zadimusCorpse)));
+		assertFalse(QuestScript.isDefinedPointWalkStatus(QuestScript.MANUAL_STEP_STATUS));
+		assertFalse(QuestScript.isDefinedPointWalkStatus("Withdrawing Zadimus corpse x1"));
+		assertFalse(QuestScript.isDefinedPointWalkStatus(null));
+	}
 
 	@Test
 	public void farAwayOnSurfaceWalksFirst()

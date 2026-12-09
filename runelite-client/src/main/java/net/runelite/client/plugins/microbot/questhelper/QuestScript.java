@@ -78,6 +78,8 @@ public class QuestScript extends Script {
 
     private static final long MISSING_REQUIREMENT_NOTIFY_INTERVAL_MS = 10_000L;
     static final int DEFINED_POINT_ITEM_USE_DISTANCE = 3;
+    static final String DEFINED_POINT_WALK_STATUS_PREFIX = "Quest helper: walking to the step location to use ";
+    static final String DEFINED_POINT_UNREACHABLE_STATUS_PREFIX = "Quest helper: can't find a route to where ";
     private static final Pattern KILL_WORD = Pattern.compile("\\bkill(?:s|ing|ed)?\\b", Pattern.CASE_INSENSITIVE);
     private static final Map<Integer, Long> lastMissingRequirementNotice = new HashMap<>();
 
@@ -2418,8 +2420,17 @@ public class QuestScript extends Script {
 						&& Rs2Inventory.contains(itemRequirement.getAllIds().stream().mapToInt(i -> i).toArray())) {
 					if (!Microbot.getClient().isInInstancedRegion()
 							&& isAwayFromDefinedPoint(Rs2Player.getWorldLocation(), definedPoint)) {
-						Rs2Walker.walkTo(definedPoint, DEFINED_POINT_ITEM_USE_DISTANCE - 1);
+						String unreachableStatus = definedPointUnreachableStatus(itemRequirement);
+						if (!unreachableStatus.equals(Microbot.status)) {
+							Microbot.status = definedPointWalkStatus(itemRequirement);
+						}
+						if (!Rs2Walker.walkTo(definedPoint, DEFINED_POINT_ITEM_USE_DISTANCE - 1)) {
+							Microbot.status = unreachableStatus;
+						}
 						return true;
+					}
+					if (isDefinedPointWalkStatus(Microbot.status)) {
+						Microbot.status = OPTION_CONTINUING_STATUS;
 					}
 					var itemId = itemRequirement.getAllIds().stream().filter(Rs2Inventory::contains).findFirst().orElse(-1);
 					Rs2Inventory.interact(itemId, chooseCorrectItemOption(conditionalStep, itemId));
@@ -2458,6 +2469,20 @@ public class QuestScript extends Script {
 	static boolean isAwayFromDefinedPoint(WorldPoint playerLocation, WorldPoint definedPoint) {
 		return playerLocation != null && definedPoint != null
 				&& playerLocation.distanceTo(definedPoint) > DEFINED_POINT_ITEM_USE_DISTANCE;
+	}
+
+	static String definedPointWalkStatus(ItemRequirement itemRequirement) {
+		return DEFINED_POINT_WALK_STATUS_PREFIX + requirementLabel(itemRequirement);
+	}
+
+	static String definedPointUnreachableStatus(ItemRequirement itemRequirement) {
+		return DEFINED_POINT_UNREACHABLE_STATUS_PREFIX + requirementLabel(itemRequirement)
+				+ " must be used. Walk there yourself (see the marker in the Quest Helper panel) and I will continue.";
+	}
+
+	static boolean isDefinedPointWalkStatus(String status) {
+		return status != null
+				&& (status.startsWith(DEFINED_POINT_WALK_STATUS_PREFIX) || status.startsWith(DEFINED_POINT_UNREACHABLE_STATUS_PREFIX));
 	}
 
 	static boolean isUnautomatedStep(DetailedQuestStep step, WorldPoint definedPoint, boolean usingItems) {
