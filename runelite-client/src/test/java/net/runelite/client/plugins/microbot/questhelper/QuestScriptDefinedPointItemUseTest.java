@@ -2,7 +2,9 @@ package net.runelite.client.plugins.microbot.questhelper;
 
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.ItemID;
+import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.questhelper.requirements.item.ItemRequirement;
+import net.runelite.client.plugins.microbot.util.walker.WalkerState;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
@@ -26,8 +28,41 @@ public class QuestScriptDefinedPointItemUseTest
 	public void unreachableStatusTellsPlayerToWalkThere()
 	{
 		assertEquals("Quest helper: can't find a route to where Zadimus corpse must be used. "
-						+ "Walk there yourself (see the marker in the Quest Helper panel) and I will continue.",
+						+ "Walk there yourself (see the step text in the Quest Helper panel or follow its arrow on the minimap) and I will continue.",
 				QuestScript.definedPointUnreachableStatus(zadimusCorpse));
+	}
+
+	@Test
+	public void onlyUnreachableWalkAsksPlayerToTakeOver()
+	{
+		assertEquals(QuestScript.definedPointUnreachableStatus(zadimusCorpse),
+				QuestScript.definedPointStatusAfterWalk(WalkerState.UNREACHABLE, zadimusCorpse));
+		for (WalkerState state : new WalkerState[]{WalkerState.MOVING, WalkerState.ARRIVED, WalkerState.EXIT})
+		{
+			assertEquals(QuestScript.definedPointWalkStatus(zadimusCorpse),
+					QuestScript.definedPointStatusAfterWalk(state, zadimusCorpse));
+		}
+	}
+
+	@Test
+	public void stepChangeClearsWalkStatus()
+	{
+		String previous = Microbot.status;
+		try
+		{
+			QuestScript script = new QuestScript();
+			Microbot.status = QuestScript.definedPointUnreachableStatus(zadimusCorpse);
+			script.clearDefinedPointWalkStatus(null);
+			assertEquals("Quest helper: continuing", Microbot.status);
+
+			Microbot.status = "Withdrawing Zadimus corpse x1";
+			script.clearDefinedPointWalkStatus(null);
+			assertEquals("Withdrawing Zadimus corpse x1", Microbot.status);
+		}
+		finally
+		{
+			Microbot.status = previous;
+		}
 	}
 
 	@Test

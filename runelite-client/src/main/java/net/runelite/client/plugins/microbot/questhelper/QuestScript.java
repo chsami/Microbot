@@ -160,6 +160,7 @@ public class QuestScript extends Script {
     static final String MANUAL_STEP_STATUS = "Quest helper: paused, this step is not automated. Do it yourself (see the step text in the Quest Helper panel) and I will continue.";
     static final String NPC_WAIT_STATUS = "Quest helper: waiting for the NPC for this step to appear. Move to where it spawns (see the step text in the Quest Helper panel) and I will continue.";
     private volatile Object manualStep;
+    private volatile Object definedPointWalkStep;
     private static final int UNHANDLED_OPTION_CLOSE_WAIT_MS = 1_800;
     private volatile Object unhandledOptionStep;
     private volatile int unhandledOptionDismissals = 0;
@@ -186,6 +187,7 @@ public class QuestScript extends Script {
 
                 QuestStep questStep = getQuestHelperPlugin().getSelectedQuest().getCurrentStep().getActiveStep();
                 clearManualStepStatus(questStep);
+                clearDefinedPointWalkStatus(questStep);
 
                 if (Rs2Dialogue.isInDialogue() && dialogueStartedStep == null)
                     dialogueStartedStep = questStep;
@@ -559,6 +561,7 @@ public class QuestScript extends Script {
         dialogueRelocation.reset();
         clearRelocationWaitStatus();
         clearManualStepStatus(null);
+        clearDefinedPointWalkStatus(null);
         unhandledOptionStep = null;
         resetUnhandledOptionDismissals();
         clearBankUnreachable();
@@ -2420,18 +2423,20 @@ public class QuestScript extends Script {
 						&& Rs2Inventory.contains(itemRequirement.getAllIds().stream().mapToInt(i -> i).toArray())) {
 					if (!Microbot.getClient().isInInstancedRegion()
 							&& isAwayFromDefinedPoint(Rs2Player.getWorldLocation(), definedPoint)) {
+						definedPointWalkStep = conditionalStep;
 						String unreachableStatus = definedPointUnreachableStatus(itemRequirement);
 						if (!unreachableStatus.equals(Microbot.status)) {
 							Microbot.status = definedPointWalkStatus(itemRequirement);
 						}
-						if (!Rs2Walker.walkTo(definedPoint, DEFINED_POINT_ITEM_USE_DISTANCE - 1)) {
-							Microbot.status = unreachableStatus;
+						WalkerState walkState = Rs2Walker.walkWithState(definedPoint, DEFINED_POINT_ITEM_USE_DISTANCE - 1);
+						String status = definedPointStatusAfterWalk(walkState, itemRequirement);
+						if (!status.equals(Microbot.status) && unreachableStatus.equals(status)) {
+							Microbot.log(status, Level.WARN);
 						}
+						Microbot.status = status;
 						return true;
 					}
-					if (isDefinedPointWalkStatus(Microbot.status)) {
-						Microbot.status = OPTION_CONTINUING_STATUS;
-					}
+					clearDefinedPointWalkStatus(null);
 					var itemId = itemRequirement.getAllIds().stream().filter(Rs2Inventory::contains).findFirst().orElse(-1);
 					Rs2Inventory.interact(itemId, chooseCorrectItemOption(conditionalStep, itemId));
 					sleep(100, 200);
@@ -2444,6 +2449,8 @@ public class QuestScript extends Script {
 				}
 			}
 		}
+
+		clearDefinedPointWalkStatus(null);
 
         if (!usingItems && definedPoint != null && !Rs2Walker.walkTo(definedPoint))
             return true;
@@ -2477,7 +2484,23 @@ public class QuestScript extends Script {
 
 	static String definedPointUnreachableStatus(ItemRequirement itemRequirement) {
 		return DEFINED_POINT_UNREACHABLE_STATUS_PREFIX + requirementLabel(itemRequirement)
-				+ " must be used. Walk there yourself (see the marker in the Quest Helper panel) and I will continue.";
+				+ " must be used. Walk there yourself (see the step text in the Quest Helper panel or follow its arrow on the minimap) and I will continue.";
+	}
+
+	static String definedPointStatusAfterWalk(WalkerState walkState, ItemRequirement itemRequirement) {
+		return walkState == WalkerState.UNREACHABLE
+				? definedPointUnreachableStatus(itemRequirement)
+				: definedPointWalkStatus(itemRequirement);
+	}
+
+	void clearDefinedPointWalkStatus(QuestStep activeStep) {
+		if (activeStep != null && activeStep == definedPointWalkStep) {
+			return;
+		}
+		definedPointWalkStep = null;
+		if (isDefinedPointWalkStatus(Microbot.status)) {
+			Microbot.status = OPTION_CONTINUING_STATUS;
+		}
 	}
 
 	static boolean isDefinedPointWalkStatus(String status) {
