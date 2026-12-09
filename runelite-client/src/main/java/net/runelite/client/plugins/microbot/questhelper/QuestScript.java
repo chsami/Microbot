@@ -51,6 +51,7 @@ import net.runelite.client.plugins.microbot.api.tileitem.models.Rs2TileItemModel
 import java.awt.*;
 import java.awt.event.KeyEvent;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
@@ -96,6 +97,7 @@ public class QuestScript extends Script {
 
     boolean unreachableTarget = false;
     int unreachableTargetCheckDist = 1;
+    private volatile boolean lockedMessageSeen = false;
 
     private QuestHelperConfig config;
     private QuestHelperPlugin mQuestPlugin;
@@ -2323,18 +2325,42 @@ public class QuestScript extends Script {
             actions = objComp.getActions();
         }
 
-        for (var action : actions) {
-            if (action != null && step.getText().stream().anyMatch(x -> x.toLowerCase().contains(action.toLowerCase())))
-                return action;
+        boolean lockedSeen = lockedMessageSeen;
+        lockedMessageSeen = false;
+        return chooseObjectAction(step.getText(), actions, lockedSeen || Rs2Inventory.contains(ItemID.LOCKPICK));
+    }
+
+    static String chooseObjectAction(List<String> stepText, String[] actions, boolean canPickLock) {
+        if (actions == null)
+            return "";
+
+        if (stepText != null) {
+            for (var action : actions) {
+                if (action == null || action.isBlank()) continue;
+                Pattern pattern = Pattern.compile(Arrays.stream(action.toLowerCase().trim().split("[\\s-]+"))
+                        .map(Pattern::quote)
+                        .collect(Collectors.joining("[\\s-]*")));
+                if (stepText.stream().anyMatch(x -> x != null && pattern.matcher(x.toLowerCase()).find()))
+                    return action;
+            }
         }
 
-        // Fallback: first non-empty action (the object's default left-click).
-        for (var action : actions) {
-            if (action != null && !action.isEmpty())
-                return action;
+        String fallback = Arrays.stream(actions).filter(x -> x != null && !x.isEmpty()).findFirst().orElse("");
+        if (canPickLock && "Open".equalsIgnoreCase(fallback)) {
+            return Arrays.stream(actions)
+                    .filter(x -> x != null && x.replaceAll("[\\s-]", "").equalsIgnoreCase("picklock"))
+                    .findFirst().orElse(fallback);
         }
+        return fallback;
+    }
 
-        return "";
+    static boolean isLockedMessage(String message) {
+        return message != null && message.toLowerCase().contains(" locked");
+    }
+
+    public void onGameMessage(String message) {
+        if (isLockedMessage(message))
+            lockedMessageSeen = true;
     }
 
     private String chooseCorrectNPCOption(QuestStep step, Rs2NpcModel npc) {
