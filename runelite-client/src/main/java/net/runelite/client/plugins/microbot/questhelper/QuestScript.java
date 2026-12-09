@@ -98,11 +98,17 @@ public class QuestScript extends Script {
     boolean unreachableTarget = false;
     int unreachableTargetCheckDist = 1;
     private static final int PICK_LOCK_FAILURE_LIMIT = 3;
+    private static final String PICK_LOCK_TRYING_SUFFIX = " is locked, trying Pick-lock";
+    private static final String PICK_LOCK_FAILED_PREFIX = "Quest helper: failed to pick the lock on ";
     private volatile int openedObjectId = -1;
     private volatile String openedObjectName;
+    private volatile QuestStep openedObjectStep;
     private volatile int lockedObjectId = -1;
     private volatile String lockedObjectName;
+    private volatile QuestStep lockedObjectStep;
+    private volatile boolean pickingLock;
     private volatile int pickLockFailures = 0;
+    private volatile String pickLockStopReason;
 
     private QuestHelperConfig config;
     private QuestHelperPlugin mQuestPlugin;
@@ -195,6 +201,7 @@ public class QuestScript extends Script {
                 QuestStep questStep = getQuestHelperPlugin().getSelectedQuest().getCurrentStep().getActiveStep();
                 clearManualStepStatus(questStep);
                 clearDefinedPointWalkStatus(questStep);
+                clearLockedObject(questStep);
 
                 if (Rs2Dialogue.isInDialogue() && dialogueStartedStep == null)
                     dialogueStartedStep = questStep;
@@ -1987,7 +1994,10 @@ public class QuestScript extends Script {
 		multiNpcTarget.release();
 		openedObjectId = -1;
 		lockedObjectId = -1;
+		lockedObjectStep = null;
+		pickingLock = false;
 		pickLockFailures = 0;
+		pickLockStopReason = null;
 		reset();
 	}
 
@@ -2227,10 +2237,17 @@ public class QuestScript extends Script {
                 return false;
             }
             Rs2Walker.clearWalkingRoute("quest-helper:object-step-interact");
+            if (stopForPickLockLevel())
+                return false;
 
-            if (itemId == -1)
+            if (itemId == -1) {
                 object.click(chooseCorrectObjectOption(step, object));
-            else {
+                String lockStatus = pickLockStatus();
+                if (lockStatus != null)
+                    Microbot.status = lockStatus;
+            } else {
+                openedObjectId = -1;
+                pickingLock = false;
                 Rs2Inventory.use(itemId);
                 object.click("");
             }
@@ -2239,6 +2256,8 @@ public class QuestScript extends Script {
             sleep(100);
             sleepUntil(() -> !Rs2Player.isMoving() && !Rs2Player.isAnimating());
             objectsHandeled.add(object.getHash());
+            if (stopForPickLockLevel())
+                return false;
         } else if (object != null) {
             WorldPoint objectLocation = currentStepObjectLocation(step, object);
             if (objectLocation != null)
@@ -2327,18 +2346,57 @@ public class QuestScript extends Script {
             return "";
 
         ObjectComposition comp = objComp.getImpostorIds() != null ? objComp.getImpostor() : objComp;
-        return chooseObjectAction(object.getId(), comp.getName(), step.getText(), comp.getActions());
+        return chooseObjectAction(step, object.getId(), comp.getName(), step.getText(), comp.getActions());
     }
 
-    String chooseObjectAction(int objectId, String objectName, List<String> stepText, String[] actions) {
+    String chooseObjectAction(QuestStep step, int objectId, String objectName, List<String> stepText, String[] actions) {
         boolean knownLocked = objectId == lockedObjectId;
         String action = chooseObjectAction(stepText, actions, knownLocked);
         boolean opening = "Open".equalsIgnoreCase(action);
         openedObjectId = opening ? objectId : -1;
         openedObjectName = opening ? objectName : null;
-        if (knownLocked && isPickLockAction(action) && pickLockFailures < PICK_LOCK_FAILURE_LIMIT)
-            Microbot.status = "Quest helper: " + lockedObjectName + " is locked, trying Pick-lock";
+        openedObjectStep = opening ? step : null;
+        pickingLock = knownLocked && isPickLockAction(action);
         return action;
+    }
+
+    String pickLockStatus() {
+        if (!pickingLock)
+            return null;
+        int failures = pickLockFailures;
+        return failures >= PICK_LOCK_FAILURE_LIMIT
+                ? PICK_LOCK_FAILED_PREFIX + lockedObjectName + " " + failures + " times, still trying"
+                : "Quest helper: " + lockedObjectName + PICK_LOCK_TRYING_SUFFIX;
+    }
+
+    static boolean isPickLockStatus(String status) {
+        return status != null && status.startsWith("Quest helper: ")
+                && (status.startsWith(PICK_LOCK_FAILED_PREFIX) || status.endsWith(PICK_LOCK_TRYING_SUFFIX));
+    }
+
+    void clearLockedObject(QuestStep activeStep) {
+        if (lockedObjectId != -1 && activeStep != lockedObjectStep)
+            forgetLockedObject();
+    }
+
+    private void forgetLockedObject() {
+        lockedObjectId = -1;
+        lockedObjectName = null;
+        lockedObjectStep = null;
+        pickingLock = false;
+        pickLockFailures = 0;
+        pickLockStopReason = null;
+        if (isPickLockStatus(Microbot.status))
+            Microbot.status = OPTION_CONTINUING_STATUS;
+    }
+
+    boolean stopForPickLockLevel() {
+        String reason = pickLockStopReason;
+        if (reason == null)
+            return false;
+        forgetLockedObject();
+        stopQuesterWithReason(reason, Level.WARN);
+        return true;
     }
 
     static String chooseObjectAction(List<String> stepText, String[] actions, boolean canPickLock) {
@@ -2374,10 +2432,18 @@ public class QuestScript extends Script {
     }
 
     static boolean isPickLockFailedMessage(String message) {
+        return message != null && message.toLowerCase().contains("fail to pick the lock");
+    }
+
+    static boolean isThievingLevelMessage(String message) {
+        return message != null && message.toLowerCase().contains("you need a thieving level");
+    }
+
+    static boolean isPickLockSuccessMessage(String message) {
         if (message == null)
             return false;
         String text = message.toLowerCase();
-        return text.contains("fail to pick the lock") || text.contains("you need a thieving level");
+        return text.contains("manage to pick the lock") || text.startsWith("you pick the lock");
     }
 
     public void onGameMessage(String message) {
@@ -2386,8 +2452,16 @@ public class QuestScript extends Script {
                 pickLockFailures = 0;
             lockedObjectId = openedObjectId;
             lockedObjectName = openedObjectName;
-        } else if (lockedObjectId != -1 && isPickLockFailedMessage(message) && ++pickLockFailures >= PICK_LOCK_FAILURE_LIMIT) {
-            Microbot.status = "Quest helper: can't pick the lock on " + lockedObjectName + ". Check your Thieving level or open it manually.";
+            lockedObjectStep = openedObjectStep;
+        } else if (!pickingLock) {
+            return;
+        } else if (isThievingLevelMessage(message)) {
+            pickLockStopReason = "Quest helper: you need a higher Thieving level to pick the lock on " + lockedObjectName
+                    + ". Train Thieving or open it manually, then restart.";
+        } else if (isPickLockFailedMessage(message)) {
+            pickLockFailures++;
+        } else if (isPickLockSuccessMessage(message)) {
+            forgetLockedObject();
         }
     }
 
