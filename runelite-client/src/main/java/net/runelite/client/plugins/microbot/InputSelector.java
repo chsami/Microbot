@@ -44,12 +44,12 @@ public class InputSelector {
     }
 
     public void startUp() {
-        enableButton = NavigationButton.builder().tab(false).icon(ENABLED_IMAGE).tooltip("Enable Input").onClick(this::enableClick).build();
-        disableButton = NavigationButton.builder().tab(false).icon(DISABLED_IMAGE).tooltip("Disable Input").onClick(this::disableClick).build();
-        pauseButton = NavigationButton.builder().tab(false).priority(1).icon(pauseIcon(false))
+        enableButton = NavigationButton.builder().tab(false).priority(1).icon(ENABLED_IMAGE).tooltip("Enable Input").onClick(this::enableClick).build();
+        disableButton = NavigationButton.builder().tab(false).priority(1).icon(DISABLED_IMAGE).tooltip("Disable Input").onClick(this::disableClick).build();
+        pauseButton = NavigationButton.builder().tab(false).priority(2).icon(pauseIcon(false))
                 .tooltip("Pause all scripts and enable manual input (actions already started in game continue)")
                 .onClick(this::togglePause).build();
-        resumeButton = NavigationButton.builder().tab(false).priority(1).icon(pauseIcon(true))
+        resumeButton = NavigationButton.builder().tab(false).priority(2).icon(pauseIcon(true))
                 .tooltip("Scripts paused - click to resume all scripts (input goes back to its previous setting)")
                 .onClick(this::togglePause).build();
         if (ScriptPauseController.isPaused()) {
