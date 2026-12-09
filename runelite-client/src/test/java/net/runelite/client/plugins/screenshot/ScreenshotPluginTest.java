@@ -46,6 +46,7 @@ import net.runelite.api.gameval.VarClientID;
 import net.runelite.api.gameval.VarbitID;
 import net.runelite.api.widgets.Widget;
 import net.runelite.client.config.RuneLiteConfig;
+import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.ClientUI;
 import net.runelite.client.ui.DrawManager;
 import net.runelite.client.ui.overlay.OverlayManager;
@@ -92,6 +93,10 @@ public class ScreenshotPluginTest
 	@Mock
 	@Bind
 	private ScreenshotConfig screenshotConfig;
+
+	@Mock
+	@Bind
+	ClientToolbar clientToolbar;
 
 	@Mock
 	@Bind
