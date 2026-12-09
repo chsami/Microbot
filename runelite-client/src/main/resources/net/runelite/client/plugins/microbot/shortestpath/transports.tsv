@@ -1241,8 +1241,8 @@
 2899 3427 0	2898 3427 1	Climb-up;Staircase;16671									
 2900 3428 0	2898 3427 1	Climb-up;Staircase;16671									
 2900 3429 0	2898 3427 1	Climb-up;Staircase;16671									
-2900 3473 0	2901 3473 0	Open;Door;2861									
-2901 3473 0	2900 3473 0	Open;Door;2861									
+2900 3473 0	2901 3473 0	Open;Door;2861		2409		Witch's House=IN_PROGRESS
+2901 3473 0	2900 3473 0	Open;Door;2861				Witch's House=IN_PROGRESS
 2906 3468 0	2906 3472 1	Walk-up;Staircase;24672									
 2906 3472 1	2906 3468 0	Walk-down;Staircase;24673									
 2907 3468 0	2906 3472 1	Walk-up;Staircase;24672									
