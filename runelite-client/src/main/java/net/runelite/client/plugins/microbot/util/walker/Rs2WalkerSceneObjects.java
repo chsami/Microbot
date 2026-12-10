@@ -48,7 +48,7 @@ public final class Rs2WalkerSceneObjects {
                 return Collections.<T>emptyList();
             }
             LocalPoint origin = anchorLocal;
-            int maxDistance = Math.min(radiusTiles, Constants.SCENE_SIZE) * Perspective.LOCAL_TILE_SIZE;
+            int maxDistance = maxLocalDistance(radiusTiles);
             List<Rs2TileObjectModel> models = Microbot.getRs2TileObjectCache().query().fromWorldView().toList();
             TileObjectType type = typeOf(kind);
             if (type != null) {
@@ -73,7 +73,11 @@ public final class Rs2WalkerSceneObjects {
                 .collect(Collectors.toList());
     }
 
-    private static boolean isWithin(LocalPoint anchor, LocalPoint location, int maxDistance) {
+    static int maxLocalDistance(int radiusTiles) {
+        return Math.min(radiusTiles, Constants.SCENE_SIZE) * Perspective.LOCAL_TILE_SIZE;
+    }
+
+    static boolean isWithin(LocalPoint anchor, LocalPoint location, int maxDistance) {
         if (maxDistance == 0) {
             int dx = Math.abs(anchor.getX() - location.getX());
             int dy = Math.abs(anchor.getY() - location.getY());
