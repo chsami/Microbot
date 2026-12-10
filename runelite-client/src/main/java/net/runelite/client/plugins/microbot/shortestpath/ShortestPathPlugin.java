@@ -43,6 +43,7 @@ import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.events.PluginMessage;
+import net.runelite.client.events.ProfileChanged;
 import net.runelite.client.game.SpriteManager;
 import net.runelite.client.input.KeyManager;
 import net.runelite.client.plugins.Plugin;
@@ -96,7 +97,7 @@ import java.util.regex.Pattern;
         description = "Draws the shortest path to a chosen destination on the map (right click a spot on the world map to use)",
         tags = {"pathfinder", "map", "waypoint", "navigation", "microbot"},
         enabledByDefault = false,
-        version = "1.0.9",
+        version = "1.0.10",
         alwaysOn = true
 )
 public class ShortestPathPlugin extends Plugin {
@@ -481,6 +482,14 @@ public class ShortestPathPlugin extends Plugin {
         log.info("[ShortestPath] verbose walker console logging {}", verbose ? "enabled" : "disabled");
     }
     private final Pattern TRANSPORT_OPTIONS_REGEX = Pattern.compile("^use\\w+$");
+
+    @Subscribe
+    public void onProfileChanged(ProfileChanged event) {
+        PohPanel current = pohPanel;
+        if (current != null) {
+            javax.swing.SwingUtilities.invokeLater(current::reloadFromConfig);
+        }
+    }
 
     @Subscribe
     public void onConfigChanged(ConfigChanged event) {

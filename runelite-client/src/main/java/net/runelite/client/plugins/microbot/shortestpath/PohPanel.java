@@ -4,6 +4,7 @@ package net.runelite.client.plugins.microbot.shortestpath;
 import net.runelite.api.Skill;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.plugins.microbot.Microbot;
+import net.runelite.client.plugins.microbot.shortestpath.pathfinder.PathfinderConfig;
 import net.runelite.client.plugins.microbot.shortestpath.components.CheckboxPanel;
 import net.runelite.client.plugins.microbot.shortestpath.components.EnumListPanel;
 import net.runelite.client.plugins.microbot.shortestpath.components.ExitTilePanel;
@@ -132,6 +133,22 @@ public class PohPanel extends PluginPanel {
         return root;
     }
 
+    public void reloadFromConfig() {
+        portalPanel.reloadFromConfig();
+        nexusPanel.reloadFromConfig();
+        checkboxPanel.loadConfigs();
+        jewelleryBoxPanel.loadJewelleryBox();
+        tilePanel.loadTile();
+        invalidateWalkerTransportCache();
+    }
+
+    private static void invalidateWalkerTransportCache() {
+        PathfinderConfig pathfinderConfig = ShortestPathPlugin.getPathfinderConfig();
+        if (pathfinderConfig != null) {
+            pathfinderConfig.invalidateTransportRefreshCache();
+        }
+    }
+
     private JButton buildTopBar() {
         detectButton = new JButton("Detect available POH teleports");
         detectButton.addActionListener(e -> detectPortalsFromPOH());
@@ -154,6 +171,7 @@ public class PohPanel extends PluginPanel {
             detectSection("jewellery box", () -> jewelleryBoxPanel.detectJewelleryBox());
             detectSection("exit portal", () -> tilePanel.detectTile());
         } finally {
+            invalidateWalkerTransportCache();
             detectButton.setEnabled(true);
             detectButton.setText("Detect available POH teleports");
         }
