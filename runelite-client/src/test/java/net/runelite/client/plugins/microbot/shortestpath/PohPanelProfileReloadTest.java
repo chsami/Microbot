@@ -10,6 +10,7 @@ import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.events.ProfileChanged;
 import net.runelite.client.plugins.microbot.Microbot;
+import net.runelite.client.plugins.microbot.shortestpath.pathfinder.PathfinderConfig;
 import net.runelite.client.plugins.microbot.util.poh.PohTransport;
 import net.runelite.client.plugins.microbot.util.poh.data.JewelleryBoxType;
 import net.runelite.client.plugins.microbot.util.poh.data.MountedGlory;
@@ -28,6 +29,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 public class PohPanelProfileReloadTest
@@ -36,15 +38,20 @@ public class PohPanelProfileReloadTest
 
 	private Object previousConfigManager;
 	private PohPanel previousInstance;
+	private PathfinderConfig previousPathfinderConfig;
 	private ConfigManager configManager;
+	private PathfinderConfig pathfinderConfig;
 
 	@Before
 	public void setUp() throws Exception
 	{
 		previousConfigManager = configManagerField().get(null);
 		previousInstance = PohPanel.instance;
+		previousPathfinderConfig = ShortestPathPlugin.pathfinderConfig;
 		configManager = mock(ConfigManager.class);
 		configManagerField().set(null, configManager);
+		pathfinderConfig = mock(PathfinderConfig.class);
+		ShortestPathPlugin.pathfinderConfig = pathfinderConfig;
 	}
 
 	@After
@@ -52,6 +59,7 @@ public class PohPanelProfileReloadTest
 	{
 		configManagerField().set(null, previousConfigManager);
 		PohPanel.instance = previousInstance;
+		ShortestPathPlugin.pathfinderConfig = previousPathfinderConfig;
 	}
 
 	@Test
@@ -63,6 +71,7 @@ public class PohPanelProfileReloadTest
 		stubSavedPohValues();
 		panel.reloadFromConfig();
 
+		verify(pathfinderConfig).invalidateTransportRefreshCache();
 		assertEquals(EXIT_TILE, PohPanel.getExitPortalTile());
 		Set<PohTeleport> teleports = pohTeleportsAtExit();
 		assertTrue(teleports.contains(PohPortal.VARROCK));
@@ -100,6 +109,7 @@ public class PohPanelProfileReloadTest
 		plugin.onProfileChanged(new ProfileChanged());
 		SwingUtilities.invokeAndWait(() -> { });
 
+		verify(pathfinderConfig).invalidateTransportRefreshCache();
 		assertEquals(EXIT_TILE, PohPanel.getExitPortalTile());
 		assertFalse(pohTeleportsAtExit().isEmpty());
 	}
