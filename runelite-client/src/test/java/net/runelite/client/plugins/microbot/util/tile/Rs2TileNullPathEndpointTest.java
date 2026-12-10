@@ -13,18 +13,22 @@ import org.mockito.Mockito;
 import java.util.function.Supplier;
 
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 public class Rs2TileNullPathEndpointTest {
 
     private MockedStatic<Microbot> microbot;
+    private ClientThread clientThread;
 
     @Before
     public void setUp() {
         Client client = mock(Client.class);
-        ClientThread clientThread = mock(ClientThread.class);
+        clientThread = mock(ClientThread.class);
         when(clientThread.invoke(any(Supplier.class))).thenAnswer(inv -> ((Supplier<?>) inv.getArgument(0)).get());
         microbot = Mockito.mockStatic(Microbot.class);
         microbot.when(Microbot::getClient).thenReturn(client);
@@ -50,5 +54,11 @@ public class Rs2TileNullPathEndpointTest {
 
         assertNull(Rs2Tile.fullPathTo(null, tile));
         assertNull(Rs2Tile.fullPathTo(tile, null));
+    }
+
+    @Test
+    public void walkableTilesAroundMissingTileIsEmpty() {
+        assertTrue(Rs2Tile.getWalkableTilesAroundTile(null, 5).isEmpty());
+        verify(clientThread, never()).invoke(any(Supplier.class));
     }
 }

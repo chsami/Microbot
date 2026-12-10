@@ -277,6 +277,7 @@ public abstract class Rs2Tile implements Tile {
     }
 
     public static List<WorldPoint> getWalkableTilesAroundTile(WorldPoint point, int radius) {
+        if (point == null) return Collections.emptyList();
         return runClientRead(() -> getWalkableTilesAroundTileInternal(point, radius), Collections.emptyList());
     }
 
