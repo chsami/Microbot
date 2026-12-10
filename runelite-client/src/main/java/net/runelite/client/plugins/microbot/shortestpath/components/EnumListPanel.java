@@ -59,6 +59,11 @@ public class EnumListPanel<T extends Enum<T> & PohTeleport> extends JPanel {
         add(scroll, scrollGbc);
 
         // Load initial state
+        reloadFromConfig();
+    }
+
+    public void reloadFromConfig() {
+        selectedModel.clear();
         loadTeleportsFromConfig().forEach(selectedModel::addElement);
     }
 

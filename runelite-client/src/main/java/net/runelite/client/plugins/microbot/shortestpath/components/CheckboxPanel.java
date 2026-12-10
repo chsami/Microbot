@@ -115,7 +115,7 @@ public class CheckboxPanel extends JPanel {
         setBool(WILDY_OBELISK, wildernessObeliskCb.isSelected());
     }
 
-    private void loadConfigs() {
+    public void loadConfigs() {
         mountedGloryCb.setSelected(getBool(MOUNTED_GLORY));
         mountedDigsiteCb.setSelected(getBool(MOUNTED_DIGSITE));
         mountedXericsCb.setSelected(getBool(MOUNTED_XERICS));

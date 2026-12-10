@@ -132,6 +132,14 @@ public class PohPanel extends PluginPanel {
         return root;
     }
 
+    public void reloadFromConfig() {
+        portalPanel.reloadFromConfig();
+        nexusPanel.reloadFromConfig();
+        checkboxPanel.loadConfigs();
+        jewelleryBoxPanel.loadJewelleryBox();
+        tilePanel.loadTile();
+    }
+
     private JButton buildTopBar() {
         detectButton = new JButton("Detect available POH teleports");
         detectButton.addActionListener(e -> detectPortalsFromPOH());
