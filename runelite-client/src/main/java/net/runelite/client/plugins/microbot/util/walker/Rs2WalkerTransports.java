@@ -647,10 +647,9 @@ final class Rs2WalkerTransports {
                                     WorldPoint playerLoc = Rs2Player.getWorldLocation();
                                     if (originTile.equals(playerLoc)) {
                                         WebWalkLog.spWarn(
-                                            "terminal object not found from its origin name={} action={} origin={} dest={}",
-                                            transport.getName(), transport.getAction(),
-                                            compactWorldPoint(originTile),
-                                            compactWorldPoint(transport.getDestination()));
+                                            "Could not find the {} next to {}; trying again, then taking another route",
+                                            terminalTravelObjectLabel(transport),
+                                            compactWorldPoint(originTile));
                                         noteRefusal(TransportDispatchTrace.Refusal.OBJECT_MISSING);
                                         break originLoop;
                                     }
@@ -1061,7 +1060,7 @@ final class Rs2WalkerTransports {
                     strikes, TransportRefusalLedger.STRIKE_LIMIT);
             return false;
         }
-        strikeOutTransport(transport, origin, destination, mode, TransportRefusalLedger.STRIKE_LIMIT);
+        strikeOutTransport(transport, origin, destination, mode, TransportRefusalLedger.STRIKE_LIMIT, null);
         return true;
     }
 
@@ -1078,8 +1077,21 @@ final class Rs2WalkerTransports {
             return false;
         }
         strikeOutTransport(transport, origin, destination, "fall-through " + reason,
-                TransportRefusalLedger.FALL_THROUGH_STRIKE_LIMIT);
+                TransportRefusalLedger.FALL_THROUGH_STRIKE_LIMIT, missingTerminalTravelObjectLabel(transport, reason));
         return true;
+    }
+
+    static String missingTerminalTravelObjectLabel(Transport transport, String reason) {
+        if (transport == null
+                || !isTerminalTravelTransport(transport.getType())
+                || !TransportDispatchTrace.Refusal.OBJECT_MISSING.name().equals(reason)) {
+            return null;
+        }
+        return terminalTravelObjectLabel(transport);
+    }
+
+    static String terminalTravelObjectLabel(Transport transport) {
+        return transport.getName() + " (" + transport.getAction() + ")";
     }
 
     static int transportFallThroughs(WorldPoint origin, WorldPoint destination) {
@@ -1087,13 +1099,20 @@ final class Rs2WalkerTransports {
     }
 
     private static void strikeOutTransport(Transport transport, WorldPoint origin, WorldPoint destination,
-                                           String mode, int limit) {
+                                           String mode, int limit, String missingObject) {
         if (Rs2PathApi.learnBlockedEdge(origin, destination, "transport-refused (" + mode + ")")) {
             transportRefusalLedger.recordWalkScopedBlock(origin, destination);
         }
-        WebWalkLog.spInfo("transport_strike_out | origin={} dest={} mode={} — {} refusals; "
-                        + "blocking transport for this walk and replanning",
-                compactWorldPoint(origin), compactWorldPoint(destination), mode, limit);
+        if (missingObject != null) {
+            WebWalkLog.spInfo("transport_strike_out | {} not found next to {} {} times; "
+                            + "skipping it for this walk and replanning",
+                    missingObject, compactWorldPoint(origin), limit);
+            Microbot.status = "Can't find the " + missingObject + " here, taking another route";
+        } else {
+            WebWalkLog.spInfo("transport_strike_out | origin={} dest={} mode={} — {} refusals; "
+                            + "blocking transport for this walk and replanning",
+                    compactWorldPoint(origin), compactWorldPoint(destination), mode, limit);
+        }
         String teleport = originlessTeleportName(transport);
         if (teleport != null && Rs2PathApi.blockTeleportForWalk(teleport, "failed " + limit + " times")) {
             WebWalkLog.spInfo("teleport_failed | {} teleport failed {} times (out of charges, refused by the game "
@@ -1718,8 +1737,8 @@ final class Rs2WalkerTransports {
                 && hasReachedTerminalTravelLanding(transport, path, destinationIndex, player);
     }
 
-    private static final int TERMINAL_TRAVEL_OBJECT_MAX_DISTANCE = 3;
-    private static final int TERMINAL_TRAVEL_OBJECT_SCAN_RADIUS = 10;
+    static final int TERMINAL_TRAVEL_OBJECT_MAX_DISTANCE = 3;
+    static final int TERMINAL_TRAVEL_OBJECT_SCAN_RADIUS = 10;
 
     private static TileObject findTerminalTravelObject(Transport transport) {
         if (transport == null || transport.getOrigin() == null) {
@@ -1746,7 +1765,7 @@ final class Rs2WalkerTransports {
                     continue;
                 }
                 ObjectComposition composition = Rs2DoorDetection.resolveCompositionForDoorProbe(object);
-                if (composition == null) {
+                if (composition == null || !isTerminalTravelObjectName(transport, composition.getName())) {
                     continue;
                 }
                 WorldPoint location = object.getWorldLocation();
@@ -1778,18 +1797,22 @@ final class Rs2WalkerTransports {
                 || !isTerminalTravelTransport(transport.getType())
                 || transport.getOrigin() == null
                 || objectFootprint == null
-                || objectName == null
-                || transport.getName() == null
                 || transport.getAction() == null
                 || objectFootprint.getPlane() != transport.getOrigin().getPlane()
                 || objectFootprint.distanceTo2D(transport.getOrigin()) > TERMINAL_TRAVEL_OBJECT_MAX_DISTANCE
-                || !Rs2UiHelper.stripColTags(objectName).trim().equalsIgnoreCase(
-                Rs2UiHelper.stripColTags(transport.getName()).trim())) {
+                || !isTerminalTravelObjectName(transport, objectName)) {
             return false;
         }
         return resolveTransportObjectAction(
                 objectActions,
                 Collections.singletonList(transport.getAction())).isPresent();
+    }
+
+    private static boolean isTerminalTravelObjectName(Transport transport, String objectName) {
+        return objectName != null
+                && transport.getName() != null
+                && Rs2UiHelper.stripColTags(objectName).trim().equalsIgnoreCase(
+                Rs2UiHelper.stripColTags(transport.getName()).trim());
     }
 
     private static boolean awaitTerminalTravelLanding(Transport transport,
