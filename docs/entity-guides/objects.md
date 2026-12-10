@@ -32,3 +32,13 @@ Check names against the game cache (or `observe --nearby` in the CLI) before har
 **Where this applies:** every `Rs2TileObjectModel.click` caller, including `Rs2GameObject` and the walker's route objects. Scene tile clicks use the same interface list through `Rs2WalkerMovement`.
 
 **Defensive check:** `Rs2UiHelperInterfaceClearanceTest`, `Rs2TileObjectModelInterfaceCoverTest` and `VirtualMouseRetargetTest`.
+
+## 3. Measure a multi-tile object's distance to its footprint, not its centre
+
+A `GameObject`'s `getLocalLocation()` and `TileObject.getWorldLocation()` point at the centre of the object, and `Rs2WalkerSceneObjects.near` filters by the straight-line distance from the anchor to that centre. A large object can stand right next to a tile and still fall outside a small radius. To ask "is this object within N tiles", use the footprint: `Rs2TileObjectModel.getWorldArea()` (south-west tile plus `sizeX`/`sizeY`) and `WorldArea.distanceTo2D(point)`, and scan with a radius wide enough to cover the object's size.
+
+**Why this matters:** the Rellekka boat (21176) covers 3x6 tiles from 2708,3732. From the boats.tsv origin 2711,3732 its centre is 409 local units away, over the 384 allowed by a 3-tile `near` lookup. So the terminal-travel lookup found no boat while the player stood next to it, and the walker kept clicking the tile it was already on.
+
+**Where this applies:** `Rs2WalkerTransports.findTerminalTravelObject` (boats, ships and other terminal travel objects), and any new `near(...)` caller that looks for a multi-tile object by distance.
+
+**Defensive check:** `TerminalTravelObjectFootprintTest`.
