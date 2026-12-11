@@ -382,7 +382,7 @@ An owning script can set `withMissingSupplyHandler` on its Inventory Setup loade
 
 The observed terminal state is `LOGIN_SCREEN`; loading, hopping, connection loss and login transitions are not successful logout. A terminal prompt requests Auto Login suppression once across its retries so an explicit script/Auto Login restart is not repeatedly re-blocked by the old prompt.
 
-## 22. A freshly dropped ensouled head has a different id and the cache calls it untradeable
+## 28. A freshly dropped ensouled head has a different id and the cache calls it untradeable
 
 Every ensouled head has two item ids. The drop version (cache name `arceuus_corpse_<x>_initial`, e.g. 13447) is `Tradeable: No` and has no GE price, but the game turns it into the tradeable version (13448) when it is traded or sold. `Rs2EnsouledHead` holds both ids; use `Rs2EnsouledHead.isDropId(id)` and `tradeableIdOf(id)` wherever tradeability or price is decided. `Rs2ItemModel`, `Rs2TileItemModel`, the ground-item price/loot filters and `Rs2LootEngine.addUntradables` already do.
 
