@@ -1,5 +1,6 @@
 package net.runelite.client.plugins.microbot.util.grounditem;
 
+import net.runelite.client.plugins.microbot.util.item.Rs2EnsouledHead;
 import com.google.common.collect.Table;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.*;
@@ -183,7 +184,7 @@ public class Rs2GroundItem {
         final long[] prices = Microbot.getClientThread().runOnClientThreadOptional(() -> {
             long[] result = new long[items.length];
             for (int i = 0; i < items.length; i++) {
-                result[i] = (long) Microbot.getItemManager().getItemPrice(items[i].getItem().getId()) * items[i].getTileItem().getQuantity();
+                result[i] = (long) Microbot.getItemManager().getItemPrice(Rs2EnsouledHead.tradeableIdOf(items[i].getItem().getId())) * items[i].getTileItem().getQuantity();
             }
             return result;
         }).orElse(new long[items.length]);
@@ -333,7 +334,7 @@ public class Rs2GroundItem {
     public static boolean lootItemBasedOnValue(LootingParameters params) {
         Predicate<GroundItem> byValue = gi -> {
             final int qty = Math.max(1, gi.getQuantity());
-            final long price = gi.getGePrice();
+            final long price = Rs2EnsouledHead.isDropId(gi.getId()) ? Rs2EnsouledHead.dropGeValue(gi.getId(), qty) : gi.getGePrice();
             return price > params.getMinValue() && (price / qty) < params.getMaxValue();
         };
 
@@ -358,7 +359,7 @@ public class Rs2GroundItem {
 
     public static boolean lootUntradables(LootingParameters params) {
         Predicate<GroundItem> untradables = gi ->
-                !gi.isTradeable() && gi.getId() != ItemID.COINS_995;
+                !gi.isTradeable() && !Rs2EnsouledHead.isDropId(gi.getId()) && gi.getId() != ItemID.COINS_995;
 
         return lootWithFilter(params, untradables, /*ignoredLower*/ null);
     }
@@ -406,7 +407,7 @@ public class Rs2GroundItem {
         final long[] prices = Microbot.getClientThread().runOnClientThreadOptional(() -> {
             long[] result = new long[items.length];
             for (int i = 0; i < items.length; i++) {
-                result[i] = (long) Microbot.getItemManager().getItemPrice(items[i].getItem().getId()) * items[i].getTileItem().getQuantity();
+                result[i] = (long) Microbot.getItemManager().getItemPrice(Rs2EnsouledHead.tradeableIdOf(items[i].getItem().getId())) * items[i].getTileItem().getQuantity();
             }
             return result;
         }).orElse(new long[items.length]);
@@ -426,7 +427,7 @@ public class Rs2GroundItem {
         for (RS2Item rs2Item : groundItems) {
             if (Rs2Inventory.isFull(rs2Item.getItem().getName())) continue;
             long totalPrice = (long) Microbot.getClientThread().runOnClientThreadOptional(() ->
-                    Microbot.getItemManager().getItemPrice(rs2Item.getItem().getId()) * rs2Item.getTileItem().getQuantity()).orElse(0L);
+                    Microbot.getItemManager().getItemPrice(Rs2EnsouledHead.tradeableIdOf(rs2Item.getItem().getId())) * rs2Item.getTileItem().getQuantity()).orElse(0L);
             if (totalPrice >= value) {
                 return interact(rs2Item);
             }

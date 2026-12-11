@@ -20,39 +20,42 @@ import static net.runelite.client.plugins.microbot.util.Global.sleepUntil;
 @RequiredArgsConstructor
 public enum Rs2EnsouledHead {
     // Level 16 - Basic Reanimation
-    GOBLIN("Ensouled goblin head", 13448, 16, Rs2Spells.BASIC_REANIMATION),
-    MONKEY("Ensouled monkey head", 13451, 16, Rs2Spells.BASIC_REANIMATION),
-    IMP("Ensouled imp head", 13454, 16, Rs2Spells.BASIC_REANIMATION),
-    MINOTAUR("Ensouled minotaur head", 13457, 16, Rs2Spells.BASIC_REANIMATION),
-    SCORPION("Ensouled scorpion head", 13460, 16, Rs2Spells.BASIC_REANIMATION),
-    BEAR("Ensouled bear head", 13463, 16, Rs2Spells.BASIC_REANIMATION),
-    UNICORN("Ensouled unicorn head", 13466, 16, Rs2Spells.BASIC_REANIMATION),
+    GOBLIN("Ensouled goblin head", 13448, 13447, 16, Rs2Spells.BASIC_REANIMATION),
+    MONKEY("Ensouled monkey head", 13451, 13450, 16, Rs2Spells.BASIC_REANIMATION),
+    IMP("Ensouled imp head", 13454, 13453, 16, Rs2Spells.BASIC_REANIMATION),
+    MINOTAUR("Ensouled minotaur head", 13457, 13456, 16, Rs2Spells.BASIC_REANIMATION),
+    SCORPION("Ensouled scorpion head", 13460, 13459, 16, Rs2Spells.BASIC_REANIMATION),
+    BEAR("Ensouled bear head", 13463, 13462, 16, Rs2Spells.BASIC_REANIMATION),
+    UNICORN("Ensouled unicorn head", 13466, 13465, 16, Rs2Spells.BASIC_REANIMATION),
 
     // Level 41 - Adept Reanimation
-    DOG("Ensouled dog head", 13469, 41, Rs2Spells.ADEPT_REANIMATION),
-    CHAOS_DRUID("Ensouled chaos druid head", 13472, 41, Rs2Spells.ADEPT_REANIMATION),
-    GIANT("Ensouled giant head", 13475, 41, Rs2Spells.ADEPT_REANIMATION),
-    OGRE("Ensouled ogre head", 13478, 41, Rs2Spells.ADEPT_REANIMATION),
-    ELF("Ensouled elf head", 13481, 41, Rs2Spells.ADEPT_REANIMATION),
-    TROLL("Ensouled troll head", 13484, 41, Rs2Spells.ADEPT_REANIMATION),
-    HORROR("Ensouled horror head", 13487, 41, Rs2Spells.ADEPT_REANIMATION),
+    DOG("Ensouled dog head", 13469, 13468, 41, Rs2Spells.ADEPT_REANIMATION),
+    CHAOS_DRUID("Ensouled chaos druid head", 13472, 13471, 41, Rs2Spells.ADEPT_REANIMATION),
+    GIANT("Ensouled giant head", 13475, 13474, 41, Rs2Spells.ADEPT_REANIMATION),
+    OGRE("Ensouled ogre head", 13478, 13477, 41, Rs2Spells.ADEPT_REANIMATION),
+    ELF("Ensouled elf head", 13481, 13480, 41, Rs2Spells.ADEPT_REANIMATION),
+    TROLL("Ensouled troll head", 13484, 13483, 41, Rs2Spells.ADEPT_REANIMATION),
+    HORROR("Ensouled horror head", 13487, 13486, 41, Rs2Spells.ADEPT_REANIMATION),
 
     // Level 72 - Expert Reanimation
-    KALPHITE("Ensouled kalphite head", 13490, 72, Rs2Spells.EXPERT_REANIMATION),
-    DAGANNOTH("Ensouled dagannoth head", 13493, 72, Rs2Spells.EXPERT_REANIMATION),
-    BLOODVELD("Ensouled bloodveld head", 13496, 72, Rs2Spells.EXPERT_REANIMATION),
-    TZHAAR("Ensouled tzhaar head", 13499, 72, Rs2Spells.EXPERT_REANIMATION),
-    DEMON("Ensouled demon head", 13502, 72, Rs2Spells.EXPERT_REANIMATION),
-    HELLHOUND("Ensouled hellhound head", 26997, 72, Rs2Spells.EXPERT_REANIMATION),
+    KALPHITE("Ensouled kalphite head", 13490, 13489, 72, Rs2Spells.EXPERT_REANIMATION),
+    DAGANNOTH("Ensouled dagannoth head", 13493, 13492, 72, Rs2Spells.EXPERT_REANIMATION),
+    BLOODVELD("Ensouled bloodveld head", 13496, 13495, 72, Rs2Spells.EXPERT_REANIMATION),
+    TZHAAR("Ensouled tzhaar head", 13499, 13498, 72, Rs2Spells.EXPERT_REANIMATION),
+    DEMON("Ensouled demon head", 13502, 13501, 72, Rs2Spells.EXPERT_REANIMATION),
+    HELLHOUND("Ensouled hellhound head", 26997, 26996, 72, Rs2Spells.EXPERT_REANIMATION),
 
     // Level 90 - Master Reanimation
-    AVIANSIE("Ensouled aviansie head", 13505, 90, Rs2Spells.MASTER_REANIMATION),
-    ABYSSAL("Ensouled abyssal head", 13508, 90, Rs2Spells.MASTER_REANIMATION),
-    DRAGON("Ensouled dragon head", 13511, 90, Rs2Spells.MASTER_REANIMATION),
-    ALL_IN_BANK("All", 1337, 0, null);
+    AVIANSIE("Ensouled aviansie head", 13505, 13504, 90, Rs2Spells.MASTER_REANIMATION),
+    ABYSSAL("Ensouled abyssal head", 13508, 13507, 90, Rs2Spells.MASTER_REANIMATION),
+    DRAGON("Ensouled dragon head", 13511, 13510, 90, Rs2Spells.MASTER_REANIMATION),
+    ALL_IN_BANK("All", 1337, 0, 0, null);
 
     private final String name;
+    /** Tradeable item id (what the bank, GE and price tables know). */
     private final int ItemId;
+    /** Id of the freshly dropped head: cache says untradeable and unpriced, but the game turns it into ItemId on trade. 0 = none. */
+    private final int dropItemId;
     private final int magicLevelRequirement;
     private final Rs2Spells magicSpell;
 
@@ -61,7 +64,7 @@ public enum Rs2EnsouledHead {
     }
 
     public Rs2ItemModel getInventoryHead() {
-        return Rs2Inventory.get(getItemId());
+        return dropItemId > 0 ? Rs2Inventory.get(getItemId(), dropItemId) : Rs2Inventory.get(getItemId());
     }
 
     /**
@@ -85,7 +88,27 @@ public enum Rs2EnsouledHead {
     public static Rs2EnsouledHead forItem(Rs2ItemModel item) {
         if (item == null) return null;
         int itemId = item.getId();
-        return Arrays.stream(values()).filter(e -> e.getItemId() == itemId).findFirst().orElse(null);
+        return forItemId(itemId);
+    }
+
+    public static Rs2EnsouledHead forItemId(int itemId) {
+        return Arrays.stream(values()).filter(e -> e.getItemId() == itemId || (e.dropItemId > 0 && e.dropItemId == itemId)).findFirst().orElse(null);
+    }
+
+    /** True for a drop-version ensouled head id (cache: untradeable, no GE price). */
+    public static boolean isDropId(int itemId) {
+        return itemId > 0 && Arrays.stream(values()).anyMatch(e -> e.dropItemId == itemId);
+    }
+
+    /** GE value of a drop-version head stack via its tradeable twin (the drop id has no price). Runs the lookup on the client thread. */
+    public static long dropGeValue(int dropItemId, int quantity) {
+        return Microbot.getClientThread().runOnClientThreadOptional(() ->
+                Microbot.getItemManager().getItemPrice(tradeableIdOf(dropItemId)) * Math.max(1, quantity)).orElse(0L);
+    }
+
+    /** The tradeable twin of a drop-version head id; every other id is returned unchanged. */
+    public static int tradeableIdOf(int itemId) {
+        return Arrays.stream(values()).filter(e -> itemId > 0 && e.dropItemId == itemId).mapToInt(Rs2EnsouledHead::getItemId).findFirst().orElse(itemId);
     }
 
     public static boolean isNpcReanimated(Rs2NpcModel npc) {

@@ -1,5 +1,6 @@
 package net.runelite.client.plugins.microbot.util.inventory;
 
+import net.runelite.client.plugins.microbot.util.item.Rs2EnsouledHead;
 import net.runelite.api.Point;
 import net.runelite.api.*;
 import net.runelite.api.events.ItemContainerChanged;
@@ -690,7 +691,7 @@ public class Rs2Inventory {
         final Map<Integer, Long> priceMap = Microbot.getClientThread().runOnClientThreadOptional(() -> {
             Map<Integer, Long> map = new HashMap<>();
             for (Rs2ItemModel item : inventorySnapshot) {
-                map.put(item.getSlot(), (long) Microbot.getItemManager().getItemPrice(item.getId()) * item.getQuantity());
+                map.put(item.getSlot(), (long) Microbot.getItemManager().getItemPrice(Rs2EnsouledHead.tradeableIdOf(item.getId())) * item.getQuantity());
             }
             return map;
         }).orElse(Collections.emptyMap());
