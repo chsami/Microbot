@@ -1,5 +1,6 @@
 package net.runelite.client.plugins.microbot.util.inventory;
 
+import net.runelite.client.plugins.microbot.util.item.Rs2EnsouledHead;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
@@ -145,7 +146,7 @@ public class Rs2ItemModel {
         if (itemComposition == null) {
             ensureCompositionLoaded();
         }
-        return isTradeable;
+        return isTradeable || Rs2EnsouledHead.isDropId(id);
     }
 
     /**
@@ -252,7 +253,7 @@ public class Rs2ItemModel {
 
     public long getPrice() {
         return Microbot.getClientThread().runOnClientThreadOptional(() ->
-                Microbot.getItemManager().getItemPrice(id) * quantity).orElse(0L);
+                Microbot.getItemManager().getItemPrice(Rs2EnsouledHead.tradeableIdOf(id)) * quantity).orElse(0L);
     }
 
     public int getHaPrice() {
@@ -265,7 +266,7 @@ public class Rs2ItemModel {
     public boolean isHaProfitable() {
         long natureRunePrice = Microbot.getClientThread().runOnClientThreadOptional(() ->
                 Microbot.getItemManager().getItemPrice(ItemID.NATURERUNE)).orElse(0L);
-        return (getHaPrice() - natureRunePrice) > (getPrice() / quantity) && isTradeable;
+        return (getHaPrice() - natureRunePrice) > (getPrice() / quantity) && isTradeable();
 
     }
 
