@@ -729,6 +729,7 @@ public class Microbot {
     @SuppressWarnings("SpellCheckingInspection")
     private static boolean togglePlugin(Plugin plugin, boolean enable) {
         if (plugin == null) return false;
+        if (!enable && getPluginManager().isPluginAlwaysOn(plugin)) return false;
         final AtomicBoolean success = new AtomicBoolean(false);
         Runnable runnable = () -> {
             try {
