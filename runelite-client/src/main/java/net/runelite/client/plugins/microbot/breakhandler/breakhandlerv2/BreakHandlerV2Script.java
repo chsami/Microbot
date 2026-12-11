@@ -1231,6 +1231,15 @@ public class BreakHandlerV2Script extends Script {
             return;
         }
 
+        if (Microbot.getPluginManager().isPluginAlwaysOn(pluginInstance)) {
+            log.warn("[BreakHandlerV2] {} is always on and can't be stopped during breaks, so it will keep running. "
+                            + "To pause your script on breaks, choose the script itself under Stop Plugin On Break.",
+                    PluginStopHelper.resolveDisplayName(normalizedSelection, Microbot.getPluginManager()));
+            pluginStopTriggered = true;
+            pluginRestartPending = false;
+            return;
+        }
+
         boolean wasEnabled = Microbot.isPluginEnabled(pluginInstance);
         boolean stopResult = Microbot.stopPlugin(pluginInstance);
         boolean nowEnabled = Microbot.isPluginEnabled(pluginInstance);
