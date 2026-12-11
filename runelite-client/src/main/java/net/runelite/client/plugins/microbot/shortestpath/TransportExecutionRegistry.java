@@ -258,7 +258,7 @@ public final class TransportExecutionRegistry
 		{
 			return Optional.empty();
 		}
-		if ("Mountain Guide".equalsIgnoreCase(transport.getName()))
+		if ("Mountain Guide".equalsIgnoreCase(transport.getName()) || isRowboatDestinationMenu(transport))
 		{
 			return isBlank(transport.getDisplayInfo())
 				? Optional.empty()
@@ -278,12 +278,19 @@ public final class TransportExecutionRegistry
 		String target = transport.getName();
 		if (transport.getType() == TransportType.BOAT && !isBlank(transport.getDisplayInfo()))
 		{
-			return ("Board".equalsIgnoreCase(action)
-				&& ("Boaty".equalsIgnoreCase(target) || "Boat".equalsIgnoreCase(target)))
-				|| ("Travel".equalsIgnoreCase(action) && "Rowboat".equalsIgnoreCase(target));
+			return "Board".equalsIgnoreCase(action)
+				&& ("Boaty".equalsIgnoreCase(target) || "Boat".equalsIgnoreCase(target));
 		}
 		return "Talk-to".equalsIgnoreCase(action)
 			&& ("Captain Shanks".equalsIgnoreCase(target) || "Pirate Pete".equalsIgnoreCase(target));
+	}
+
+	private static boolean isRowboatDestinationMenu(Transport transport)
+	{
+		return transport.getType() == TransportType.BOAT
+			&& "Travel".equalsIgnoreCase(transport.getAction())
+			&& "Rowboat".equalsIgnoreCase(transport.getName())
+			&& !isBlank(transport.getDisplayInfo());
 	}
 
 	private static boolean hasObjectInteraction(Transport transport)

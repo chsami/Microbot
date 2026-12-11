@@ -1679,7 +1679,8 @@ final class Rs2WalkerTransports {
                     transport.getName(), transport.getDisplayInfo());
             return true;
         }
-        if (Rs2Dialogue.clickOption(transport.getDisplayInfo())) {
+        final String destinationOption = terminalTravelDialogueOption(transport.getDisplayInfo());
+        if (Rs2Dialogue.clickOption(destinationOption)) {
             return true;
         }
         // The destination is not in THIS menu. Several ferrymen answer a "can you take me somewhere"
@@ -1692,7 +1693,7 @@ final class Rs2WalkerTransports {
             WebWalkLog.spInfo("terminal travel menu opened via '{}' name={} dest={}",
                     opener, transport.getName(), transport.getDisplayInfo());
             sleepUntil(Rs2Dialogue::hasSelectAnOption, 5000);
-            if (Rs2Dialogue.clickOption(transport.getDisplayInfo())) {
+            if (Rs2Dialogue.clickOption(destinationOption)) {
                 return true;
             }
         }
@@ -1700,6 +1701,14 @@ final class Rs2WalkerTransports {
                 "terminal travel destination option missing name={} dest={}",
                 transport.getName(), transport.getDisplayInfo());
         return false;
+    }
+
+    static String terminalTravelDialogueOption(String displayInfo) {
+        if (displayInfo == null) {
+            return "";
+        }
+        String option = displayInfo.replaceFirst("^\\s*\\d+\\.\\s*", "").trim();
+        return option.isEmpty() ? displayInfo.trim() : option;
     }
 
     /**

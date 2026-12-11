@@ -173,6 +173,16 @@ public class Rs2WalkerUnitTest {
         assertFalse(Rs2WalkerTransports.isTerminalTravelTransport(null));
     }
 
+    @Test
+    public void terminalTravelDialogueOptionDropsTheCatalogMenuNumber() {
+        assertEquals("To Sea", Rs2WalkerTransports.terminalTravelDialogueOption("4. To Sea"));
+        assertEquals("North of Island", Rs2WalkerTransports.terminalTravelDialogueOption("2. North of Island"));
+        assertEquals("The Shayzien Outpost",
+                Rs2WalkerTransports.terminalTravelDialogueOption("The Shayzien Outpost"));
+        assertEquals("3.", Rs2WalkerTransports.terminalTravelDialogueOption("3."));
+        assertEquals("", Rs2WalkerTransports.terminalTravelDialogueOption(null));
+    }
+
     /**
      * The direct-travel early release (Mountain Guide burned the whole 5s dialogue wait standing
      * at Auburn Valley): landed means moved-from-start AND at the destination, same plane.
