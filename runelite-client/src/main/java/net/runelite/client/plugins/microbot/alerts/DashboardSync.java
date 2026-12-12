@@ -24,11 +24,14 @@ import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.events.AccountHashChanged;
+import net.runelite.api.events.ChatMessage;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
 import net.runelite.client.ClientSessionManager;
 import net.runelite.client.callback.ClientThread;
+import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
+import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.game.ItemManager;
 import net.runelite.client.plugins.microbot.MicrobotApi;
 import net.runelite.client.plugins.microbot.MicrobotConfig;
@@ -71,6 +74,8 @@ public class DashboardSync
 	private final Gson gson;
 	private final XpTracker xpTracker = new XpTracker();
 	private final QuestCounter questCounter = new QuestCounter();
+	private final ConfigManager configManager;
+	private final AccountSnapshots accountSnapshots;
 	private final AtomicBoolean capturing = new AtomicBoolean();
 	private volatile boolean running;
 	private volatile Call inFlight;
@@ -88,7 +93,7 @@ public class DashboardSync
 	@Inject
 	DashboardSync(MicrobotApi microbotApi, ClientLinkToken clientLinkToken, ClientSessionManager clientSessionManager, MicrobotConfig config,
 		Client client, ClientThread clientThread, ItemManager itemManager, DrawManager drawManager, DashboardControl dashboardControl,
-		ScheduledExecutorService executor, Gson gson)
+		ScheduledExecutorService executor, Gson gson, ConfigManager configManager)
 	{
 		this.microbotApi = microbotApi;
 		this.clientLinkToken = clientLinkToken;
@@ -101,6 +106,8 @@ public class DashboardSync
 		this.dashboardControl = dashboardControl;
 		this.executor = executor;
 		this.gson = gson;
+		this.configManager = configManager;
+		this.accountSnapshots = new AccountSnapshots(configManager);
 	}
 
 	public synchronized void start()
@@ -195,6 +202,33 @@ public class DashboardSync
 		}
 	}
 
+	@Subscribe
+	public void onChatMessage(ChatMessage event)
+	{
+		if (BossKills.readsChat(event.getType()))
+		{
+			accountSnapshots.bosses().chat(client.getAccountHash(), event.getMessage());
+		}
+	}
+
+	@Subscribe
+	public void onConfigChanged(ConfigChanged event)
+	{
+		if (!AccountSnapshots.KILLCOUNT_GROUP.equals(event.getGroup()) || event.getProfile() == null || event.getNewValue() == null
+			|| !event.getProfile().equals(configManager.getRSProfileKey()))
+		{
+			return;
+		}
+		try
+		{
+			accountSnapshots.bosses().record(client.getAccountHash(), event.getKey(), Integer.parseInt(event.getNewValue().trim()));
+		}
+		catch (NumberFormatException e)
+		{
+			log.debug("Ignoring an unreadable kill count");
+		}
+	}
+
 	private void stateChanged()
 	{
 		executor.execute(RunnableExceptionLogger.wrap(this::liveStateChanged));
@@ -257,9 +291,9 @@ public class DashboardSync
 		}
 		liveWindowOpen = false;
 		executor.schedule(RunnableExceptionLogger.wrap(this::liveWindowEnded), LIVE_SYNC_WINDOW_MS, TimeUnit.MILLISECONDS);
-		captureState()
+		captureState(false)
 			.orTimeout(CAPTURE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-			.whenCompleteAsync((state, error) ->
+			.whenCompleteAsync((captured, error) ->
 			{
 				if (error != null)
 				{
@@ -267,7 +301,7 @@ public class DashboardSync
 					liveCaptureFailed();
 					return;
 				}
-				postLiveSync(token.get(), sessionId, state);
+				postLiveSync(token.get(), sessionId, captured.getGameState());
 			}, executor);
 	}
 
@@ -284,7 +318,7 @@ public class DashboardSync
 		}
 		liveSent++;
 		executor.schedule(RunnableExceptionLogger.wrap(this::liveSyncExpired), LIVE_SYNC_LIMIT_WINDOW_MS, TimeUnit.MILLISECONDS);
-		JsonObject payload = payload(sessionId, config.allowDashboardScreenshots(), config.allowDashboardControl(), state);
+		JsonObject payload = payload(sessionId, config.allowDashboardScreenshots(), config.allowDashboardControl(), state, null);
 		microbotApi.syncDashboard(token, payload, 0, new Callback()
 		{
 			@Override
@@ -350,27 +384,30 @@ public class DashboardSync
 			schedule(IDLE_RETRY_MS);
 			return;
 		}
-		captureState()
+		captureState(true)
 			.orTimeout(CAPTURE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-			.whenCompleteAsync((state, error) ->
+			.whenCompleteAsync((captured, error) ->
 			{
 				if (error != null)
 				{
 					log.debug("Unable to read the game state for the dashboard", error);
 				}
-				send(token.get(), payload(sessionId, config.allowDashboardScreenshots(), config.allowDashboardControl(), error == null ? state : null));
+				AccountSnapshots.Pending account = error == null ? captured.getAccount() : null;
+				send(token.get(), payload(sessionId, config.allowDashboardScreenshots(), config.allowDashboardControl(),
+					error == null ? captured.getGameState() : null, account == null ? null : account.getJson()), account);
 			}, executor);
 	}
 
-	private CompletableFuture<JsonObject> captureState()
+	private CompletableFuture<Captured> captureState(boolean withAccount)
 	{
-		CompletableFuture<JsonObject> captured = new CompletableFuture<>();
+		CompletableFuture<Captured> captured = new CompletableFuture<>();
 		clientThread.invoke(() ->
 		{
 			try
 			{
 				GameState status = client.getGameState();
-				if (captured.complete(DashboardGameState.capture(client, itemManager, xpTracker, questCounter)))
+				JsonObject state = DashboardGameState.capture(client, itemManager, xpTracker, questCounter);
+				if (captured.complete(new Captured(state, withAccount ? account() : null)))
 				{
 					reportedStatus = status;
 				}
@@ -383,7 +420,20 @@ public class DashboardSync
 		return captured;
 	}
 
-	private synchronized void send(String token, JsonObject payload)
+	private AccountSnapshots.Pending account()
+	{
+		try
+		{
+			return accountSnapshots.due(client, itemManager, System.currentTimeMillis());
+		}
+		catch (RuntimeException e)
+		{
+			log.debug("Unable to read the account snapshot for the dashboard", e);
+			return null;
+		}
+	}
+
+	private synchronized void send(String token, JsonObject payload, AccountSnapshots.Pending account)
 	{
 		if (!running)
 		{
@@ -419,12 +469,12 @@ public class DashboardSync
 					onFailure(call, e);
 					return;
 				}
-				handle(token, code, body);
+				handle(token, code, body, account);
 			}
 		});
 	}
 
-	private synchronized void handle(String token, int code, String body)
+	private synchronized void handle(String token, int code, String body, AccountSnapshots.Pending account)
 	{
 		if (!running)
 		{
@@ -443,6 +493,10 @@ public class DashboardSync
 			return;
 		}
 		failures = 0;
+		if (account != null)
+		{
+			accountSnapshots.sent(account);
+		}
 		dispatch(token, commands(gson, body));
 		schedule(NEXT_SYNC_MS);
 	}
@@ -526,14 +580,25 @@ public class DashboardSync
 		});
 	}
 
-	static JsonObject payload(UUID sessionId, boolean screenshotsAllowed, boolean controlAllowed, JsonObject gameState)
+	static JsonObject payload(UUID sessionId, boolean screenshotsAllowed, boolean controlAllowed, JsonObject gameState, JsonObject account)
 	{
 		JsonObject payload = new JsonObject();
 		payload.addProperty("sessionId", sessionId.toString());
 		payload.addProperty("screenshotsAllowed", screenshotsAllowed);
 		payload.addProperty("controlAllowed", controlAllowed);
 		payload.add("gameState", gameState);
+		if (account != null)
+		{
+			payload.add("account", account);
+		}
 		return payload;
+	}
+
+	@Value
+	static class Captured
+	{
+		JsonObject gameState;
+		AccountSnapshots.Pending account;
 	}
 
 	static List<Command> commands(Gson gson, String body)

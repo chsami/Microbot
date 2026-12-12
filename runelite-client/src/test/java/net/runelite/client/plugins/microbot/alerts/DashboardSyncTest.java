@@ -14,6 +14,7 @@ import net.runelite.api.Client;
 import net.runelite.api.Skill;
 import net.runelite.client.ClientSessionManager;
 import net.runelite.client.callback.ClientThread;
+import net.runelite.client.config.ConfigManager;
 import net.runelite.client.game.ItemManager;
 import net.runelite.client.plugins.microbot.MicrobotApi;
 import net.runelite.client.plugins.microbot.MicrobotConfig;
@@ -38,12 +39,24 @@ public class DashboardSyncTest
 		JsonObject state = new JsonObject();
 		state.addProperty("status", "LOGGED_IN");
 
-		JsonObject payload = DashboardSync.payload(SESSION, false, true, state);
+		JsonObject payload = DashboardSync.payload(SESSION, false, true, state, null);
 
 		assertEquals(SESSION.toString(), payload.get("sessionId").getAsString());
 		assertFalse(payload.get("screenshotsAllowed").getAsBoolean());
 		assertTrue(payload.get("controlAllowed").getAsBoolean());
 		assertEquals("LOGGED_IN", payload.getAsJsonObject("gameState").get("status").getAsString());
+		assertFalse(payload.has("account"));
+	}
+
+	@Test
+	public void payloadCarriesTheAccountSnapshotNextToTheGameState()
+	{
+		JsonObject account = new JsonObject();
+		account.addProperty("name", "Quill mere");
+
+		JsonObject payload = DashboardSync.payload(SESSION, false, true, new JsonObject(), account);
+
+		assertEquals("Quill mere", payload.getAsJsonObject("account").get("name").getAsString());
 	}
 
 	@Test
@@ -76,7 +89,7 @@ public class DashboardSyncTest
 		MicrobotApi api = mock(MicrobotApi.class);
 		DashboardSync sync = new DashboardSync(api, mock(ClientLinkToken.class), mock(ClientSessionManager.class), config,
 			mock(Client.class), mock(ClientThread.class), mock(ItemManager.class), mock(DrawManager.class), control,
-			mock(ScheduledExecutorService.class), new Gson());
+			mock(ScheduledExecutorService.class), new Gson(), mock(ConfigManager.class));
 
 		sync.dispatch("token", List.of(
 			new DashboardSync.Command(REQUEST, "start_script", "com.example.FisherPlugin"),

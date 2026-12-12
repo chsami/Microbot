@@ -18,6 +18,7 @@ import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
 import net.runelite.client.ClientSessionManager;
 import net.runelite.client.callback.ClientThread;
+import net.runelite.client.config.ConfigManager;
 import net.runelite.client.game.ItemManager;
 import net.runelite.client.plugins.microbot.MicrobotApi;
 import net.runelite.client.plugins.microbot.MicrobotConfig;
@@ -97,7 +98,7 @@ public class DashboardSyncLiveTest
 			return longPollCall;
 		});
 		sync = new DashboardSync(api, linkToken, sessions, mock(MicrobotConfig.class), client, clientThread, mock(ItemManager.class),
-			mock(DrawManager.class), control, executor, new Gson());
+			mock(DrawManager.class), control, executor, new Gson(), mock(ConfigManager.class));
 		sync.start();
 	}
 

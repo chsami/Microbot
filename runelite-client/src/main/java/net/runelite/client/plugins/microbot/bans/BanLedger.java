@@ -32,7 +32,7 @@ import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
-class BanLedger
+public class BanLedger
 {
 	static final int WINDOW_DAYS = 30;
 	static final int RECENT_DAYS = 7;
@@ -58,7 +58,7 @@ class BanLedger
 		this.clock = clock;
 	}
 
-	static String accountKey(long accountHash)
+	public static String accountKey(long accountHash)
 	{
 		return sha256("microbot-ban-report|" + accountHash);
 	}

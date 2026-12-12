@@ -38,9 +38,9 @@ public class MicrobotCloudPanel extends JPanel
 	static final String SHARED_TOGGLE = "What's shared";
 	static final String SHARED_HIDE = "Hide what's shared";
 	static final String SHARED = "<b>Sent while this client is linked:</b>\n"
-		+ "\u2022 Character name, levels and XP gained\n"
+		+ "\u2022 Character name, account type, levels, XP, quests and boss kill counts\n"
 		+ "\u2022 World, position, HP, prayer and run energy\n"
-		+ "\u2022 Inventory, gear and what your script is doing\n"
+		+ "\u2022 Inventory, gear, bank value and what your script is doing\n"
 		+ "\u2022 Scripts you have installed, and script stop and error messages\n"
 		+ "\u2022 Screenshots when you ask for one on the dashboard (Allow dashboard screenshots)\n"
 		+ "\u2022 Rewards: scripts you start, quests and daily check-ins (turn off in Microbot Rewards)\n"
