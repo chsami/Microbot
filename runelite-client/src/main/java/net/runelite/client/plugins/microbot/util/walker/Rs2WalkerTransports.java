@@ -160,6 +160,16 @@ final class Rs2WalkerTransports {
                 || (distance < OFFSET && destination.equals(lastHandledDestination));
     }
 
+    static boolean isInIsafdarLeavesTrapPit() {
+        WorldPoint location = Rs2Player.getWorldLocation();
+        return location != null && location.getY() > 6400;
+    }
+
+    static boolean hasLeftIsafdarLeavesTrapPit() {
+        WorldPoint location = Rs2Player.getWorldLocation();
+        return location != null && location.getY() < 6400;
+    }
+
     private static void waitForSamePlaneTransportStart(Transport transport, WorldPoint before) {
         WorldPoint dest = transport.getDestination();
         boolean landsFar = dest != null && before != null && before.distanceTo2D(dest) > OFFSET;
@@ -2179,9 +2189,9 @@ final class Rs2WalkerTransports {
         // Handle Leaves Traps in Isafdar Forest
         if (tileObject.getId() == ObjectID.REGICIDE_PITFALL_SIDE) {
             Rs2Player.waitForAnimation(1200);
-            if (Rs2Player.getWorldLocation().getY() > 6400) {
+            if (isInIsafdarLeavesTrapPit()) {
                 Rs2WalkerSceneObjects.interact(ObjectID.REGICIDE_TRAP_HAND_HOLDS, "");
-                sleepUntil(() -> Rs2Player.getWorldLocation().getY() < 6400);
+                sleepUntil(() -> hasLeftIsafdarLeavesTrapPit());
             } else {
                 sleepUntil(() -> !Rs2Player.isMoving() && !Rs2Player.isAnimating());
             }
