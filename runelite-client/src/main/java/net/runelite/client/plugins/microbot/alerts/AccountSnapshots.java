@@ -20,6 +20,7 @@ import net.runelite.api.gameval.InventoryID;
 import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.api.gameval.VarbitID;
 import net.runelite.client.config.ConfigManager;
+import net.runelite.client.config.RuneScapeProfileType;
 import net.runelite.client.game.ItemManager;
 import net.runelite.client.plugins.microbot.bans.BanLedger;
 import net.runelite.client.util.Text;
@@ -65,6 +66,8 @@ final class AccountSnapshots
 		int total;
 		int questPoints;
 		Integer accountType;
+		boolean standard = true;
+		int doom;
 		final List<Line> inventory = new ArrayList<>();
 		final List<Line> equipment = new ArrayList<>();
 		List<Line> bank;
@@ -119,7 +122,11 @@ final class AccountSnapshots
 		{
 			return null;
 		}
-		bosses.seed(read.accountHash, this::configKc);
+		bosses.seed(read.accountHash, BossKills.stored(configManager));
+		if (read.doom > 0)
+		{
+			bosses.record(read.accountHash, BossKills.DOOM_OF_MOKHAIOTL, read.doom);
+		}
 		return due(read, nowMs);
 	}
 
@@ -160,18 +167,6 @@ final class AccountSnapshots
 		bosses.sent(pending.getAccountHash(), pending.getBosses());
 	}
 
-	private Integer configKc(String key)
-	{
-		try
-		{
-			return configManager.getRSProfileConfiguration(KILLCOUNT_GROUP, key, int.class);
-		}
-		catch (RuntimeException e)
-		{
-			return null;
-		}
-	}
-
 	static String accountType(int varbit)
 	{
 		return varbit >= 0 && varbit < ACCOUNT_TYPES.length ? ACCOUNT_TYPES[varbit] : null;
@@ -203,7 +198,7 @@ final class AccountSnapshots
 		{
 			o.add("bank", bank);
 		}
-		if (read.accountHash != -1)
+		if (read.accountHash != -1 && read.standard)
 		{
 			o.addProperty("accountKey", BanLedger.accountKey(read.accountHash));
 		}
@@ -292,6 +287,8 @@ final class AccountSnapshots
 		}
 		read.questPoints = client.getVarpValue(VarPlayerID.QP);
 		read.accountType = client.getVarbitValue(VarbitID.IRONMAN);
+		read.standard = RuneScapeProfileType.getCurrent(client) == RuneScapeProfileType.STANDARD;
+		read.doom = client.getVarpValue(VarPlayerID.DOM_LEVEL_HIGHSCORES);
 		read.inventory.addAll(lines(client.getItemContainer(InventoryID.INV), items, false));
 		read.equipment.addAll(lines(client.getItemContainer(InventoryID.WORN), items, true));
 		ItemContainer bankItems = client.getItemContainer(InventoryID.BANK);

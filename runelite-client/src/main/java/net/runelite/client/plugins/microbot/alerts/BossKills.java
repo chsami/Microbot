@@ -7,20 +7,43 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.function.Function;
 import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import net.runelite.api.ChatMessageType;
+import net.runelite.client.config.ConfigManager;
+import net.runelite.client.config.RuneScapeProfile;
 import net.runelite.client.hiscore.HiscoreSkill;
 import net.runelite.client.hiscore.HiscoreSkillType;
-import net.runelite.client.plugins.chatcommands.ChatCommandsPlugin;
 
 final class BossKills
 {
+	static final Pattern KILLCOUNT_PATTERN = Pattern.compile("Your (?<pre>completion count for |subdued |completed )?(?:<col=[0-9a-f]{6}>)?(?<boss>.+?)(?:</col>)? (?<post>(?:(?:kill|harvest|lap|completion|success|Total Ticket) )?(?:count )?)is: ?(?:<col=[0-9a-f]{6}>|@.+?@)(?<kc>[0-9,]+)</col>");
+	static final Pattern GUARDIANS_OF_THE_RIFT_PATTERN = Pattern.compile("Amount of Rifts you have closed: <col=ff0000>([0-9,]+)</col>\\.", Pattern.CASE_INSENSITIVE);
+	static final Map<String, String> KILLCOUNT_RENAMES = Map.of("Barrows chest", "Barrows Chests");
+	static final Map<String, String> LONG_NAMES = Map.of(
+		"Chambers of Xeric: Challenge Mode", "Chambers of Xeric Challenge Mode",
+		"Lunar Chests", "Lunar Chest",
+		"The Gauntlet", "Gauntlet",
+		"The Corrupted Gauntlet", "Corrupted Gauntlet",
+		"The Hueycoatl", "Hueycoatl",
+		"The Leviathan", "Leviathan",
+		"The Whisperer", "Whisperer",
+		"Theatre of Blood: Hard Mode", "Theatre of Blood Hard Mode",
+		"The Fractured Archive", "Fractured Archive",
+		"Tombs of Amascut: Expert Mode", "Tombs of Amascut Expert Mode");
 	static final String GUARDIANS_OF_THE_RIFT = "Guardians of the Rift";
+	static final String DOOM_OF_MOKHAIOTL = "Doom of Mokhaiotl";
 	static final int MAX_KC = 100_000_000;
 
 	private static final List<String> NAMES;
 	private static final Map<String, String> BY_KEY = new HashMap<>();
+
+	interface Stored
+	{
+		boolean holds(long accountHash);
+
+		Integer killcount(String key);
+	}
 
 	static
 	{
@@ -58,9 +81,14 @@ final class BossKills
 		{
 			return null;
 		}
-		String renamed = ChatCommandsPlugin.KILLCOUNT_RENAMES.getOrDefault(raw.trim(), raw.trim());
+		String renamed = KILLCOUNT_RENAMES.getOrDefault(raw.trim(), raw.trim());
 		String name = BY_KEY.get(plainKey(renamed));
 		return name != null ? name : BY_KEY.get(key(renamed));
+	}
+
+	static String longName(String name)
+	{
+		return LONG_NAMES.getOrDefault(name, name);
 	}
 
 	static String configKey(String name)
@@ -68,9 +96,46 @@ final class BossKills
 		return key(name);
 	}
 
+	static Stored stored(ConfigManager config)
+	{
+		return new Stored()
+		{
+			@Override
+			public boolean holds(long accountHash)
+			{
+				String profile = config.getRSProfileKey();
+				if (profile == null)
+				{
+					return false;
+				}
+				for (RuneScapeProfile p : config.getRSProfiles())
+				{
+					if (profile.equals(p.getKey()))
+					{
+						return p.getAccountHash() == accountHash;
+					}
+				}
+				return false;
+			}
+
+			@Override
+			public Integer killcount(String key)
+			{
+				try
+				{
+					return config.getRSProfileConfiguration(AccountSnapshots.KILLCOUNT_GROUP, key, int.class);
+				}
+				catch (RuntimeException e)
+				{
+					return null;
+				}
+			}
+		};
+	}
+
 	private static String key(String name)
 	{
-		return plainKey(ChatCommandsPlugin.longBossName(name));
+		return plainKey(longName(name));
 	}
 
 	private static String plainKey(String name)
@@ -84,22 +149,26 @@ final class BossKills
 			|| type == ChatMessageType.FRIENDSCHATNOTIFICATION;
 	}
 
-	synchronized void seed(long accountHash, Function<String, Integer> config)
+	synchronized void seed(long accountHash, Stored stored)
 	{
+		if (accountHash == -1 || stored == null)
+		{
+			return;
+		}
 		account(accountHash);
-		if (seeded || accountHash == -1)
+		if (seeded || !stored.holds(accountHash))
 		{
 			return;
 		}
 		seeded = true;
 		for (String name : NAMES)
 		{
-			Integer kc = config.apply(configKey(name));
+			Integer kc = stored.killcount(configKey(name));
 			if (kc == null)
 			{
-				kc = config.apply(plainKey(name));
+				kc = stored.killcount(plainKey(name));
 			}
-			if (kc != null && valid(kc))
+			if (kc != null && kc > 0 && valid(kc))
 			{
 				known.putIfAbsent(name, kc);
 			}
@@ -112,7 +181,7 @@ final class BossKills
 		{
 			return;
 		}
-		Matcher matcher = ChatCommandsPlugin.KILLCOUNT_PATTERN.matcher(message);
+		Matcher matcher = KILLCOUNT_PATTERN.matcher(message);
 		if (matcher.find())
 		{
 			String pre = matcher.group("pre");
@@ -123,7 +192,7 @@ final class BossKills
 			}
 			return;
 		}
-		matcher = ChatCommandsPlugin.GUARDIANS_OF_THE_RIFT_PATTERN.matcher(message);
+		matcher = GUARDIANS_OF_THE_RIFT_PATTERN.matcher(message);
 		if (matcher.find())
 		{
 			record(accountHash, GUARDIANS_OF_THE_RIFT, parse(matcher.group(1)));

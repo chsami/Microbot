@@ -1,9 +1,14 @@
 package net.runelite.client.plugins.microbot.alerts;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.regex.Pattern;
 import net.runelite.api.ChatMessageType;
+import net.runelite.client.plugins.chatcommands.ChatCommandsPlugin;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
@@ -85,7 +90,7 @@ public class BossKillsTest
 		config.put("vorkath", 400);
 		config.put("kree'arra", 12);
 		config.put("theatre of blood hard mode", 2);
-		kills.seed(ACCOUNT, config::get);
+		kills.seed(ACCOUNT, stored(ACCOUNT, config::get));
 
 		Map<String, Integer> first = kills.pending(ACCOUNT);
 		assertEquals(Map.of("Vorkath", 400, "Kree'Arra", 12, "Theatre of Blood: Hard Mode", 2), first);
@@ -114,23 +119,23 @@ public class BossKillsTest
 	public void seedingKeepsCountsReadFromChatAndRunsOncePerAccount()
 	{
 		kills.chat(ACCOUNT, "Your Vorkath kill count is: <col=ff0000>401</col>.");
-		kills.seed(ACCOUNT, key -> 5);
+		kills.seed(ACCOUNT, stored(ACCOUNT, key -> 5));
 		Map<String, Integer> pending = kills.pending(ACCOUNT);
 		assertEquals(Integer.valueOf(401), pending.get("Vorkath"));
 		assertEquals(Integer.valueOf(5), pending.get("Zulrah"));
 		kills.sent(ACCOUNT, pending);
 
-		kills.seed(ACCOUNT, key -> 9);
+		kills.seed(ACCOUNT, stored(ACCOUNT, key -> 9));
 		assertTrue(kills.pending(ACCOUNT).isEmpty());
 	}
 
 	@Test
 	public void anotherAccountStartsOverWithEveryCount()
 	{
-		kills.seed(ACCOUNT, key -> "vorkath".equals(key) ? 400 : null);
+		kills.seed(ACCOUNT, stored(ACCOUNT, key -> "vorkath".equals(key) ? 400 : null));
 		kills.sent(ACCOUNT, kills.pending(ACCOUNT));
 
-		kills.seed(7L, key -> "zulrah".equals(key) ? 9 : null);
+		kills.seed(7L, stored(7L, key -> "zulrah".equals(key) ? 9 : null));
 
 		assertTrue(kills.pending(ACCOUNT).isEmpty());
 		assertEquals(Map.of("Zulrah", 9), kills.pending(7L));
@@ -152,5 +157,60 @@ public class BossKillsTest
 		assertTrue(BossKills.readsChat(ChatMessageType.GAMEMESSAGE));
 		assertTrue(BossKills.readsChat(ChatMessageType.SPAM));
 		assertFalse(BossKills.readsChat(ChatMessageType.PUBLICCHAT));
+	}
+
+	@Test
+	public void seedingWaitsForTheProfileOfThisAccountAndSkipsZeroCounts()
+	{
+		Map<String, Integer> config = new HashMap<>();
+		config.put("vorkath", 400);
+		config.put("zulrah", 0);
+
+		kills.seed(ACCOUNT, stored(7L, config::get));
+		assertTrue(kills.pending(ACCOUNT).isEmpty());
+
+		kills.seed(ACCOUNT, stored(ACCOUNT, config::get));
+		assertEquals(Map.of("Vorkath", 400), kills.pending(ACCOUNT));
+	}
+
+	@Test
+	public void theCopiedPatternsAndNamesMatchChatCommands() throws Exception
+	{
+		assertEquals(((Pattern) upstream("KILLCOUNT_PATTERN")).pattern(), BossKills.KILLCOUNT_PATTERN.pattern());
+		assertEquals(((Pattern) upstream("KILLCOUNT_PATTERN")).flags(), BossKills.KILLCOUNT_PATTERN.flags());
+		assertEquals(((Pattern) upstream("GUARDIANS_OF_THE_RIFT_PATTERN")).pattern(), BossKills.GUARDIANS_OF_THE_RIFT_PATTERN.pattern());
+		assertEquals(((Pattern) upstream("GUARDIANS_OF_THE_RIFT_PATTERN")).flags(), BossKills.GUARDIANS_OF_THE_RIFT_PATTERN.flags());
+		assertEquals(upstream("KILLCOUNT_RENAMES"), BossKills.KILLCOUNT_RENAMES);
+		Method longBossName = ChatCommandsPlugin.class.getDeclaredMethod("longBossName", String.class);
+		longBossName.setAccessible(true);
+		for (String name : BossKills.names())
+		{
+			assertEquals(name, ((String) longBossName.invoke(null, name)).toLowerCase(), BossKills.longName(name).toLowerCase());
+		}
+	}
+
+	private static Object upstream(String field) throws Exception
+	{
+		Field f = ChatCommandsPlugin.class.getDeclaredField(field);
+		f.setAccessible(true);
+		return f.get(null);
+	}
+
+	private static BossKills.Stored stored(long owner, Function<String, Integer> config)
+	{
+		return new BossKills.Stored()
+		{
+			@Override
+			public boolean holds(long accountHash)
+			{
+				return accountHash == owner;
+			}
+
+			@Override
+			public Integer killcount(String key)
+			{
+				return config.apply(key);
+			}
+		};
 	}
 }

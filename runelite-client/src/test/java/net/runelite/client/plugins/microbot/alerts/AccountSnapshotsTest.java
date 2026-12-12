@@ -2,6 +2,7 @@ package net.runelite.client.plugins.microbot.alerts;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import net.runelite.api.Client;
@@ -11,10 +12,13 @@ import net.runelite.api.ItemComposition;
 import net.runelite.api.ItemContainer;
 import net.runelite.api.Player;
 import net.runelite.api.Skill;
+import net.runelite.api.WorldType;
 import net.runelite.api.gameval.InventoryID;
 import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.api.gameval.VarbitID;
 import net.runelite.client.config.ConfigManager;
+import net.runelite.client.config.RuneScapeProfile;
+import net.runelite.client.config.RuneScapeProfileType;
 import net.runelite.client.game.ItemManager;
 import net.runelite.client.plugins.microbot.bans.BanLedger;
 import static org.junit.Assert.assertEquals;
@@ -71,6 +75,9 @@ public class AccountSnapshotsTest
 		when(items.getItemPrice(anyInt())).thenReturn(48L);
 		when(config.getRSProfileConfiguration(eq(AccountSnapshots.KILLCOUNT_GROUP), anyString(), eq(int.class))).thenReturn(null);
 		when(config.getRSProfileConfiguration(AccountSnapshots.KILLCOUNT_GROUP, "vorkath", int.class)).thenReturn(412);
+		when(config.getRSProfileKey()).thenReturn("rsprofile.main");
+		when(config.getRSProfiles()).thenReturn(List.of(new RuneScapeProfile("Quill mere", RuneScapeProfileType.STANDARD, ACCOUNT, "rsprofile.main")));
+		when(client.getWorldType()).thenReturn(EnumSet.noneOf(WorldType.class));
 		snapshots = new AccountSnapshots(config);
 	}
 
@@ -103,6 +110,40 @@ public class AccountSnapshotsTest
 		JsonObject vorkath = json.getAsJsonArray("bosses").get(0).getAsJsonObject();
 		assertEquals("Vorkath", vorkath.get("name").getAsString());
 		assertEquals(412, vorkath.get("kc").getAsInt());
+	}
+
+	@Test
+	public void leaguesDeadmanAndBetaWorldsLeaveOutTheAccountKey()
+	{
+		for (WorldType type : List.of(WorldType.SEASONAL, WorldType.DEADMAN, WorldType.BETA_WORLD))
+		{
+			when(client.getWorldType()).thenReturn(EnumSet.of(type));
+
+			JsonObject json = new AccountSnapshots(config).due(client, items, 0).getJson();
+
+			assertFalse(type.name(), json.has("accountKey"));
+			assertTrue(json.has("skills"));
+		}
+	}
+
+	@Test
+	public void killCountsAreNotSeededFromAnotherAccountsProfile()
+	{
+		when(config.getRSProfiles()).thenReturn(List.of(new RuneScapeProfile("Other", RuneScapeProfileType.STANDARD, 7L, "rsprofile.main")));
+
+		JsonObject json = snapshots.due(client, items, 0).getJson();
+
+		assertFalse(json.has("bosses"));
+	}
+
+	@Test
+	public void doomOfMokhaiotlIsReadFromItsVarp()
+	{
+		when(client.getVarpValue(VarPlayerID.DOM_LEVEL_HIGHSCORES)).thenReturn(14);
+
+		AccountSnapshots.Pending pending = snapshots.due(client, items, 0);
+
+		assertEquals(Integer.valueOf(14), pending.getBosses().get("Doom of Mokhaiotl"));
 	}
 
 	@Test
