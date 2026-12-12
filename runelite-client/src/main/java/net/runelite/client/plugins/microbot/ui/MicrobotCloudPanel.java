@@ -34,7 +34,7 @@ import net.runelite.client.util.LinkBrowser;
 public class MicrobotCloudPanel extends JPanel
 {
 	private static final String DASHBOARD = "https://dashboard.microbot.cloud";
-	static final String SHARING = "Your stats power your dashboard: progress, hiscores, rewards and alerts.";
+	static final String SHARING = "Your stats power your dashboard: progress, rewards and alerts.";
 	static final String SHARED_TOGGLE = "What's shared";
 	static final String SHARED_HIDE = "Hide what's shared";
 	static final String SHARED = "<b>Sent while this client is linked:</b>\n"
@@ -46,8 +46,7 @@ public class MicrobotCloudPanel extends JPanel
 		+ "\u2022 Rewards: scripts you start, quests and daily check-ins (turn off in Microbot Rewards)\n"
 		+ "\u2022 Input Recorder: mouse, game keys (never typed text), camera and menus, once Microbot gives you access (Upload my input)\n"
 		+ "<b>Sent linked or not, without your account name (unlinked: asks before a ban report):</b>\n"
-		+ "\u2022 Ban reports and hourly script run time (setting: Ban reports and script runtime)\n"
-		+ "Hiscores show a nickname, never your character name.";
+		+ "\u2022 Ban reports and hourly script run time (setting: Ban reports and script runtime)";
 	private static final int TEXT_WIDTH = 170;
 	private static final Icon EXPAND_ICON = new ArrowIcon(false);
 	private static final Icon RETRACT_ICON = new ArrowIcon(true);
