@@ -1,11 +1,13 @@
 package net.runelite.client.plugins.microbot.util.reachable;
 
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 import lombok.Getter;
 import net.runelite.api.Client;
 import net.runelite.api.CollisionData;
 import net.runelite.api.CollisionDataFlag;
+import net.runelite.api.Player;
 import net.runelite.api.WorldView;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.plugins.microbot.Microbot;
@@ -13,13 +15,21 @@ import net.runelite.client.plugins.microbot.shortestpath.WorldPointUtil;
 
 public class Rs2Reachable {
     private static int lastUpdateTick = 0;
+    private static WorldPoint lastStart;
     @Getter
     private static Set<Integer> reachableTiles;
 
     private static final int REGION_SIZE = 104;
 
     public static boolean isReachable(WorldPoint target) {
-        Set<Integer> reachableTiles = getReachableTiles(target);
+        if (target == null) {
+            return false;
+        }
+        WorldPoint playerLocation = Microbot.getClientThread().invoke(() -> {
+            Player player = Microbot.getClient().getLocalPlayer();
+            return player == null ? null : player.getWorldLocation();
+        });
+        Set<Integer> reachableTiles = getReachableTiles(playerLocation);
         int packedPoint = WorldPointUtil.packWorldPoint(
                 target.getX(),
                 target.getY(),
@@ -33,7 +43,7 @@ public class Rs2Reachable {
         int tick = client.getTickCount();
 
         // Reuse cache for this tick
-        if (reachableTiles != null && lastUpdateTick == tick) {
+        if (reachableTiles != null && lastUpdateTick == tick && Objects.equals(lastStart, start)) {
             return reachableTiles;
         }
 
@@ -43,6 +53,7 @@ public class Rs2Reachable {
             if (worldView == null) {
                 reachableTiles = new HashSet<>();
                 lastUpdateTick = tick;
+                lastStart = start;
                 return reachableTiles;
             }
 
@@ -50,6 +61,7 @@ public class Rs2Reachable {
             if (collisionMaps == null) {
                 reachableTiles = new HashSet<>();
                 lastUpdateTick = tick;
+                lastStart = start;
                 return reachableTiles;
             }
 
@@ -67,6 +79,7 @@ public class Rs2Reachable {
             if (start == null || start.getPlane() != plane) {
                 reachableTiles = new HashSet<>();
                 lastUpdateTick = tick;
+                lastStart = start;
                 return reachableTiles;
             }
 
@@ -77,6 +90,7 @@ public class Rs2Reachable {
                     || localStartX >= REGION_SIZE || localStartY >= REGION_SIZE) {
                 reachableTiles = new HashSet<>();
                 lastUpdateTick = tick;
+                lastStart = start;
                 return reachableTiles;
             }
 
@@ -148,6 +162,7 @@ public class Rs2Reachable {
 
             reachableTiles = reachablePackedPoints;
             lastUpdateTick = tick;
+            lastStart = start;
             return reachableTiles;
         });
     }
