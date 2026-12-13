@@ -51,6 +51,8 @@ A can't-reach recovery walk that ends within 2 tiles of the object still sends t
 
 A path tile read off the client thread can lose its WorldView: [movement gotcha 38](movement.md#38-a-tile-held-off-the-client-thread-can-lose-its-worldview).
 
+Minimap fallbacks compare target and player in the same coordinate space in instances: [movement gotcha 39](movement.md#39-put-the-minimap-fallback-target-in-the-same-space-as-the-player-before-comparing-them).
+
 ## Format
 
 Each entity guide is a numbered list of gotchas. Each entry follows this structure:

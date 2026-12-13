@@ -743,3 +743,13 @@ The recovery walk asks the walker for a tile within 2 of the object's own tile. 
 **Where this applies:** `Rs2WorldPoint.pathTo` (returns `null`, so `distanceToPath` returns `Integer.MAX_VALUE`) and any helper that reads `Tile.getWorldLocation()` off the client thread after the tiles were collected.
 
 **Defensive check:** `Rs2WorldPointStaleCheckpointTileTest.pathToReturnsNullWhenACheckpointTileHasLostItsWorldView`.
+
+## 39. Put the minimap fallback target in the same space as the player before comparing them
+
+In an instance, `Rs2Player.getWorldLocation()` returns the template tile, but scripts often build targets from the instance origin, so the target is a real instance tile such as `(12282, 14709)`. The difference between the two is about +10300, +9000 tiles. A distance or direction measured across the two spaces always points the same way, whatever tile was intended. `Rs2WalkerMovement.walkMiniMapToward` converts a target that is in the loaded scene in real coordinates to its template tile (through its `LocalPoint` and `WorldPoint.fromLocalInstance`) when the player location is a template tile. It does this before measuring distance or picking a reachable tile.
+
+**Why this matters:** In 2.6.73, Auto Gauntlet's tornado dodge called `Rs2Walker.walkFastCanvas` with a real instance tile. When the scene click was suppressed, `dispatchCanvasWalk` fell back to `walkMiniMapToward(target, templatePlayer, 13)`, which logged `Minimap click target WorldPoint(x=12282, y=14709, plane=1) was outside clip; used reachable fallback WorldPoint(x=1981, y=5693, plane=1)`. The fallback was always a reachable tile up to 13 tiles toward the arena edge, so the player walked away from the dodge tile through the tornadoes.
+
+**Where this applies:** `Rs2WalkerMovement.walkMiniMapToward` and every caller of it (`Rs2Walker.dispatchCanvasWalk`, door and transport fallbacks), plus any helper that compares a script-supplied target with `Rs2Player.getWorldLocation()` in an instance.
+
+**Defensive check:** `Rs2WalkerInstanceMiniMapTowardTest.realInstanceTargetIsConvertedToTemplateSpaceOfPlayer`, `templateTargetIsLeftUnchanged` and `playerAlreadyInRealSpaceKeepsRealTarget`.
