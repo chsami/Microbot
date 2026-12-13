@@ -16,6 +16,8 @@ import net.runelite.client.plugins.microbot.shortestpath.WorldPointUtil;
 public class Rs2Reachable {
     private static int lastUpdateTick = 0;
     private static WorldPoint lastStart;
+    private static volatile Set<Integer> playerReachableTiles;
+    private static volatile int playerReachableTick = -1;
     @Getter
     private static Set<Integer> reachableTiles;
 
@@ -25,11 +27,16 @@ public class Rs2Reachable {
         if (target == null) {
             return false;
         }
-        WorldPoint playerLocation = Microbot.getClientThread().invoke(() -> {
-            Player player = Microbot.getClient().getLocalPlayer();
-            return player == null ? null : player.getWorldLocation();
-        });
-        Set<Integer> reachableTiles = getReachableTiles(playerLocation);
+        int tick = Microbot.getClient().getTickCount();
+        Set<Integer> reachableTiles = playerReachableTiles;
+        if (reachableTiles == null || playerReachableTick != tick) {
+            reachableTiles = Microbot.getClientThread().invoke(() -> {
+                Player player = Microbot.getClient().getLocalPlayer();
+                return getReachableTiles(player == null ? null : player.getWorldLocation());
+            });
+            playerReachableTiles = reachableTiles;
+            playerReachableTick = tick;
+        }
         int packedPoint = WorldPointUtil.packWorldPoint(
                 target.getX(),
                 target.getY(),

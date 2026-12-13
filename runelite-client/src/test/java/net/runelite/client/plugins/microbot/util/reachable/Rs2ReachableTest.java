@@ -21,6 +21,8 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 public class Rs2ReachableTest {
@@ -30,6 +32,7 @@ public class Rs2ReachableTest {
     private static final AtomicInteger TICK = new AtomicInteger(1000);
 
     private MockedStatic<Microbot> microbot;
+    private Client client;
 
     @Before
     public void setUp() {
@@ -49,7 +52,7 @@ public class Rs2ReachableTest {
         Player player = mock(Player.class);
         when(player.getWorldLocation()).thenReturn(new WorldPoint(BASE + 10, BASE + 10, 0));
 
-        Client client = mock(Client.class);
+        client = mock(Client.class);
         when(client.getTickCount()).thenReturn(TICK.incrementAndGet());
         when(client.getTopLevelWorldView()).thenReturn(worldView);
         when(client.getLocalPlayer()).thenReturn(player);
@@ -75,6 +78,14 @@ public class Rs2ReachableTest {
     @Test
     public void tileBehindWallIsNotReachable() {
         assertFalse(Rs2Reachable.isReachable(new WorldPoint(BASE + 60, BASE + 10, 0)));
+    }
+
+    @Test
+    public void floodsOncePerTick() {
+        Rs2Reachable.isReachable(new WorldPoint(BASE + 30, BASE + 40, 0));
+        Rs2Reachable.isReachable(new WorldPoint(BASE + 31, BASE + 40, 0));
+        Rs2Reachable.isReachable(new WorldPoint(BASE + 60, BASE + 10, 0));
+        verify(client, times(1)).getLocalPlayer();
     }
 
     @Test
