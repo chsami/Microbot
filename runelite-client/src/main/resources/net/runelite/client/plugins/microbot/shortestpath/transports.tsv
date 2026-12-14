@@ -4937,17 +4937,17 @@
 # Port Phasmatys											
 3705 3503 1	3702 3503 0	Cross;Gangplank;17393									
 3702 3503 0	3705 3503 1	Cross;Gangplank;17392									
-3659 3509 0	3659 3507 0	Pay-toll(2-Ecto);Energy Barrier;16105				Ghosts Ahoy
-3659 3507 0	3659 3509 0	Pay-toll(2-Ecto);Energy Barrier;16105				Ghosts Ahoy
-3660 3509 0	3660 3507 0	Pay-toll(2-Ecto);Energy Barrier;16105				Ghosts Ahoy
-3660 3507 0	3660 3509 0	Pay-toll(2-Ecto);Energy Barrier;16105				Ghosts Ahoy
-3654 3485 0	3651 3485 0	Pay-toll(2-Ecto);Energy Barrier;16105				Ghosts Ahoy
-3651 3485 0	3654 3485 0	Pay-toll(2-Ecto);Energy Barrier;16105				Ghosts Ahoy
-3654 3486 0	3651 3486 0	Pay-toll(2-Ecto);Energy Barrier;16105				Ghosts Ahoy
-3651 3486 0	3654 3486 0	Pay-toll(2-Ecto);Energy Barrier;16105				Ghosts Ahoy
-3670 3454 0	3670 3452 0	Pay-toll(2-Ecto);Energy Barrier;16105				Ghosts Ahoy
-3670 3452 0	3670 3454 0	Pay-toll(2-Ecto);Energy Barrier;16105				Ghosts Ahoy
-3669 3454 0	3669 3452 0	Pay-toll(2-Ecto);Energy Barrier;16105				Ghosts Ahoy
+3659 3509 0	3659 3507 0	Pay-toll(2-Ecto);Energy Barrier;57722				Ghosts Ahoy
+3659 3507 0	3659 3509 0	Pay-toll(2-Ecto);Energy Barrier;57722				Ghosts Ahoy
+3660 3509 0	3660 3507 0	Pay-toll(2-Ecto);Energy Barrier;57722				Ghosts Ahoy
+3660 3507 0	3660 3509 0	Pay-toll(2-Ecto);Energy Barrier;57722				Ghosts Ahoy
+3654 3485 0	3651 3485 0	Pay-toll(2-Ecto);Energy Barrier;57722				Ghosts Ahoy
+3651 3485 0	3654 3485 0	Pay-toll(2-Ecto);Energy Barrier;57722				Ghosts Ahoy
+3654 3486 0	3651 3486 0	Pay-toll(2-Ecto);Energy Barrier;57722				Ghosts Ahoy
+3651 3486 0	3654 3486 0	Pay-toll(2-Ecto);Energy Barrier;57722				Ghosts Ahoy
+3670 3454 0	3670 3452 0	Pay-toll(2-Ecto);Energy Barrier;57722				Ghosts Ahoy
+3670 3452 0	3670 3454 0	Pay-toll(2-Ecto);Energy Barrier;57722				Ghosts Ahoy
+3669 3454 0	3669 3452 0	Pay-toll(2-Ecto);Energy Barrier;57722				Ghosts Ahoy
 											
 # Port Khazard											
 2674 3141 1	2674 3144 0	Cross;Gangplank;17403									
@@ -5316,11 +5316,11 @@
 1563 3557 2	1567 3557 1	Climb-down;Staircase;42196									
 1568 3545 0	1568 3545 1	Climb-up;Ladder;42207									
 1568 3545 1	1568 3545 0	Climb-down;Ladder;42208									
-3651 3486 0	3653 3486 0	Pay-toll(2-Ecto);Energy Barrier;16105								2	
-3651 3485 0	3653 3485 0	Pay-toll(2-Ecto);Energy Barrier;16105								2	
-3653 3486 0	3651 3486 0	Pay-toll(2-Ecto);Energy Barrier;16105								2	
-3653 3485 0	3651 3485 0	Pay-toll(2-Ecto);Energy Barrier;16105								2	
-3669 3452 0	3669 3454 0	Pay-toll(2-Ecto);Energy Barrier;16105								2	
+3651 3486 0	3653 3486 0	Pay-toll(2-Ecto);Energy Barrier;57722								2	
+3651 3485 0	3653 3485 0	Pay-toll(2-Ecto);Energy Barrier;57722								2	
+3653 3486 0	3651 3486 0	Pay-toll(2-Ecto);Energy Barrier;57722								2	
+3653 3485 0	3651 3485 0	Pay-toll(2-Ecto);Energy Barrier;57722								2	
+3669 3452 0	3669 3454 0	Pay-toll(2-Ecto);Energy Barrier;57722								2	
 3709 3496 0	3712 3496 0	Cross;Gangplank;11209								2	
 3712 3496 0	3709 3496 0	Cross;Gangplank;11210								2	
 3714 3503 0	3714 3503 1	Climb-up;Ship's ladder;11308								2	
