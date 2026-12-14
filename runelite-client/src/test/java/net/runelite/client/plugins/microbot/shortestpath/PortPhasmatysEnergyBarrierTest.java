@@ -53,6 +53,19 @@ public class PortPhasmatysEnergyBarrierTest {
 		assertTrue(hasBarrier(new WorldPoint(3653, 3486, 0), new WorldPoint(3651, 3486, 0)));
 	}
 
+	@Test
+	public void tollIsChargedOnlyBeforeGhostsAhoy() {
+		for (Transport barrier : barriers) {
+			String edge = barrier.getOrigin() + " -> " + barrier.getDestination();
+			if (barrier.getQuests().isEmpty()) {
+				assertEquals(edge, 2, barrier.getCurrencyAmount());
+				assertEquals(edge, "Ecto-token", barrier.getCurrencyName());
+			} else {
+				assertEquals(edge, 0, barrier.getCurrencyAmount());
+			}
+		}
+	}
+
 	private static boolean hasBarrier(WorldPoint origin, WorldPoint destination) {
 		return barriers.stream().anyMatch(t -> origin.equals(t.getOrigin())
 				&& destination.equals(t.getDestination())
