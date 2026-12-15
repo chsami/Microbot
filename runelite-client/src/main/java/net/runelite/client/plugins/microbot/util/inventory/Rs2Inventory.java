@@ -1367,6 +1367,11 @@ public class Rs2Inventory {
      *
      * @return True if an item is selected, false otherwise.
      */
+    static boolean isAlreadySelected(Rs2ItemModel rs2Item, String action) {
+        return "use".equalsIgnoreCase(action) && isItemSelected()
+                && getSelectedItemIndex() == rs2Item.getSlot() && getSelectedItemId() == rs2Item.getId();
+    }
+
     public static boolean isItemSelected() {
         // TODO: this will also return true if a spell is selected
         return Microbot.getClient().isWidgetSelected();
@@ -1918,6 +1923,7 @@ public class Rs2Inventory {
      */
     private static boolean invokeMenu(Rs2ItemModel rs2Item, String action) {
         if (rs2Item == null) return false;
+        if (isAlreadySelected(rs2Item, action)) return true;
         Rs2Tab.switchToInventoryTab();
         Microbot.status = action + " " + rs2Item.getName();
 
