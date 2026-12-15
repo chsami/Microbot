@@ -130,7 +130,7 @@ public class InputSelectorToolbarOrderTest
 	@SuppressWarnings("unchecked")
 	private static Comparator<NavigationButton> comparator() throws Exception
 	{
-		Field field = NavigationButton.class.getDeclaredField("COMPARATOR");
+		Field field = Class.forName("net.runelite.client.ui.ClientToolbarPanel").getDeclaredField("COMPARATOR");
 		field.setAccessible(true);
 		return (Comparator<NavigationButton>) field.get(null);
 	}
