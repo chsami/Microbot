@@ -282,6 +282,9 @@ public class QuestScript extends Script {
                                 Microbot.status = OPTION_SELECTION_WAIT_STATUS;
                                 return;
                             }
+                            if (!Rs2Widget.isWidgetVisible(ComponentID.DIALOG_OPTION_OPTIONS)) {
+                                return;
+                            }
                             if (Rs2Dialogue.acceptQuestStartDialogue()) {
                                 noteOptionPressed(System.currentTimeMillis());
                                 return;
