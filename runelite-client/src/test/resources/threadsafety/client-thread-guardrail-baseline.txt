@@ -158,48 +158,13 @@ net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#collect
 net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#collectOffer(boolean): boolean  ->  net.runelite.api.widgets.Widget#getItemId(): int
 net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#collectOffer(boolean): boolean  ->  net.runelite.api.widgets.Widget#getItemQuantity(): int
 net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#findSearchResult(Widget[], String, boolean): Pair  ->  net.runelite.api.widgets.Widget#getText(): String
-net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#findSlotForItem(int, boolean): GrandExchangeSlots  ->  net.runelite.api.GrandExchangeOffer#getItemId(): int
-net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#findSlotForItem(int, boolean): GrandExchangeSlots  ->  net.runelite.api.GrandExchangeOffer#getState(): GrandExchangeOfferState
-net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#getActiveOfferSlotsByProgress(): List  ->  net.runelite.api.GrandExchangeOffer#getItemId(): int
-net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#getActiveOfferSlotsByProgress(): List  ->  net.runelite.api.GrandExchangeOffer#getQuantitySold(): int
-net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#getCompletedOffers(): Map  ->  net.runelite.api.GrandExchangeOffer#getItemId(): int
-net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#getCompletedOffers(): Map  ->  net.runelite.api.GrandExchangeOffer#getQuantitySold(): int
-net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#getCompletedOffers(): Map  ->  net.runelite.api.GrandExchangeOffer#getState(): GrandExchangeOfferState
-net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#getItemsBoughtFromOffer(GrandExchangeSlots): int  ->  net.runelite.api.GrandExchangeOffer#getItemId(): int
-net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#getItemsBoughtFromOffer(GrandExchangeSlots): int  ->  net.runelite.api.GrandExchangeOffer#getQuantitySold(): int
-net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#getItemsBoughtFromOffer(GrandExchangeSlots): int  ->  net.runelite.api.GrandExchangeOffer#getState(): GrandExchangeOfferState
-net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#getItemsSoldFromOffer(GrandExchangeSlots): int  ->  net.runelite.api.GrandExchangeOffer#getItemId(): int
-net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#getItemsSoldFromOffer(GrandExchangeSlots): int  ->  net.runelite.api.GrandExchangeOffer#getQuantitySold(): int
-net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#getItemsSoldFromOffer(GrandExchangeSlots): int  ->  net.runelite.api.GrandExchangeOffer#getState(): GrandExchangeOfferState
-net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#getOfferDetails(GrandExchangeSlots): GrandExchangeOfferDetails  ->  net.runelite.api.GrandExchangeOffer#getItemId(): int
-net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#getOfferDetails(GrandExchangeSlots): GrandExchangeOfferDetails  ->  net.runelite.api.GrandExchangeOffer#getQuantitySold(): int
-net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#getOfferDetails(GrandExchangeSlots): GrandExchangeOfferDetails  ->  net.runelite.api.GrandExchangeOffer#getState(): GrandExchangeOfferState
-net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#getOfferDetailsForCancellation(GrandExchangeSlots): Map  ->  net.runelite.api.GrandExchangeOffer#getItemId(): int
-net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#getOfferDetailsForCancellation(GrandExchangeSlots): Map  ->  net.runelite.api.GrandExchangeOffer#getQuantitySold(): int
-net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#getOfferDetailsForCancellation(GrandExchangeSlots): Map  ->  net.runelite.api.GrandExchangeOffer#getState(): GrandExchangeOfferState
-net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#hasBoughtOffer(GrandExchangeSlots): boolean  ->  net.runelite.api.GrandExchangeOffer#getState(): GrandExchangeOfferState
-net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#hasBuyOffer(int): GrandExchangeOfferDetails  ->  net.runelite.api.GrandExchangeOffer#getItemId(): int
-net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#hasBuyOffer(int): GrandExchangeOfferDetails  ->  net.runelite.api.GrandExchangeOffer#getState(): GrandExchangeOfferState
-net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#hasSellOffer(int): GrandExchangeOfferDetails  ->  net.runelite.api.GrandExchangeOffer#getItemId(): int
-net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#hasSellOffer(int): GrandExchangeOfferDetails  ->  net.runelite.api.GrandExchangeOffer#getState(): GrandExchangeOfferState
-net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#hasSoldOffer(GrandExchangeSlots): boolean  ->  net.runelite.api.GrandExchangeOffer#getState(): GrandExchangeOfferState
-net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#isCancelledOfferWithItems(GrandExchangeSlots): boolean  ->  net.runelite.api.GrandExchangeOffer#getItemId(): int
-net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#isCancelledOfferWithItems(GrandExchangeSlots): boolean  ->  net.runelite.api.GrandExchangeOffer#getQuantitySold(): int
-net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#isCancelledOfferWithItems(GrandExchangeSlots): boolean  ->  net.runelite.api.GrandExchangeOffer#getState(): GrandExchangeOfferState
 net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#isPreviousSearchMatch(String): boolean  ->  net.runelite.api.widgets.Widget#getChild(int): Widget
 net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#isPreviousSearchMatch(String): boolean  ->  net.runelite.api.widgets.Widget#getText(): String
-net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#isSlotAvailable(GrandExchangeSlots): boolean  ->  net.runelite.api.GrandExchangeOffer#getState(): GrandExchangeOfferState
-net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#lambda$abortAllOffers$22(GrandExchangeSlots): void  ->  net.runelite.api.widgets.Widget#getBounds(): Rectangle
-net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#lambda$abortAllOffers$22(GrandExchangeSlots): void  ->  net.runelite.api.widgets.Widget#getId(): int
+net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#lambda$abortAllOffers$21(GrandExchangeSlots): void  ->  net.runelite.api.widgets.Widget#getBounds(): Rectangle
+net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#lambda$abortAllOffers$21(GrandExchangeSlots): void  ->  net.runelite.api.widgets.Widget#getId(): int
 net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#lambda$abortOffer$20(String, GrandExchangeSlots): boolean  ->  net.runelite.api.widgets.Widget#getChild(int): Widget
 net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#lambda$abortOffer$20(String, GrandExchangeSlots): boolean  ->  net.runelite.api.widgets.Widget#getText(): String
 net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#lambda$adjustPriceByPercent$12(boolean, int): boolean  ->  net.runelite.api.widgets.Widget#getText(): String
-net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#lambda$hasBoughtOffer$26(GrandExchangeOffer): boolean  ->  net.runelite.api.GrandExchangeOffer#getState(): GrandExchangeOfferState
-net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#lambda$hasFinishedBuyingOffers$27(GrandExchangeOffer): boolean  ->  net.runelite.api.GrandExchangeOffer#getState(): GrandExchangeOfferState
-net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#lambda$hasFinishedBuyingOffers$28(GrandExchangeOffer): boolean  ->  net.runelite.api.GrandExchangeOffer#getState(): GrandExchangeOfferState
-net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#lambda$hasFinishedSellingOffers$30(GrandExchangeOffer): boolean  ->  net.runelite.api.GrandExchangeOffer#getState(): GrandExchangeOfferState
-net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#lambda$hasFinishedSellingOffers$31(GrandExchangeOffer): boolean  ->  net.runelite.api.GrandExchangeOffer#getState(): GrandExchangeOfferState
-net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#lambda$hasSoldOffer$29(GrandExchangeOffer): boolean  ->  net.runelite.api.GrandExchangeOffer#getState(): GrandExchangeOfferState
 net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#lambda$setQuantity$17(int): void  ->  net.runelite.api.widgets.Widget#getBounds(): Rectangle
 net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#processOffer(GrandExchangeRequest): boolean  ->  net.runelite.api.widgets.Widget#getChild(int): Widget
 net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange#processOffer(GrandExchangeRequest): boolean  ->  net.runelite.api.widgets.Widget#getText(): String
