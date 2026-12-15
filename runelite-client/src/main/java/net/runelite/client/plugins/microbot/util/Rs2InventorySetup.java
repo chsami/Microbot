@@ -19,6 +19,7 @@ import net.runelite.client.plugins.microbot.util.math.Rs2Random;
 import net.runelite.client.plugins.microbot.util.misc.Rs2Food;
 import net.runelite.client.plugins.microbot.util.misc.Rs2Potion;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
+import net.runelite.client.plugins.microbot.util.settings.Rs2Settings;
 import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 import org.slf4j.event.Level;
 
@@ -382,8 +383,8 @@ public class Rs2InventorySetup {
 			return false;
 		}
 
-        if (!Rs2Bank.findLockedSlots().isEmpty()) {
-            Rs2Bank.toggleAllLocks();
+        if (!releaseBankSlotLocks()) {
+            logSetup(Level.WARN, "could not unlock locked bank slots");
         }
 
 		if (Rs2Inventory.isFull()) {
@@ -1350,6 +1351,22 @@ public class Rs2InventorySetup {
 
 		logSetup(Level.DEBUG, "inventory sorting complete");
 	}
+
+    /**
+     * Unlocks the bank inventory slots known to be locked before the load, but only when the player already has the
+     * lock option shown and locks honoured: unlocking otherwise would mean changing their bank settings. Unknown lock
+     * state (logged out) is left alone.
+     *
+     * @return false only when known locks could not be toggled off
+     */
+    static boolean releaseBankSlotLocks() {
+        if (!Rs2Settings.isBankSlotLockingEnabled()) {
+            return true; // locks ignored by deposit, or the lock option hidden: leave the player's settings as they are
+        }
+        return Rs2Bank.getLockedSlots().filter(slots -> !slots.isEmpty())
+                .map(slots -> Rs2Bank.toggleAllLocks())
+                .orElse(true);
+    }
 
     /**
      * Locks all inventory slots marked as “locked” in the given setup.
