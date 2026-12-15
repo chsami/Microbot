@@ -2,7 +2,6 @@ package net.runelite.client.plugins.microbot.util.cannon;
 
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.VarPlayerID;
-import net.runelite.client.callback.ClientThread;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.api.tileobject.Rs2TileObjectCache;
 import net.runelite.client.plugins.microbot.api.tileobject.Rs2TileObjectQueryable;
@@ -14,12 +13,9 @@ import org.junit.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
-import java.util.Optional;
-import java.util.concurrent.Callable;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -40,10 +36,7 @@ public class Rs2CannonOwnershipTest {
 
     @Before
     public void setUp() {
-        ClientThread clientThread = mock(ClientThread.class);
-        when(clientThread.runOnClientThreadOptional(any(Callable.class))).thenReturn(Optional.of(0));
         microbot = Mockito.mockStatic(Microbot.class);
-        microbot.when(Microbot::getClientThread).thenReturn(clientThread);
 
         inventory = Mockito.mockStatic(Rs2Inventory.class);
         inventory.when(() -> Rs2Inventory.hasItemAmount(eq("cannonball"), anyInt(), anyBoolean())).thenReturn(true);

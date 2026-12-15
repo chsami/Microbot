@@ -2,9 +2,9 @@ package net.runelite.client.plugins.microbot.util.cannon;
 
 import net.runelite.api.Constants;
 import net.runelite.api.ObjectID;
-import net.runelite.api.VarPlayer;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.VarPlayerID;
+import net.runelite.api.gameval.VarbitID;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.api.tileobject.models.Rs2TileObjectModel;
 import net.runelite.client.plugins.microbot.api.tileobject.models.TileObjectType;
@@ -40,9 +40,7 @@ public class Rs2Cannon {
             return false;
         }
 
-        int cannonBallsLeft = Microbot.getClientThread().runOnClientThreadOptional(() -> Microbot.getClient().getVarpValue(VarPlayer.CANNON_AMMO)).orElse(0);
-
-        if (cannonBallsLeft > cannonRefillAmount) return false;
+        if (getAmmo() > cannonRefillAmount) return false;
 
         Microbot.status = "Refilling Cannon";
 
@@ -50,14 +48,53 @@ public class Rs2Cannon {
         if (cannon == null) return false;
 
         if (!isOwnedCannon(cannon)) return false;
-		Microbot.pauseAllScripts.compareAndSet(false, true);
-        cannon.click("Fire");
-        Rs2Player.waitForWalking();
-        sleep(1200);
-        cannon.click("Fire");
-        sleepUntil(() -> Microbot.getClientThread().runOnClientThreadOptional(() -> Microbot.getClient().getVarpValue(VarPlayer.CANNON_AMMO)).orElse(0) > Rs2Random.between(10, 15));
-		Microbot.pauseAllScripts.compareAndSet(true, false);
+        // Release only a pause this call took; a user's or another script's pause must survive.
+        boolean acquired = Microbot.pauseAllScripts.compareAndSet(false, true);
+        try {
+            cannon.click("Fire");
+            Rs2Player.waitForWalking();
+            sleep(1200);
+            cannon.click("Fire");
+            sleepUntil(() -> getAmmo() > Rs2Random.between(10, 15));
+        } finally {
+            if (acquired) Microbot.pauseAllScripts.compareAndSet(true, false);
+        }
         return true;
+    }
+
+    /**
+     * Cannonballs loaded in the cannon, from {@code VarPlayerID.ROCKTHROWER}, through the var cache.
+     * While logged out or hopping the value may be 0 or stale; check Microbot.isLoggedIn() if that matters.
+     */
+    public static int getAmmo() {
+        return Microbot.getVarbitPlayerValue(VarPlayerID.ROCKTHROWER);
+    }
+
+    /**
+     * True when the cannon is fully placed ({@code VarPlayerID.DROPCANNON == 4}), through the var cache.
+     * While logged out or hopping the value may be 0 or stale; check Microbot.isLoggedIn() if that matters.
+     */
+    public static boolean isPlaced() {
+        return Microbot.getVarbitPlayerValue(VarPlayerID.DROPCANNON) == 4;
+    }
+
+    /**
+     * True when the cannon has decayed ({@code VarbitID.MCANNON_DECAYED == 1}), through the var cache.
+     * While logged out or hopping the value may be 0 or stale; check Microbot.isLoggedIn() if that matters.
+     */
+    public static boolean isDecayed() {
+        return Microbot.getVarbitValue(VarbitID.MCANNON_DECAYED) == 1;
+    }
+
+    /**
+     * Last cannon set-up spot from {@code VarPlayerID.OWNEDMCANNON} (south-west anchor of the 3x3 base).
+     * The game keeps it after the cannon is picked up, so it is only meaningful while
+     * {@link #isPlaced()} is true or the cannon is broken. Null when the value is {@code <= 0}.
+     * Reads through the var cache. While logged out or hopping the value may be 0 or stale; check Microbot.isLoggedIn() if that matters.
+     */
+    public static WorldPoint getCannonPosition() {
+        int coord = Microbot.getVarbitPlayerValue(VarPlayerID.OWNEDMCANNON);
+        return coord <= 0 ? null : WorldPoint.fromCoord(coord);
     }
 
     private static Rs2TileObjectModel nearestCannon(int... ids) {
@@ -69,12 +106,12 @@ public class Rs2Cannon {
     }
 
     private static boolean isOwnedCannon(Rs2TileObjectModel cannon) {
-        int ownedCoord = Microbot.getVarbitPlayerValue(VarPlayerID.OWNEDMCANNON);
-        if (ownedCoord <= 0) return false;
+        WorldPoint owned = getCannonPosition();
+        if (owned == null) return false;
         WorldPoint location = cannon.getRuneLiteWorldLocation();
         if (location == null) return false;
         WorldPoint southWest = new WorldPoint(location.getX() - 1, location.getY() - 1, location.getPlane());
-        return southWest.equals(WorldPoint.fromCoord(ownedCoord));
+        return southWest.equals(owned);
     }
 
 }
