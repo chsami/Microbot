@@ -23,6 +23,7 @@ import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 import org.slf4j.event.Level;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
@@ -234,6 +235,9 @@ public class Rs2InventorySetup {
 
     ScheduledFuture<?> _mainScheduler;
 
+    static final int MISSING_SETUP_MESSAGE_MS = 10_000;
+    private static final Map<ScheduledFuture<?>, Set<String>> reportedMissingSetups = Collections.synchronizedMap(new WeakHashMap<>());
+
     /** Required-supply failure behavior; existing callers retain the global pause. */
     public enum MissingSupplyPolicy { PAUSE_ALL_SCRIPTS, LOGOUT_AND_STOP }
 
@@ -273,6 +277,32 @@ public class Rs2InventorySetup {
             }
         }
 		_mainScheduler = mainScheduler;
+        if (inventorySetup == null) {
+            reportMissingSetup(name);
+        }
+    }
+
+    private void reportMissingSetup(String name) {
+        boolean stopped = _mainScheduler != null && (_mainScheduler.cancel(false) || _mainScheduler.isCancelled());
+        String headline = stopped
+                ? "Stopping: inventory setup '" + name + "' was not found."
+                : "Inventory setup '" + name + "' was not found, so this script is running without it.";
+        String fix = stopped
+                ? "Create it in the Inventory Setups panel or pick another setup in the script's settings, then start the script again."
+                : "Stop the script, create the setup in the Inventory Setups panel or pick another one in the script's settings, then start it again.";
+        String message = headline + " " + fix;
+        Microbot.status = message;
+        if (_mainScheduler != null && !reportedMissingSetups
+                .computeIfAbsent(_mainScheduler, k -> ConcurrentHashMap.newKeySet())
+                .add(String.valueOf(name).toLowerCase(Locale.ROOT))) {
+            return;
+        }
+        Microbot.log(message, Level.WARN);
+        if (stopped) {
+            Microbot.showMessage(headline + "\n" + fix);
+        } else {
+            Microbot.showMessage(headline + "\n" + fix, MISSING_SETUP_MESSAGE_MS);
+        }
     }
 
     /**
@@ -358,7 +388,7 @@ public class Rs2InventorySetup {
 	 *                              there are no foreign items, and quantities are not over setup limits.
 	 */
 	public boolean loadInventory(boolean skipIfAlreadyMatching) {
-		if (inventorySetup == null) {
+		if (inventorySetup == null || inventorySetup.getInventory() == null) {
 			return false;
 		}
 
@@ -856,7 +886,7 @@ public class Rs2InventorySetup {
 	 * @param skipIfAlreadyMatching when {@code true}, skip bank if equipment matches and inventory needs no deposit cleanup.
 	 */
 	public boolean loadEquipment(boolean skipIfAlreadyMatching) {
-		if (inventorySetup == null) {
+		if (inventorySetup == null || inventorySetup.getEquipment() == null) {
 			return false;
 		}
 
@@ -1042,6 +1072,9 @@ public class Rs2InventorySetup {
      * @return true if the equipment setup matches the current worn equipment, false otherwise.
      */
     public boolean wearEquipment() {
+        if (inventorySetup == null || inventorySetup.getEquipment() == null) {
+            return false;
+        }
         for (InventorySetupsItem inventorySetupsItem : inventorySetup.getEquipment()) {
             Rs2ItemModel heldCopy = inventorySetupsItem.isFuzzy() || InventorySetupsItem.isEmptySlot(inventorySetupsItem)
                     ? null
@@ -1231,6 +1264,9 @@ public class Rs2InventorySetup {
      * @return A list of valid inventory items.
      */
     public List<InventorySetupsItem> getInventoryItems() {
+        if (inventorySetup == null || inventorySetup.getInventory() == null) {
+            return Collections.emptyList();
+        }
         return inventorySetup.getInventory().stream().filter(x ->  x != null && x.getId() != -1).collect(Collectors.toList());
     }
 
@@ -1240,6 +1276,9 @@ public class Rs2InventorySetup {
      * @return A list of valid equipment items.
      */
     public List<InventorySetupsItem> getEquipmentItems() {
+        if (inventorySetup == null || inventorySetup.getEquipment() == null) {
+            return Collections.emptyList();
+        }
         return inventorySetup.getEquipment().stream().filter(x -> x != null && x.getId() != -1).collect(Collectors.toList());
     }
 
@@ -1249,7 +1288,7 @@ public class Rs2InventorySetup {
      * @return A list of valid additional filtered items.
      */
     public List<InventorySetupsItem> getAdditionalItems() {
-		if (inventorySetup.getAdditionalFilteredItems() == null) {
+		if (inventorySetup == null || inventorySetup.getAdditionalFilteredItems() == null) {
 			return Collections.emptyList();
 		}
         return inventorySetup.getAdditionalFilteredItems().values().stream()
@@ -1271,9 +1310,12 @@ public class Rs2InventorySetup {
     /**
      * Checks if the current spellbook matches the one defined in the inventory setup.
      *
-     * @return true if the current spellbook matches the setup, false otherwise.
+     * @return true if the current spellbook matches the setup or no setup was loaded, false otherwise.
      */
     public boolean hasSpellBook() {
+		if (inventorySetup == null) {
+			return true;
+		}
 		int setupBook = inventorySetup.getSpellBook();
 		if (setupBook == SPELLBOOK_ANY) {
 			return true;
