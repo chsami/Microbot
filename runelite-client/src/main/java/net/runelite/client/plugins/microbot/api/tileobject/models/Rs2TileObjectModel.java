@@ -470,7 +470,8 @@ public class Rs2TileObjectModel implements TileObject, IEntity {
 
     private boolean recoverFromCantReach() {
         if (!CantReachTargetRecovery.shouldStart(
-                Microbot.isCantReachTargetDetectionEnabled, Microbot.cantReachTarget)) {
+                Microbot.isCantReachTargetDetectionEnabled, Microbot.cantReachTarget)
+                || !CantReachTargetRecovery.appliesTo(cantReachTarget())) {
             return true;
         }
         if (CantReachTargetRecovery.retryExhausted(
@@ -489,18 +490,29 @@ public class Rs2TileObjectModel implements TileObject, IEntity {
         Microbot.log("[Interact] can't-reach recovery: walking to object " + getId()
                 + " at " + objectLocation + " (attempt " + attempt + ")");
         if (!CantReachTargetRecovery.walkTo(objectLocation, CANT_REACH_RECOVERY_DISTANCE)) {
-            int distance = distanceToPlayer();
-            if (!CantReachTargetRecovery.withinRange(distance, CANT_REACH_RECOVERY_DISTANCE)) {
+            if (CantReachTargetRecovery.walkCancelled()) {
                 return false;
             }
-            Microbot.log("[Interact] can't-reach recovery: walk to object " + getId()
-                    + " ended " + distance + " tile(s) away, clicking it from here (attempt " + attempt + ")");
+            String name = getName();
+            String label = (name == null || name.isBlank() || "null".equalsIgnoreCase(name) ? "object" : name)
+                    + " (" + getId() + ")";
+            int distance = distanceToPlayer();
+            if (distance < 0) {
+                Microbot.log("[Interact] Could not walk next to " + label + " and cannot see it from here, will try again");
+                return false;
+            }
+            Microbot.log("[Interact] Could not walk next to " + label + ", trying the click from " + distance
+                    + " tile(s) away (attempt " + attempt + " of up to 5)");
             Microbot.cantReachTarget = false;
             return true;
         }
         Microbot.pauseAllScripts.compareAndSet(true, false);
         CantReachTargetRecovery.reset();
         return true;
+    }
+
+    private CantReachTargetRecovery.Target cantReachTarget() {
+        return CantReachTargetRecovery.objectTarget(getId(), getWorldLocation());
     }
 
     public WorldPoint getRuneLiteWorldLocation() {
@@ -664,6 +676,7 @@ public class Rs2TileObjectModel implements TileObject, IEntity {
                 }
             }
 
+            CantReachTargetRecovery.clicking(cantReachTarget());
             Microbot.doInvoke(new NewMenuEntry()
                             .param0(param0)
                             .param1(param1)
