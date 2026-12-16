@@ -60,6 +60,12 @@ The `Rs2Player` class is responsible for managing the player's state and interac
 ### `isInMulti`
 - **Returns**: `boolean` - True if the player is in a multi-combat area.
 
+### `getTicksSinceLastCombatHit`
+- **Returns**: `int` - Game ticks (not wall time) since the last combat hitsplat, `Integer.MAX_VALUE` if none seen yet.
+
+### `isUnderAttack`
+- **Returns**: `boolean` - True if an alive, attackable NPC targets you (`Rs2NpcModel.isAttackingPlayer()`) or the last combat hit was within 8 game ticks. Unlike `isInCombat()` (10 s wall clock after a hitsplat), it sees NPCs that target you without hitting.
+
 ### `isInPoh`
 - **Returns**: `boolean` - True if the player is currently inside a Player Owned House (POH).
 - **Description**: Detects POH by checking that the current scene is an instanced region and that the `POH_HOUSE_LOCATION` varbit is non-zero. Using both conditions distinguishes the POH from other instanced regions such as the Gauntlet or Hallowed Sepulchre.

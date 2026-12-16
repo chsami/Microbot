@@ -73,6 +73,10 @@ public class Rs2Player {
     public static Instant lastAnimationTime = null;
     private static final long COMBAT_TIMEOUT_MS = 10000;
     private static volatile long lastCombatTime = 0;
+    /** Idle-notifier window: the slowest monster attack speed in game ticks. */
+    private static final int UNDER_ATTACK_TICKS = 8;
+    /** Client tick of the last combat hitsplat; MIN_VALUE = never. */
+    private static volatile int lastCombatTick = Integer.MIN_VALUE;
     @Getter
     public static int lastAnimationID = AnimationID.IDLE;
 
@@ -992,6 +996,51 @@ public class Rs2Player {
      */
     public static boolean isInCombat() {
         return System.currentTimeMillis() - lastCombatTime < COMBAT_TIMEOUT_MS;
+    }
+
+    /**
+     * Stamps the client tick of a combat hitsplat. Call on the client thread (the hitsplat handler)
+     * next to {@link #updateCombatTime()}; it needs no client-thread hop.
+     *
+     * @param tickCount {@code client.getTickCount()} at the hit
+     */
+    public static void recordCombatTick(int tickCount) {
+        lastCombatTick = tickCount;
+    }
+
+    /**
+     * Game ticks (0.6 s each, not wall-clock time) since the last combat hitsplat on or from the player.
+     *
+     * @return the tick count, or {@link Integer#MAX_VALUE} if no hit has been seen yet
+     */
+    public static int getTicksSinceLastCombatHit() {
+        int last = lastCombatTick;
+        if (last == Integer.MIN_VALUE) {
+            return Integer.MAX_VALUE;
+        }
+        return Microbot.getClientThread().runOnClientThreadOptional(() -> ticksSince(last, Microbot.getClient().getTickCount())).orElse(Integer.MAX_VALUE);
+    }
+
+    /** A negative delta means the tick counter reset (relog), so the stamp is stale. */
+    private static int ticksSince(int last, int now) {
+        int delta = now - last;
+        return delta < 0 ? Integer.MAX_VALUE : delta;
+    }
+
+    /**
+     * True when an alive, attackable NPC is targeting the player, or a combat hit happened within the last
+     * 8 game ticks (RuneLite idle notifier's window). Measured in game ticks, unlike {@link #isInCombat()},
+     * which is a 10 second wall-clock window after a hitsplat and ignores NPCs that target you without hitting.
+     */
+    public static boolean isUnderAttack() {
+        // One client-thread hop for the tick read and every NPC check.
+        return Microbot.getClientThread().runOnClientThreadOptional(() -> {
+            int last = lastCombatTick;
+            if (last != Integer.MIN_VALUE && ticksSince(last, Microbot.getClient().getTickCount()) <= UNDER_ATTACK_TICKS) {
+                return true;
+            }
+            return Microbot.getRs2NpcCache().getStream().anyMatch(n -> n.isAttackingPlayer());
+        }).orElse(false);
     }
 
     /**

@@ -110,6 +110,23 @@ public class Rs2NpcModel extends Rs2ActorModel implements IEntity
     }
 
     /**
+     * True when this NPC is attacking the local player: it targets the player, is alive (not dead, health
+     * ratio not 0), has an "Attack" action and a combat level of at least 1 (keeps random-event NPCs out).
+     * Runs as one client-thread read.
+     */
+    public boolean isAttackingPlayer() {
+        return Microbot.getClientThread().runOnClientThreadOptional(() -> {
+            if (npc.getInteracting() != Microbot.getClient().getLocalPlayer() || npc.isDead()
+                    || npc.getHealthRatio() == 0 || npc.getCombatLevel() < 1) {
+                return false;
+            }
+            NPCComposition comp = npc.getTransformedComposition();
+            return comp != null && comp.getActions() != null
+                    && Arrays.stream(comp.getActions()).anyMatch("Attack"::equalsIgnoreCase);
+        }).orElse(false);
+    }
+
+    /**
      * Checks if this NPC is currently moving.
      *
      * @return true if moving, false if idle

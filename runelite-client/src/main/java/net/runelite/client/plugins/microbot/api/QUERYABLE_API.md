@@ -241,6 +241,12 @@ Rs2NpcModel cow = npcCache.query()
     .nearest();
 ```
 
+**Combat filters:** `interactingWithLocalPlayer()` (NPCs targeting you) and `targetedByLocalPlayer()` (the NPC you target):
+```java
+Rs2NpcModel attacker = npcCache.query().interactingWithLocalPlayer()
+    .where(Rs2NpcModel::isAttackingPlayer).nearest();
+```
+
 **Rs2NpcModel Methods:**
 ```java
 npc.getName()              // "Guard"
@@ -249,6 +255,7 @@ npc.getWorldLocation()     // WorldPoint
 npc.isInteracting()        // true/false
 npc.getHealthRatio()       // 0-30
 npc.getAnimation()         // Animation ID
+npc.isAttackingPlayer()    // targets me, alive, has Attack, combat level >= 1
 npc.click("Attack")        // Interact with NPC
 npc.interact("Bank")       // Alternative interact method
 ```
