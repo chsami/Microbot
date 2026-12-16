@@ -131,4 +131,11 @@ public class Rs2InventorySetupSlotLockTest {
             assertFalse(Rs2InventorySetup.lockedSlotsStayThroughDeposit(false));
         }
     }
+
+    @Test
+    public void lockedSlotsNoticeIsLoggedOnlyWhenTheSetChanges() {
+        assertTrue(Rs2InventorySetup.lockedSlotsNoticeIsNew(java.util.Arrays.asList(98, 99)));
+        assertFalse(Rs2InventorySetup.lockedSlotsNoticeIsNew(java.util.Arrays.asList(98, 99)));
+        assertTrue(Rs2InventorySetup.lockedSlotsNoticeIsNew(java.util.Collections.singletonList(98)));
+    }
 }

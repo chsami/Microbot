@@ -3674,8 +3674,8 @@ public class Rs2Bank {
      * <p>
      * Scans for slots flagged as locked via getLockedSlots(); if none are found or the state is unknown, logs and returns false.
      * Otherwise, for each locked slot, obtains the item in that slot and invokes toggleItemLock(item),
-     * logging success or failure. Afterwards the lock state is read again: returns true only when no slot is
-     * still locked.
+     * logging success or failure. Afterwards the lock state is read again: returns true only when no locked
+     * slot still holds an item (locks on empty slots are ignored).
      * <p>
      * Preconditions:
      * - The bank UI must be open and loaded so that getLockedSlots() can detect locked slots.
@@ -3683,8 +3683,8 @@ public class Rs2Bank {
      * <p>
      * Postconditions:
      * - Each slot returned by getLockedSlots() has had toggleItemLock called on its item model.
-     * - Returns true if there were locked slots and none is locked (or unknown) on the re-read afterwards;
-     *   returns false if no locked slots were found or any slot is still locked.
+     * - Returns true if there were locked slots and no locked slot holding an item remains on the re-read afterwards;
+     *   returns false if no locked slots were found, the state is unknown, or an occupied slot is still locked.
      * <p>
      * Side Effects:
      * - Logs debug messages for absence of locked slots, missing items, successes, and failures.
@@ -3715,7 +3715,8 @@ public class Rs2Bank {
             }
         }
         // Partial success must not read as success: confirm nothing is left locked.
-        return getLockedSlots().map(List::isEmpty).orElse(false);
+        // A lock on an empty slot keeps no item, so it does not count as failure.
+        return getLockedSlots().map(s -> s.stream().allMatch(i -> Rs2Inventory.getItemInSlot(i) == null)).orElse(false);
     }
 
     /**

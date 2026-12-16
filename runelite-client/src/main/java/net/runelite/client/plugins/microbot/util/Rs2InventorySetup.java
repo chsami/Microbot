@@ -388,7 +388,11 @@ public class Rs2InventorySetup {
             logSetup(Level.WARN, "could not unlock your locked inventory slots, so their items stay in your inventory. "
                     + "If the setup does not load, unlock them in the bank (menu button > Locks) and start again");
         } else if (lockedSlotsStayThroughDeposit(setupHasLocks)) {
-            logSetup(Level.INFO, "locked inventory slots are honoured but the lock option is hidden, so their items will be kept");
+            List<Integer> locked = Rs2Bank.findLockedSlots();
+            if (lockedSlotsNoticeIsNew(locked)) {
+                logSetup(Level.INFO, "some of your inventory slots are locked in the bank, so their items stay in your inventory. "
+                        + "To bank them, unlock the slots in the bank (menu button > Locks)");
+            }
         }
 
 		if (Rs2Inventory.isFull()) {
@@ -1380,6 +1384,17 @@ public class Rs2InventorySetup {
     static boolean lockedSlotsStayThroughDeposit(boolean setupHasLocks) {
         return !Rs2Settings.isBankSlotLockingEnabled() && !setupHasLocks && Rs2Settings.areBankSlotLocksHonoured()
                 && Rs2Bank.getLockedSlots().filter(slots -> !slots.isEmpty()).isPresent();
+    }
+
+    private static volatile List<Integer> lastNoticedLockedSlots = Collections.emptyList();
+
+    /** True (and remembers the set) when the locked slots differ from the last set the player was told about. */
+    static boolean lockedSlotsNoticeIsNew(List<Integer> locked) {
+        if (locked.equals(lastNoticedLockedSlots)) {
+            return false;
+        }
+        lastNoticedLockedSlots = new ArrayList<>(locked);
+        return true;
     }
 
     private static boolean hasLockedItems(InventorySetup setup) {

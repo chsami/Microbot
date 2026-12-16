@@ -172,4 +172,18 @@ public class Rs2BankSlotLockTest {
             assertTrue(Rs2Bank.toggleAllLocks());
         }
     }
+
+    @Test
+    public void toggleAllLocksIgnoresLockedEmptySlot() {
+        Rs2ItemModel item = mock(Rs2ItemModel.class);
+        try (MockedStatic<Rs2Inventory> inventory = Mockito.mockStatic(Rs2Inventory.class);
+             MockedStatic<Rs2Bank> bank = Mockito.mockStatic(Rs2Bank.class, Mockito.CALLS_REAL_METHODS)) {
+            inventory.when(() -> Rs2Inventory.getItemInSlot(3)).thenReturn(item);
+            inventory.when(() -> Rs2Inventory.getItemInSlot(5)).thenReturn(null);
+            bank.when(() -> Rs2Bank.toggleItemLock(any(Rs2ItemModel.class))).thenReturn(true);
+            bank.when(Rs2Bank::getLockedSlots).thenReturn(
+                    Optional.of(java.util.Arrays.asList(3, 5)), Optional.of(Collections.singletonList(5)));
+            assertTrue(Rs2Bank.toggleAllLocks());
+        }
+    }
 }
