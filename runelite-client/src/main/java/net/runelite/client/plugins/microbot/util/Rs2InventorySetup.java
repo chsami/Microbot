@@ -283,9 +283,14 @@ public class Rs2InventorySetup {
     }
 
     private void reportMissingSetup(String name) {
-        boolean stopped = _mainScheduler != null && _mainScheduler.cancel(false);
-        String message = (stopped ? "Stopped: inventory setup '" : "Inventory setup '") + name
-                + "' was not found. Create it in the Inventory Setups panel or pick another setup in the script's settings, then restart the script.";
+        boolean stopped = _mainScheduler != null && (_mainScheduler.cancel(false) || _mainScheduler.isCancelled());
+        String headline = stopped
+                ? "Stopping: inventory setup '" + name + "' was not found."
+                : "Inventory setup '" + name + "' was not found, so this script is running without it.";
+        String fix = stopped
+                ? "Create it in the Inventory Setups panel or pick another setup in the script's settings, then start the script again."
+                : "Stop the script, create the setup in the Inventory Setups panel or pick another one in the script's settings, then start it again.";
+        String message = headline + " " + fix;
         Microbot.status = message;
         if (_mainScheduler != null && !reportedMissingSetups
                 .computeIfAbsent(_mainScheduler, k -> ConcurrentHashMap.newKeySet())
@@ -293,7 +298,11 @@ public class Rs2InventorySetup {
             return;
         }
         Microbot.log(message, Level.WARN);
-        Microbot.showMessage(message, MISSING_SETUP_MESSAGE_MS);
+        if (stopped) {
+            Microbot.showMessage(headline + "\n" + fix);
+        } else {
+            Microbot.showMessage(headline + "\n" + fix, MISSING_SETUP_MESSAGE_MS);
+        }
     }
 
     /**

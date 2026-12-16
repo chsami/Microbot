@@ -66,35 +66,41 @@ public class InventorySetupLookupTest {
         ScheduledFuture<?> scheduler = mock(ScheduledFuture.class);
         when(scheduler.cancel(false)).thenReturn(true);
         Rs2InventorySetup loader = new Rs2InventorySetup("Zulrah mage", scheduler);
-        String expected = "Stopped: inventory setup 'Zulrah mage' was not found. Create it in the Inventory Setups panel"
-                + " or pick another setup in the script's settings, then restart the script.";
+        String headline = "Stopping: inventory setup 'Zulrah mage' was not found.";
+        String fix = "Create it in the Inventory Setups panel or pick another setup in the script's settings,"
+                + " then start the script again.";
         assertNull(loader.inventorySetup);
         verify(scheduler).cancel(false);
         assertFalse(Microbot.pauseAllScripts.get());
-        assertEquals(expected, Microbot.status);
-        microbot.verify(() -> Microbot.showMessage(expected, Rs2InventorySetup.MISSING_SETUP_MESSAGE_MS));
-        microbot.verify(() -> Microbot.log(expected, Level.WARN));
+        assertEquals(headline + " " + fix, Microbot.status);
+        microbot.verify(() -> Microbot.showMessage(headline + "\n" + fix));
+        microbot.verify(() -> Microbot.showMessage(anyString(), anyInt()), never());
+        microbot.verify(() -> Microbot.log(headline + " " + fix, Level.WARN));
     }
 
     @Test public void missingSetupDialogShownOncePerScriptRun() {
         MInventorySetupsPlugin.inventorySetups = new ArrayList<>(List.of(named("Other")));
         ScheduledFuture<?> scheduler = mock(ScheduledFuture.class);
         when(scheduler.cancel(false)).thenReturn(true, false);
+        when(scheduler.isCancelled()).thenReturn(true);
         new Rs2InventorySetup("Zulrah mage", scheduler);
         new Rs2InventorySetup("zulrah MAGE", scheduler);
-        microbot.verify(() -> Microbot.showMessage(anyString(), anyInt()), times(1));
+        microbot.verify(() -> Microbot.showMessage(anyString()), times(1));
+        assertTrue(Microbot.status.startsWith("Stopping: inventory setup 'zulrah MAGE'"));
         new Rs2InventorySetup("Zulrah mage", mock(ScheduledFuture.class));
-        microbot.verify(() -> Microbot.showMessage(anyString(), anyInt()), times(2));
+        microbot.verify(() -> Microbot.showMessage(anyString(), anyInt()), times(1));
     }
 
-    @Test public void missingSetupWithoutSchedulerReportsWithoutPausing() {
+    @Test public void missingSetupWithoutSchedulerSaysScriptKeepsRunning() {
         MInventorySetupsPlugin.inventorySetups = new ArrayList<>(List.of(named("Other")));
         new Rs2InventorySetup("Zulrah range", null);
-        String expected = "Inventory setup 'Zulrah range' was not found. Create it in the Inventory Setups panel"
-                + " or pick another setup in the script's settings, then restart the script.";
+        String headline = "Inventory setup 'Zulrah range' was not found, so this script is running without it.";
+        String fix = "Stop the script, create the setup in the Inventory Setups panel or pick another one"
+                + " in the script's settings, then start it again.";
         assertFalse(Microbot.pauseAllScripts.get());
-        assertEquals(expected, Microbot.status);
-        microbot.verify(() -> Microbot.showMessage(expected, Rs2InventorySetup.MISSING_SETUP_MESSAGE_MS));
+        assertEquals(headline + " " + fix, Microbot.status);
+        microbot.verify(() -> Microbot.showMessage(headline + "\n" + fix, Rs2InventorySetup.MISSING_SETUP_MESSAGE_MS));
+        microbot.verify(() -> Microbot.showMessage(anyString()), never());
     }
 
     @Test public void accessorsAreSafeWhenSetupMissing() {
