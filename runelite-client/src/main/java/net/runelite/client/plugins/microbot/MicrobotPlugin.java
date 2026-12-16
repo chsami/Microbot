@@ -636,7 +636,7 @@ public class MicrobotPlugin extends Plugin
 		Microbot.getPouchScript().onMenuOptionClicked(event);
 		Rs2Gembag.onMenuOptionClicked(event);
 		Microbot.targetMenu = null;
-		CantReachTargetRecovery.menuClicked(event.getMenuAction());
+		CantReachTargetRecovery.menuClicked(event.getMenuAction(), event.getId());
 		if (microbotConfig.enableMenuEntryLogging()) log.info(event.getMenuEntry().toString());
 	}
 

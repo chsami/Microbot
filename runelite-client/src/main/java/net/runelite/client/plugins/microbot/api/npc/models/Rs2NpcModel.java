@@ -220,13 +220,17 @@ public class Rs2NpcModel extends Rs2ActorModel implements IEntity
                         log.error("Error interacting with NPC '{}' for action '{}': WorldPoint is null", npcName, action);
                         return false;
                     }
-                    CantReachTargetRecovery.countAttempt();
+                    int attempt = CantReachTargetRecovery.countAttempt();
                     if (CantReachTargetRecovery.walkTo(npcWorldPoint, 2)) {
                         Microbot.pauseAllScripts.compareAndSet(true, false);
                         CantReachTargetRecovery.reset();
                         // fall through and click from beside it
-                    } else {
+                    } else if (CantReachTargetRecovery.walkCancelled()) {
                         return false;
+                    } else {
+                        log.info("[Interact] Could not walk next to NPC '{}', trying the click from here (attempt {} of up to 5)",
+                                npcName, attempt);
+                        Microbot.cantReachTarget = false;
                     }
                 } else {
                     Microbot.pauseAllScripts.compareAndSet(true, false);

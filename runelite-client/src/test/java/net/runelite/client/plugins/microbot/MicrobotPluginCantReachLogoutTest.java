@@ -84,11 +84,11 @@ public class MicrobotPluginCantReachLogoutTest
 	@Test
 	public void cantReachMessageBelongsToTheLastClickedTarget() throws Exception
 	{
-		Object gameObject = CantReachTargetRecovery.objectTarget(40996, new WorldPoint(3047, 2978, 0));
-		Object ladder = CantReachTargetRecovery.objectTarget(41305, new WorldPoint(3135, 2840, 0));
+		CantReachTargetRecovery.Target gameObject = CantReachTargetRecovery.objectTarget(40996, new WorldPoint(3047, 2978, 0));
+		CantReachTargetRecovery.Target ladder = CantReachTargetRecovery.objectTarget(41305, new WorldPoint(3135, 2840, 0));
 		CantReachTargetRecovery.reset();
 		CantReachTargetRecovery.clicking(gameObject);
-		CantReachTargetRecovery.menuClicked(MenuAction.GAME_OBJECT_FIRST_OPTION);
+		CantReachTargetRecovery.menuClicked(MenuAction.GAME_OBJECT_FIRST_OPTION, 40996);
 
 		Method onChatMessage = MicrobotPlugin.class.getDeclaredMethod("onChatMessage", ChatMessage.class);
 		onChatMessage.setAccessible(true);

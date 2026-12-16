@@ -490,8 +490,19 @@ public class Rs2TileObjectModel implements TileObject, IEntity {
         Microbot.log("[Interact] can't-reach recovery: walking to object " + getId()
                 + " at " + objectLocation + " (attempt " + attempt + ")");
         if (!CantReachTargetRecovery.walkTo(objectLocation, CANT_REACH_RECOVERY_DISTANCE)) {
-            Microbot.log("[Interact] can't-reach recovery: walk to object " + getId()
-                    + " ended " + distanceToPlayer() + " tile(s) away, clicking it from here (attempt " + attempt + ")");
+            if (CantReachTargetRecovery.walkCancelled()) {
+                return false;
+            }
+            String name = getName();
+            String label = (name == null || name.isBlank() || "null".equalsIgnoreCase(name) ? "object" : name)
+                    + " (" + getId() + ")";
+            int distance = distanceToPlayer();
+            if (distance < 0) {
+                Microbot.log("[Interact] Could not walk next to " + label + " and cannot see it from here, will try again");
+                return false;
+            }
+            Microbot.log("[Interact] Could not walk next to " + label + ", trying the click from " + distance
+                    + " tile(s) away (attempt " + attempt + " of up to 5)");
             Microbot.cantReachTarget = false;
             return true;
         }
@@ -500,7 +511,7 @@ public class Rs2TileObjectModel implements TileObject, IEntity {
         return true;
     }
 
-    private Object cantReachTarget() {
+    private CantReachTargetRecovery.Target cantReachTarget() {
         return CantReachTargetRecovery.objectTarget(getId(), getWorldLocation());
     }
 

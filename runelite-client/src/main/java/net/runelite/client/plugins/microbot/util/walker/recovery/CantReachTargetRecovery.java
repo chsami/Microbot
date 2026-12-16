@@ -1,18 +1,19 @@
 package net.runelite.client.plugins.microbot.util.walker.recovery;
 
-import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiPredicate;
 import javax.annotation.Nullable;
+import lombok.Value;
 import net.runelite.api.Client;
 import net.runelite.api.MenuAction;
 import net.runelite.api.WorldView;
 import net.runelite.api.coords.LocalPoint;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.plugins.microbot.Microbot;
+import net.runelite.client.plugins.microbot.ScriptPauseController;
 import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 
 /**
@@ -31,9 +32,9 @@ public final class CantReachTargetRecovery
 
 	private static final ThreadLocal<Integer> RECOVERY_DEPTH = ThreadLocal.withInitial(() -> 0);
 	private static volatile long lastAttemptAt;
-	private static Object pendingTarget;
-	private static Object lastClickedTarget;
-	private static Object flaggedTarget;
+	private static Target pendingTarget;
+	private static Target lastClickedTarget;
+	private static Target flaggedTarget;
 
 	private CantReachTargetRecovery()
 	{
@@ -56,29 +57,46 @@ public final class CantReachTargetRecovery
 		return retries >= retryLimit;
 	}
 
-	public static Object objectTarget(int id, @Nullable WorldPoint location)
+	@Value
+	public static class Target
 	{
-		return Arrays.asList("object", id, location);
+		String kind;
+		int identifier;
+		@Nullable
+		WorldPoint location;
 	}
 
-	public static Object npcTarget(int index)
+	public static Target objectTarget(int id, @Nullable WorldPoint location)
 	{
-		return Arrays.asList("npc", index);
+		return new Target("object", id, location);
 	}
 
-	public static synchronized void clicking(Object target)
+	public static Target npcTarget(int index)
 	{
-		pendingTarget = target;
+		return new Target("npc", index, null);
 	}
 
-	public static synchronized void menuClicked(@Nullable MenuAction action)
+	public static synchronized void clicking(Target target)
+	{
+		pendingTarget = ScriptPauseController.isPaused() ? null : target;
+	}
+
+	public static synchronized void menuClicked(@Nullable MenuAction action, int identifier)
 	{
 		if (action == null || !WORLD_TARGET_ACTIONS.contains(action))
 		{
 			return;
 		}
-		lastClickedTarget = pendingTarget;
+		lastClickedTarget = pendingTarget != null && pendingTarget.getIdentifier() == identifier ? pendingTarget : null;
 		pendingTarget = null;
+	}
+
+	public static boolean walkCancelled()
+	{
+		return Thread.currentThread().isInterrupted()
+			|| ScriptPauseController.isPaused()
+			|| Microbot.pauseAllScripts.get()
+			|| !Microbot.isLoggedIn();
 	}
 
 	public static synchronized void cantReach()
@@ -90,7 +108,7 @@ public final class CantReachTargetRecovery
 		Microbot.cantReachTarget = true;
 	}
 
-	public static synchronized boolean appliesTo(Object target)
+	public static synchronized boolean appliesTo(Target target)
 	{
 		if (Microbot.cantReachTarget && target != null && target.equals(flaggedTarget))
 		{
