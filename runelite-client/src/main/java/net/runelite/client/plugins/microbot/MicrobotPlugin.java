@@ -51,6 +51,7 @@ import net.runelite.client.plugins.microbot.util.overlay.GembagOverlay;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.reflection.Rs2Reflection;
 import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
+import net.runelite.client.plugins.microbot.util.walker.recovery.CantReachTargetRecovery;
 import net.runelite.client.plugins.microbot.util.leaguetransport.Rs2LeaguesTransport;
 import net.runelite.client.plugins.microbot.util.leaguetransport.SeasonalTransportHandlers;
 import net.runelite.client.plugins.microbot.api.boat.Rs2BoatCache;
@@ -499,6 +500,7 @@ public class MicrobotPlugin extends Plugin
 		   LoginManager.markLoggedOut(gameStateChanged.getGameState(), executor);
 		   Microbot.setLastKnownRegions(null);
 		   Rs2LeaguesTransport.onLogout();
+		   CantReachTargetRecovery.reset();
 	   }
 	   if (gameStateChanged.getGameState() == GameState.LOGIN_SCREEN_AUTHENTICATOR)
 	   {

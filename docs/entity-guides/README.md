@@ -53,6 +53,8 @@ A path tile read off the client thread can lose its WorldView: [movement gotcha 
 
 Minimap fallbacks compare target and player in the same coordinate space in instances: [movement gotcha 39](movement.md#39-put-the-minimap-fallback-target-in-the-same-space-as-the-player-before-comparing-them).
 
+A can't-reach flag from before a logout, world hop or lost connection is cleared: [movement gotcha 40](movement.md#40-clear-the-cant-reach-flag-when-the-session-ends).
+
 ## Format
 
 Each entity guide is a numbered list of gotchas. Each entry follows this structure:

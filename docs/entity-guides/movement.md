@@ -753,3 +753,13 @@ In an instance, `Rs2Player.getWorldLocation()` returns the template tile, but sc
 **Where this applies:** `Rs2WalkerMovement.walkMiniMapToward` and every caller of it (`Rs2Walker.dispatchCanvasWalk`, door and transport fallbacks), plus any helper that compares a script-supplied target with `Rs2Player.getWorldLocation()` in an instance.
 
 **Defensive check:** `Rs2WalkerInstanceMiniMapTowardTest.realInstanceTargetIsConvertedToTemplateSpaceOfPlayer`, `templateTargetIsLeftUnchanged` and `playerAlreadyInRealSpaceKeepsRealTarget`.
+
+## 40. Clear the can't-reach flag when the session ends
+
+`Microbot.cantReachTarget` is set by the "I can't reach that!" game message and is otherwise cleared only when a recovery succeeds or gives up. A flag set just before a logout, a world hop or a lost connection belongs to a target in the old session. `MicrobotPlugin.onGameStateChanged` calls `CantReachTargetRecovery.reset()` on `LOGIN_SCREEN`, `HOPPING` and `CONNECTION_LOST`, which clears the flag and the attempt count. A scene load inside the session (`LOADING`) keeps them.
+
+**Why this matters:** In 2.6.74, Tempoross took a logout break while a can't-reach flag was set inside a game. One second after the break handler logged back in, the first ladder click at the lobby (object 41305 at 3135,2840) started a can't-reach recovery walk instead of clicking. The walker could not arrive beside the ladder, so the click was never sent, and the third attempt paused all scripts.
+
+**Where this applies:** `MicrobotPlugin.onGameStateChanged` and any helper that reads `Microbot.cantReachTarget` before its first click.
+
+**Defensive check:** `MicrobotPluginCantReachLogoutTest`.
