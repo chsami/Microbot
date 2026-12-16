@@ -94,6 +94,7 @@ import java.util.stream.IntStream;
 import static net.runelite.api.gameval.InventoryID.INV;
 import static net.runelite.client.plugins.microbot.inventorysetups.ui.InventorySetupsRunePouchPanel.RUNE_POUCH_AMOUNT_VARBITS;
 import static net.runelite.client.plugins.microbot.inventorysetups.ui.InventorySetupsRunePouchPanel.RUNE_POUCH_RUNE_VARBITS;
+import static net.runelite.client.plugins.microbot.util.bank.Rs2Bank.getSlotLockState;
 import static net.runelite.client.plugins.microbot.util.bank.Rs2Bank.isLockedSlot;
 
 
@@ -957,7 +958,7 @@ public class MInventorySetupsPlugin extends Plugin
 
 			for (int i = 0; i < inv.size(); i++) {
 				InventorySetupsItem item = inv.get(i);
-				boolean isLocked = isLockedSlot(i);
+				boolean isLocked = isLockedSlot(i); // unknown (logged out) reads as not locked: safe here, it only records a flag and never toggles
 				item.setLocked(isLocked);
 			}
 
@@ -1427,8 +1428,8 @@ public class MInventorySetupsPlugin extends Plugin
 				InventorySetupsItem item = inv.get(i);
 				item.setFuzzy(setup.getInventory().get(i).isFuzzy());
 				item.setStackCompare(setup.getInventory().get(i).getStackCompare());
-				boolean locked = isLockedSlot(i);
-				item.setLocked(locked);
+				// unknown keeps the saved flag instead of overwriting it with "unlocked"
+				item.setLocked(getSlotLockState(i).orElse(setup.getInventory().get(i).isLocked()));
 			}
 			for (int i = 0; i < eqp.size(); i++)
 			{
@@ -1561,8 +1562,9 @@ public class MInventorySetupsPlugin extends Plugin
 			final InventorySetupsItem newItem = playerContainer.get(slot.getIndexInSlot());
 			newItem.setFuzzy(isFuzzy);
 			newItem.setStackCompare(stackCompareType);
-			boolean locked = isLockedSlot(slot.getIndexInSlot());
-			newItem.setLocked(locked);
+			newItem.setLocked(slot.getSlotID() == InventorySetupsSlotID.INVENTORY
+				? getSlotLockState(slot.getIndexInSlot()).orElse(oldItem.isLocked())
+				: oldItem.isLocked());
 			if (updateAllInstances)
 			{
 				updateAllInstancesInSetupWithNewItem(oldItem, newItem);
