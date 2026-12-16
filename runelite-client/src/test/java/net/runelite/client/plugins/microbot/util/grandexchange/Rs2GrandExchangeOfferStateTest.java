@@ -132,12 +132,10 @@ public class Rs2GrandExchangeOfferStateTest {
 
 			when(client.getGrandExchangeOffers()).thenReturn(null);
 			assertFalse(Rs2GrandExchange.isSlotAvailable(GrandExchangeSlots.ONE));
-			assertFalse(Rs2GrandExchange.isSlotOccupied(GrandExchangeSlots.ONE));
 			assertNull(Rs2GrandExchange.getAvailableSlot());
 
 			when(client.getGrandExchangeOffers()).thenReturn(new GrandExchangeOffer[]{empty});
 			assertTrue(Rs2GrandExchange.isSlotAvailable(GrandExchangeSlots.ONE));
-			assertFalse(Rs2GrandExchange.isSlotOccupied(GrandExchangeSlots.ONE));
 		}
 	}
 
@@ -151,7 +149,6 @@ public class Rs2GrandExchangeOfferStateTest {
 
 			assertNull(Rs2GrandExchange.getAvailableSlot());
 			verify(timedOut, times(1)).runOnClientThreadOptional(any());
-			assertFalse(Rs2GrandExchange.isSlotOccupied(GrandExchangeSlots.ONE));
 		}
 	}
 
@@ -266,6 +263,66 @@ public class Rs2GrandExchangeOfferStateTest {
 		}
 	}
 
+	private int collectCalls;
+
+	private java.util.List<java.util.Map<String, Object>> cancelSlotOneThatEndsAs(
+		GrandExchangeOfferState endState, java.util.List<ch.qos.logback.classic.spi.ILoggingEvent> logged) {
+		java.util.concurrent.atomic.AtomicBoolean aborted = new java.util.concurrent.atomic.AtomicBoolean();
+		collectCalls = 0;
+		ch.qos.logback.classic.Logger logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(Rs2GrandExchange.class);
+		ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> appender = new ch.qos.logback.core.read.ListAppender<>();
+		appender.start();
+		logger.addAppender(appender);
+		try (MockedStatic<Rs2GrandExchange> ge = mockStatic(Rs2GrandExchange.class, CALLS_REAL_METHODS);
+			 MockedStatic<GrandExchangeWidget> widgets = mockStatic(GrandExchangeWidget.class);
+			 MockedStatic<Microbot> microbot = mockStatic(Microbot.class, CALLS_REAL_METHODS)) {
+			ge.when(Rs2GrandExchange::isOpen).thenReturn(true);
+			ge.when(Rs2GrandExchange::isOfferScreenOpen).thenReturn(false);
+			ge.when(() -> Rs2GrandExchange.collectOffer(any(GrandExchangeSlots.class), anyBoolean())).thenAnswer(i -> {
+				collectCalls++;
+				return true;
+			});
+			widgets.when(() -> GrandExchangeWidget.getSlot(any())).thenReturn(mock(Widget.class));
+			microbot.when(() -> Microbot.doInvoke(any(), any())).thenAnswer(invocation -> {
+				aborted.set(true);
+				return null;
+			});
+			GrandExchangeOffer offer = mock(GrandExchangeOffer.class);
+			when(offer.getState()).thenAnswer(i -> aborted.get() ? endState : GrandExchangeOfferState.BUYING);
+			when(offer.getItemId()).thenReturn(995);
+			when(offer.getTotalQuantity()).thenReturn(10);
+			when(offer.getPrice()).thenReturn(100L);
+			GrandExchangeOffer[] offers = new GrandExchangeOffer[8];
+			offers[0] = offer;
+			when(client.getGrandExchangeOffers()).thenReturn(offers);
+
+			java.util.List<java.util.Map<String, Object>> result = Rs2GrandExchange.cancelSpecificOffers(
+				java.util.Collections.singletonList(GrandExchangeSlots.ONE), true);
+			logged.addAll(appender.list);
+			return result;
+		} finally {
+			logger.detachAppender(appender);
+		}
+	}
+
+	@Test
+	public void offerThatFinishedBeforeTheAbortIsCollectedNotReturnedAndNotWarned() {
+		java.util.List<ch.qos.logback.classic.spi.ILoggingEvent> logged = new java.util.ArrayList<>();
+		assertTrue(cancelSlotOneThatEndsAs(GrandExchangeOfferState.BOUGHT, logged).isEmpty());
+		assertEquals(1, collectCalls);
+		assertTrue(logged.stream().noneMatch(e -> e.getLevel() == ch.qos.logback.classic.Level.WARN));
+		assertTrue(logged.stream().anyMatch(e -> e.getFormattedMessage().contains("finished before it could be cancelled")));
+	}
+
+	@Test
+	public void offerStillActiveAfterTheAbortIsWarnedAndLeft() {
+		java.util.List<ch.qos.logback.classic.spi.ILoggingEvent> logged = new java.util.ArrayList<>();
+		assertTrue(cancelSlotOneThatEndsAs(GrandExchangeOfferState.BUYING, logged).isEmpty());
+		assertEquals(0, collectCalls);
+		assertTrue(logged.stream().anyMatch(e -> e.getLevel() == ch.qos.logback.classic.Level.WARN
+			&& e.getFormattedMessage().contains("did not cancel in time")));
+	}
+
 	@Test
 	public void cancelledSellOfferIsFoundOnlyAsASellOffer() {
 		GrandExchangeOffer[] offers = new GrandExchangeOffer[8];
@@ -321,7 +378,7 @@ public class Rs2GrandExchangeOfferStateTest {
 			offers[0] = busy;
 			when(client.getGrandExchangeOffers()).thenReturn(offers);
 
-			assertTrue(Rs2GrandExchange.isSlotOccupied(GrandExchangeSlots.ONE));
+			assertFalse(Rs2GrandExchange.isSlotAvailable(GrandExchangeSlots.ONE));
 			assertEquals(GrandExchangeSlots.TWO, Rs2GrandExchange.getAvailableSlot());
 			assertEquals(2, Rs2GrandExchange.getAvailableSlotsCount());
 		}

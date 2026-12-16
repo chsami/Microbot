@@ -389,3 +389,13 @@ Every ensouled head has two item ids. The drop version (cache name `arceuus_corp
 **Why this matters:** Loot-untradeables (including AIO Fighter's option) picked up heads, value-based looting priced them at 0 and `sellInventory` skipped them.
 
 **Defensive check:** Run `Rs2EnsouledHeadDropVersionTest`.
+
+## 29. Read Grand Exchange offers once, on the client thread, and treat an unreadable array as busy
+
+`Client.getGrandExchangeOffers()` must be read on the client thread (`Rs2GrandExchange` takes one snapshot per call) and returns `null` right after login or a world hop, and an individual entry can be `null`. A null array or a timed-out read means "unknown", so a slot is not free; only a non-null `EMPTY` (or null) entry in a readable array is free. `CANCELLED_SELL` is a sell state like `SELLING` and `SOLD`, and an offer price can exceed `int`, so use the `long` getters and `getVarpLongValue`. An abort that races a fill leaves the slot `BOUGHT`/`SOLD`, not `CANCELLED_*`; collect it instead of treating it as cancelled.
+
+**Why this matters:** Reading offers off the client thread, or treating a missing array as an empty slot, made scripts place offers into busy slots, and a filled-before-abort offer kept its slot full until collected.
+
+**Where this applies:** `Rs2GrandExchange.isSlotAvailable`, `getAvailableSlot`, `getActiveOfferSlots`, `cancelSpecificOffers`, and any code reading `getGrandExchangeOffers()`.
+
+**Defensive check:** Run `Rs2GrandExchangeOfferStateTest`.
