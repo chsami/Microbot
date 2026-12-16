@@ -34,6 +34,27 @@ public class MicrobotTourStateTest
 	}
 
 	@Test
+	public void cloudPanelCollapsedDefaultsToFalseAndRoundTrips() throws IOException
+	{
+		Path file = file();
+		MicrobotTourState state = new MicrobotTourState(file);
+		state.load();
+		assertFalse(state.isCloudPanelCollapsed());
+		state.setCloudPanelCollapsed(true);
+		state.save();
+
+		MicrobotTourState reloaded = new MicrobotTourState(file);
+		reloaded.load();
+		assertTrue(reloaded.isCloudPanelCollapsed());
+		reloaded.setCloudPanelCollapsed(false);
+		reloaded.save();
+
+		MicrobotTourState again = new MicrobotTourState(file);
+		again.load();
+		assertFalse(again.isCloudPanelCollapsed());
+	}
+
+	@Test
 	public void saveThenLoadRoundTrips() throws IOException
 	{
 		Path file = file();
