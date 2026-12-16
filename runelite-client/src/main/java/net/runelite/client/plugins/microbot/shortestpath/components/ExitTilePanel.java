@@ -39,7 +39,7 @@ public class ExitTilePanel extends JPanel {
         loadTile();
     }
 
-    private void loadTile() {
+    public void loadTile() {
         try {
             String tile = Microbot.getConfigManager().getConfiguration(ShortestPathPlugin.CONFIG_GROUP, POH_TILE_KEY);
             tileField.setText(tile);

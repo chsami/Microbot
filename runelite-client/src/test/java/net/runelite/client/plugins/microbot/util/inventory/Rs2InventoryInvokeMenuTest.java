@@ -179,4 +179,42 @@ public class Rs2InventoryInvokeMenuTest {
         inventory.when(Rs2Inventory::isItemSelected).thenReturn(false);
         inventory.when(() -> Rs2Inventory.itemBounds(item)).thenReturn(null);
     }
+
+    @Test
+    public void useOnTheAlreadySelectedItemDoesNotUseItOnItself() {
+        Rs2ItemModel potion = mock(Rs2ItemModel.class);
+        when(potion.getSlot()).thenReturn(3);
+        when(potion.getId()).thenReturn(4836);
+
+        try (MockedStatic<Rs2Inventory> inventory = Mockito.mockStatic(Rs2Inventory.class, Answers.CALLS_REAL_METHODS);
+             MockedStatic<Microbot> microbot = Mockito.mockStatic(Microbot.class))
+        {
+            inventory.when(Rs2Inventory::isItemSelected).thenReturn(true);
+            inventory.when(Rs2Inventory::getSelectedItemIndex).thenReturn(3);
+            inventory.when(Rs2Inventory::getSelectedItemId).thenReturn(4836);
+
+            assertTrue(Rs2Inventory.interact(potion, "Use"));
+
+            microbot.verify(() -> Microbot.doInvoke(any(), any()), never());
+        }
+    }
+
+    @Test
+    public void alreadySelectedOnlyMatchesUseOnTheSameSlot() {
+        Rs2ItemModel potion = mock(Rs2ItemModel.class);
+        when(potion.getSlot()).thenReturn(3);
+        when(potion.getId()).thenReturn(4836);
+
+        try (MockedStatic<Rs2Inventory> inventory = Mockito.mockStatic(Rs2Inventory.class, Answers.CALLS_REAL_METHODS))
+        {
+            inventory.when(Rs2Inventory::isItemSelected).thenReturn(true);
+            inventory.when(Rs2Inventory::getSelectedItemId).thenReturn(4836);
+            inventory.when(Rs2Inventory::getSelectedItemIndex).thenReturn(7);
+            assertFalse(Rs2Inventory.isAlreadySelected(potion, "Use"));
+
+            inventory.when(Rs2Inventory::getSelectedItemIndex).thenReturn(3);
+            assertFalse(Rs2Inventory.isAlreadySelected(potion, "Drink"));
+            assertTrue(Rs2Inventory.isAlreadySelected(potion, "use"));
+        }
+    }
 }

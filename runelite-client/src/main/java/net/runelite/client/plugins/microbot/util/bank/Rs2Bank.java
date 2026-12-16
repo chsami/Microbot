@@ -1,5 +1,6 @@
 package net.runelite.client.plugins.microbot.util.bank;
 
+import net.runelite.client.plugins.microbot.util.item.Rs2EnsouledHead;
 import com.google.gson.Gson;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.*;
@@ -3088,7 +3089,7 @@ public class Rs2Bank {
                 if (Arrays.stream(itemComposition.getInventoryActions()).anyMatch(x -> x != null && x.equalsIgnoreCase("eat")))
                     continue;
                 final boolean isNoted = itemComposition.getNote() == 799;
-                if (!itemComposition.isTradeable() && !isNoted) continue;
+                if (!itemComposition.isTradeable() && !Rs2EnsouledHead.isDropId(itemId) && !isNoted) continue;
 
                 if (isNoted) {
                     final int unnotedItemId = lootTrackerItem.getId() - 1; //get the unnoted id of the item

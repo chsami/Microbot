@@ -2,6 +2,7 @@ package net.runelite.client.plugins.microbot.shortestpath;
 
 import net.runelite.api.Client;
 import net.runelite.api.Quest;
+import net.runelite.api.QuestState;
 import net.runelite.api.WorldType;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.ItemID;
@@ -1077,5 +1078,101 @@ public class WalkerRouteCorpusTest {
         assertTrue("surface to underground route cost " + surfaceToUnderground.getSelectedPathCost()
                         + " must not exceed the forward search cost " + forwardOnly.getSelectedPathCost(),
                 surfaceToUnderground.getSelectedPathCost() <= forwardOnly.getSelectedPathCost());
+    }
+
+    private static final int WITCHS_HOUSE_FRONT_DOOR = 2861;
+    private static final WorldPoint OUTSIDE_WITCHS_HOUSE = new WorldPoint(2898, 3473, 0);
+    private static final WorldPoint INSIDE_WITCHS_HOUSE = new WorldPoint(2903, 3473, 0);
+
+    @Test
+    public void witchsHouseFrontDoorRequiresTheQuestAndTheKeyToEnter() {
+        List<Transport> doors = allTransports.values().stream()
+                .flatMap(Set::stream)
+                .filter(t -> t.getObjectId() == WITCHS_HOUSE_FRONT_DOOR)
+                .collect(Collectors.toList());
+        assertEquals("both Witch's House front door rows must be loaded", 2, doors.size());
+
+        for (Transport door : doors) {
+            assertEquals("Witch's House front door not gated on the quest: " + door,
+                    QuestState.IN_PROGRESS, door.getQuests().get(Quest.WITCHS_HOUSE));
+            if (door.getOrigin().equals(new WorldPoint(2900, 3473, 0))) {
+                assertEquals("entering the Witch's House must need the door key: " + door,
+                        Collections.singleton(Collections.singleton(ItemID.WITCHES_DOORKEY)), door.getItemIdRequirements());
+            }
+        }
+    }
+
+    @Test
+    public void witchsHouseWithoutTheQuest_neverRoutesThroughTheFrontDoor() {
+        Pathfinder pathfinder = runPathfinder(configWith(WalkerRouteCorpusTest::unrestricted),
+                OUTSIDE_WITCHS_HOUSE, INSIDE_WITCHS_HOUSE);
+        assertFalse("an account without Witch's House must not be routed through the front door",
+                selectsTransportObject(pathfinder, WITCHS_HOUSE_FRONT_DOOR));
+        assertFalse("an account without Witch's House must not reach inside the house",
+                arrives(pathfinder.getPath(), INSIDE_WITCHS_HOUSE, 0));
+    }
+
+    @Test
+    public void witchsHouseWithTheQuestAndKey_entersThroughTheFrontDoor() {
+        Pathfinder pathfinder = runPathfinder(configWith(t -> unrestricted(t)
+                        || t.getObjectId() == WITCHS_HOUSE_FRONT_DOOR),
+                OUTSIDE_WITCHS_HOUSE, INSIDE_WITCHS_HOUSE);
+        assertTrue("a quester holding the key must reach inside the house",
+                arrives(pathfinder.getPath(), INSIDE_WITCHS_HOUSE, 0));
+        assertTrue("a quester holding the key must enter through the front door",
+                selectsTransportObject(pathfinder, WITCHS_HOUSE_FRONT_DOOR));
+    }
+
+    private static final int HEROES_GUILD_SOUTH_DOOR = 2624;
+    private static final int HEROES_GUILD_NORTH_DOOR = 2625;
+    private static final int HEROES_GUILD_BASEMENT_LADDER = 17374;
+    private static final WorldPoint OUTSIDE_HEROES_GUILD = new WorldPoint(2906, 3511, 0);
+    private static final WorldPoint INSIDE_HEROES_GUILD = new WorldPoint(2897, 3510, 0);
+    private static final WorldPoint HEROES_GUILD_BASEMENT = new WorldPoint(2893, 9907, 0);
+
+    private static boolean isHeroesGuildEntrance(Transport t) {
+        return t.getObjectId() == HEROES_GUILD_SOUTH_DOOR || t.getObjectId() == HEROES_GUILD_NORTH_DOOR;
+    }
+
+    @Test
+    public void heroesGuildEntranceAndBasementLadderRequireHeroesQuest() {
+        List<Transport> gated = allTransports.values().stream()
+                .flatMap(Set::stream)
+                .filter(t -> isHeroesGuildEntrance(t) || (t.getObjectId() == HEROES_GUILD_BASEMENT_LADDER
+                        && HEROES_GUILD_BASEMENT.equals(t.getDestination())))
+                .collect(Collectors.toList());
+        assertEquals("four Heroes' Guild door rows and the basement ladder must be loaded", 5, gated.size());
+
+        for (Transport transport : gated) {
+            assertEquals("Heroes' Guild transport not gated on Heroes' Quest: " + transport,
+                    QuestState.FINISHED, transport.getQuests().get(Quest.HEROES_QUEST));
+        }
+    }
+
+    @Test
+    public void heroesGuildWithoutTheQuest_neverEntersTheGuild() {
+        Pathfinder intoGuild = runPathfinder(configWith(WalkerRouteCorpusTest::unrestricted),
+                OUTSIDE_HEROES_GUILD, INSIDE_HEROES_GUILD);
+        assertFalse("an account without Heroes' Quest must not reach inside the guild",
+                arrives(intoGuild.getPath(), INSIDE_HEROES_GUILD, 0));
+        assertFalse("an account without Heroes' Quest must not step through the guild entrance",
+                visits(intoGuild.getPath(), new WorldPoint(2901, 3510, 0), 0)
+                        || visits(intoGuild.getPath(), new WorldPoint(2901, 3511, 0), 0));
+
+        Pathfinder intoBasement = runPathfinder(configWith(WalkerRouteCorpusTest::unrestricted),
+                OUTSIDE_HEROES_GUILD, HEROES_GUILD_BASEMENT);
+        assertFalse("an account without Heroes' Quest must not climb into the guild basement",
+                selectsTransportObject(intoBasement, HEROES_GUILD_BASEMENT_LADDER));
+    }
+
+    @Test
+    public void heroesGuildWithTheQuest_entersThroughTheEntranceDoor() {
+        Pathfinder pathfinder = runPathfinder(configWith(t -> unrestricted(t)
+                        || isHeroesGuildEntrance(t)),
+                OUTSIDE_HEROES_GUILD, INSIDE_HEROES_GUILD);
+        assertTrue("a Heroes' Quest finisher must reach inside the guild",
+                arrives(pathfinder.getPath(), INSIDE_HEROES_GUILD, 0));
+        assertTrue("a Heroes' Quest finisher must enter through the guild entrance door",
+                selectsTransport(pathfinder, WalkerRouteCorpusTest::isHeroesGuildEntrance));
     }
 }

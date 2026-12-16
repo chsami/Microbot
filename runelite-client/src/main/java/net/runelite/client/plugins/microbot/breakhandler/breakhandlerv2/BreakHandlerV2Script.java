@@ -106,7 +106,7 @@ public class BreakHandlerV2Script extends Script {
     private static final int MAX_SAFETY_CHECK_ATTEMPTS = 60;
     private static final int SAFETY_CHECK_DELAY_MS = 5000; // 5 seconds between checks
 
-    public static String version = "2.0.14";
+    public static String version = "2.0.15";
     private boolean restoredPauseNeedsPreparation;
     private final BreakHandlerTickGuard tickGuard = new BreakHandlerTickGuard();
 
@@ -1231,6 +1231,15 @@ public class BreakHandlerV2Script extends Script {
             return;
         }
 
+        if (Microbot.getPluginManager().isPluginAlwaysOn(pluginInstance)) {
+            log.warn("[BreakHandlerV2] {} is always on and can't be stopped during breaks, so it will keep running. "
+                            + "To pause your script on breaks, choose the script itself under Stop Plugin On Break.",
+                    PluginStopHelper.resolveDisplayName(normalizedSelection, Microbot.getPluginManager()));
+            pluginStopTriggered = true;
+            pluginRestartPending = false;
+            return;
+        }
+
         boolean wasEnabled = Microbot.isPluginEnabled(pluginInstance);
         boolean stopResult = Microbot.stopPlugin(pluginInstance);
         boolean nowEnabled = Microbot.isPluginEnabled(pluginInstance);
@@ -1442,6 +1451,7 @@ public class BreakHandlerV2Script extends Script {
         // Reset state
         BreakHandlerV2State.setState(BreakHandlerV2State.WAITING_FOR_BREAK);
         Microbot.pauseAllScripts.set(false);
+        loginLatchLogged = false; // singleton: the next run reports a latch again
 
         // Clear timers
         nextBreakTime = null;

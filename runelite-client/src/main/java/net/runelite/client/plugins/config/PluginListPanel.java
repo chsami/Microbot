@@ -57,6 +57,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -91,7 +92,7 @@ class PluginListPanel extends PluginPanel {
     private final IconTextField searchBar;
     private final JScrollPane scrollPane;
     private final FixedWidthPanel mainPanel;
-    private List<PluginListItem> pluginList;
+    private List<PluginListItem> pluginList = Collections.emptyList();
 
     @Inject
     public PluginListPanel(
@@ -182,36 +183,50 @@ class PluginListPanel extends PluginPanel {
                         pluginManager.getPlugins().stream()
                                 .filter(plugin -> !plugin.getClass().getAnnotation(PluginDescriptor.class).hidden())
                                 .filter(isMicrobotPlugin.or(isExternalPlugin).negate())
-                                .map(plugin ->
-                                {
-                                    PluginDescriptor descriptor = plugin.getClass().getAnnotation(PluginDescriptor.class);
-                                    Config config = pluginManager.getPluginConfigProxy(plugin);
-                                    ConfigDescriptor configDescriptor = config == null ? null : configManager.getConfigDescriptor(config);
-                                    List<String> conflicts = pluginManager.conflictsForPlugin(plugin).stream()
-                                            .map(Plugin::getName)
-                                            .collect(Collectors.toList());
-
-                                    return new PluginConfigurationDescriptor(
-                                            descriptor.name(),
-                                            descriptor.description(),
-                                            descriptor.tags(),
-                                            plugin,
-                                            config,
-                                            configDescriptor,
-                                            conflicts);
-                                })
+                                .map(this::describePlugin)
+                                .filter(Objects::nonNull)
                 )
-                .map(desc ->
-                {
-                    PluginListItem listItem = new PluginListItem(this, desc);
-                    listItem.setPinned(pinnedPlugins.contains(desc.getName()));
-                    return listItem;
-                })
+                .map(desc -> createListItem(desc, pinnedPlugins))
+                .filter(Objects::nonNull)
                 .sorted(Comparator.comparing(p -> p.getPluginConfig().getName()))
                 .collect(Collectors.toList());
 
         mainPanel.removeAll();
         refresh();
+    }
+
+    private PluginConfigurationDescriptor describePlugin(Plugin plugin) {
+        try {
+            PluginDescriptor descriptor = plugin.getClass().getAnnotation(PluginDescriptor.class);
+            Config config = pluginManager.getPluginConfigProxy(plugin);
+            ConfigDescriptor configDescriptor = config == null ? null : configManager.getConfigDescriptor(config);
+            List<String> conflicts = pluginManager.conflictsForPlugin(plugin).stream()
+                    .map(Plugin::getName)
+                    .collect(Collectors.toList());
+
+            return new PluginConfigurationDescriptor(
+                    descriptor.name(),
+                    descriptor.description(),
+                    descriptor.tags(),
+                    plugin,
+                    config,
+                    configDescriptor,
+                    conflicts);
+        } catch (Exception ex) {
+            log.warn("Unable to list plugin {} in the config panel", plugin.getClass().getSimpleName(), ex);
+            return null;
+        }
+    }
+
+    private PluginListItem createListItem(PluginConfigurationDescriptor desc, List<String> pinnedPlugins) {
+        try {
+            PluginListItem listItem = new PluginListItem(this, desc);
+            listItem.setPinned(pinnedPlugins.contains(desc.getName()));
+            return listItem;
+        } catch (Exception ex) {
+            log.warn("Unable to list plugin {} in the config panel", desc.getName(), ex);
+            return null;
+        }
     }
 
     void addFakePlugin(PluginConfigurationDescriptor... descriptor) {
