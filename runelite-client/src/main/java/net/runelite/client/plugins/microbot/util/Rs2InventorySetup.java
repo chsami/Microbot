@@ -383,8 +383,12 @@ public class Rs2InventorySetup {
 			return false;
 		}
 
-        if (!releaseBankSlotLocks()) {
-            logSetup(Level.WARN, "could not unlock locked bank slots");
+        boolean setupHasLocks = hasLockedItems(inventorySetup);
+        if (!releaseBankSlotLocks(setupHasLocks)) {
+            logSetup(Level.WARN, "could not unlock your locked inventory slots, so their items stay in your inventory. "
+                    + "If the setup does not load, unlock them in the bank (menu button > Locks) and start again");
+        } else if (lockedSlotsStayThroughDeposit(setupHasLocks)) {
+            logSetup(Level.INFO, "locked inventory slots are honoured but the lock option is hidden, so their items will be kept");
         }
 
 		if (Rs2Inventory.isFull()) {
@@ -1353,19 +1357,33 @@ public class Rs2InventorySetup {
 	}
 
     /**
-     * Unlocks the bank inventory slots known to be locked before the load, but only when the player already has the
-     * lock option shown and locks honoured: unlocking otherwise would mean changing their bank settings. Unknown lock
-     * state (logged out) is left alone.
+     * Unlocks the inventory slots known to be locked before the deposit, when locking will be active for this load:
+     * already on, or about to be turned on because the setup locks slots. Otherwise the player's bank settings are
+     * left alone. Unknown lock state (logged out) is left alone.
      *
-     * @return false only when known locks could not be toggled off
+     * @param setupHasLocks whether the setup being loaded has locked items
+     * @return false only when known locks could not all be toggled off
      */
-    static boolean releaseBankSlotLocks() {
-        if (!Rs2Settings.isBankSlotLockingEnabled()) {
-            return true; // locks ignored by deposit, or the lock option hidden: leave the player's settings as they are
+    static boolean releaseBankSlotLocks(boolean setupHasLocks) {
+        if (!Rs2Settings.isBankSlotLockingEnabled() && !setupHasLocks) {
+            return true;
         }
         return Rs2Bank.getLockedSlots().filter(slots -> !slots.isEmpty())
                 .map(slots -> Rs2Bank.toggleAllLocks())
                 .orElse(true);
+    }
+
+    /**
+     * True when known locked slots will survive the deposit: locking stays off for this load, yet the game still
+     * honours the locks.
+     */
+    static boolean lockedSlotsStayThroughDeposit(boolean setupHasLocks) {
+        return !Rs2Settings.isBankSlotLockingEnabled() && !setupHasLocks && Rs2Settings.areBankSlotLocksHonoured()
+                && Rs2Bank.getLockedSlots().filter(slots -> !slots.isEmpty()).isPresent();
+    }
+
+    private static boolean hasLockedItems(InventorySetup setup) {
+        return InventorySetup.getSetupItems(setup).stream().anyMatch(i -> i != null && i.isLocked());
     }
 
     /**

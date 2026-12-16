@@ -3569,7 +3569,8 @@ public class Rs2Bank {
 
     /**
      * Tri-state read of one bank inventory slot's lock from varbit BANK_SIDE_SLOT_OVERVIEW, a bitmask where
-     * bit N is inventory slot N (0-27). Cached varbit read: no widget access and no client-thread hop, and it
+     * bit N is inventory slot N (0-27). Reads through the player state cache (one client-thread read on a cache
+     * miss; a failed read returns 0), no widget access, and it
      * does not depend on the bank being open or on BANK_SIDE_SLOT_SHOWOP.
      *
      * @return true/false when known; empty when the slot is outside 0-27 or the player is not logged in.
@@ -3628,7 +3629,7 @@ public class Rs2Bank {
      * @param rs2Item the inventory item model to lock or unlock
      * @return true if the lock state changed (detected via the slot bit flipping); false otherwise
      */
-    private static boolean toggleItemLock(Rs2ItemModel rs2Item)
+    static boolean toggleItemLock(Rs2ItemModel rs2Item)
     {
         if (rs2Item == null || !isOpen() || !Rs2Inventory.hasItem(rs2Item.getId())) return false;
 
@@ -3673,7 +3674,8 @@ public class Rs2Bank {
      * <p>
      * Scans for slots flagged as locked via getLockedSlots(); if none are found or the state is unknown, logs and returns false.
      * Otherwise, for each locked slot, obtains the item in that slot and invokes toggleItemLock(item),
-     * logging success or failure. Returns true if at least one slot was toggled.
+     * logging success or failure. Afterwards the lock state is read again: returns true only when no slot is
+     * still locked.
      * <p>
      * Preconditions:
      * - The bank UI must be open and loaded so that getLockedSlots() can detect locked slots.
@@ -3681,13 +3683,13 @@ public class Rs2Bank {
      * <p>
      * Postconditions:
      * - Each slot returned by getLockedSlots() has had toggleItemLock called on its item model.
-     * - Returns true if there were locked slots and at least one toggleItemLock(...) returned true;
-     *   returns false if no locked slots were found or none were successfully toggled.
+     * - Returns true if there were locked slots and none is locked (or unknown) on the re-read afterwards;
+     *   returns false if no locked slots were found or any slot is still locked.
      * <p>
      * Side Effects:
      * - Logs debug messages for absence of locked slots, missing items, successes, and failures.
      *
-     * @return true if one or more locked slots were toggled; false if no locked slots existed or none could be toggled
+     * @return true if every locked slot was unlocked; false if no locked slots existed or any is still locked
      */
     public static boolean toggleAllLocks() {
         Optional<List<Integer>> snapshot = getLockedSlots();
@@ -3700,7 +3702,6 @@ public class Rs2Bank {
             log.debug("No locked slots to toggle.");
             return false;
         }
-        boolean anyUnlocked = false;
         for (int slot : lockedSlots) {
             Rs2ItemModel item = Rs2Inventory.getItemInSlot(slot);
             if (item == null) {
@@ -3709,12 +3710,12 @@ public class Rs2Bank {
             }
             if (toggleItemLock(item)) {
                 log.debug("Unlocked item in slot {}", slot);
-                anyUnlocked = true;
             } else {
                 log.debug("Failed to unlock item in slot {}", slot);
             }
         }
-        return anyUnlocked;
+        // Partial success must not read as success: confirm nothing is left locked.
+        return getLockedSlots().map(List::isEmpty).orElse(false);
     }
 
     /**
@@ -3744,13 +3745,8 @@ public class Rs2Bank {
             log.debug("No slot indices provided for locking.");
             return false;
         }
-        // The Lock-slot menu op is only offered once locking is enabled.
         if (!isOpen()) {
             log.debug("Bank closed.");
-            return false;
-        }
-        if (!Rs2Settings.enableBankSlotLocking()) {
-            log.debug("Slot locking could not be enabled.");
             return false;
         }
         boolean anyLocked = false;

@@ -26,7 +26,7 @@ public class Rs2InventorySetupSlotLockTest {
             settings.when(Rs2Settings::isBankSlotLockingEnabled).thenReturn(true);
             bank.when(Rs2Bank::getLockedSlots).thenReturn(UNKNOWN);
 
-            assertTrue(Rs2InventorySetup.releaseBankSlotLocks());
+            assertTrue(Rs2InventorySetup.releaseBankSlotLocks(false));
 
             bank.verify(Rs2Bank::toggleAllLocks, Mockito.never());
             settings.verify(Rs2Settings::enableBankSlotLocking, Mockito.never());
@@ -40,7 +40,7 @@ public class Rs2InventorySetupSlotLockTest {
             settings.when(Rs2Settings::isBankSlotLockingEnabled).thenReturn(true);
             bank.when(Rs2Bank::getLockedSlots).thenReturn(NONE);
 
-            assertTrue(Rs2InventorySetup.releaseBankSlotLocks());
+            assertTrue(Rs2InventorySetup.releaseBankSlotLocks(false));
 
             bank.verify(Rs2Bank::toggleAllLocks, Mockito.never());
         }
@@ -54,7 +54,7 @@ public class Rs2InventorySetupSlotLockTest {
             bank.when(Rs2Bank::getLockedSlots).thenReturn(TWO);
             bank.when(Rs2Bank::toggleAllLocks).thenReturn(true);
 
-            assertTrue(Rs2InventorySetup.releaseBankSlotLocks());
+            assertTrue(Rs2InventorySetup.releaseBankSlotLocks(false));
 
             bank.verify(Rs2Bank::toggleAllLocks, Mockito.times(1));
         }
@@ -68,7 +68,7 @@ public class Rs2InventorySetupSlotLockTest {
             bank.when(Rs2Bank::getLockedSlots).thenReturn(TWO);
             bank.when(Rs2Bank::toggleAllLocks).thenReturn(false);
 
-            assertFalse(Rs2InventorySetup.releaseBankSlotLocks());
+            assertFalse(Rs2InventorySetup.releaseBankSlotLocks(false));
 
             bank.verify(Rs2Bank::toggleAllLocks, Mockito.times(1));
         }
@@ -81,10 +81,54 @@ public class Rs2InventorySetupSlotLockTest {
             settings.when(Rs2Settings::isBankSlotLockingEnabled).thenReturn(false);
             bank.when(Rs2Bank::getLockedSlots).thenReturn(TWO);
 
-            assertTrue(Rs2InventorySetup.releaseBankSlotLocks());
+            assertTrue(Rs2InventorySetup.releaseBankSlotLocks(false));
 
             bank.verify(Rs2Bank::toggleAllLocks, Mockito.never());
             settings.verify(Rs2Settings::enableBankSlotLocking, Mockito.never());
+        }
+    }
+
+    @Test
+    public void lockingOffOldLocksAndSetupWithLocksUnlocksBeforeDeposit() {
+        try (MockedStatic<Rs2Bank> bank = Mockito.mockStatic(Rs2Bank.class);
+             MockedStatic<Rs2Settings> settings = Mockito.mockStatic(Rs2Settings.class)) {
+            settings.when(Rs2Settings::isBankSlotLockingEnabled).thenReturn(false);
+            bank.when(Rs2Bank::getLockedSlots).thenReturn(TWO);
+            bank.when(Rs2Bank::toggleAllLocks).thenReturn(true);
+
+            assertTrue(Rs2InventorySetup.releaseBankSlotLocks(true));
+
+            bank.verify(Rs2Bank::toggleAllLocks, Mockito.times(1));
+        }
+    }
+
+    @Test
+    public void lockingOffSetupWithoutLocksChangesNothing() {
+        try (MockedStatic<Rs2Bank> bank = Mockito.mockStatic(Rs2Bank.class);
+             MockedStatic<Rs2Settings> settings = Mockito.mockStatic(Rs2Settings.class)) {
+            settings.when(Rs2Settings::isBankSlotLockingEnabled).thenReturn(false);
+            bank.when(Rs2Bank::getLockedSlots).thenReturn(TWO);
+
+            assertTrue(Rs2InventorySetup.releaseBankSlotLocks(false));
+
+            bank.verify(Rs2Bank::toggleAllLocks, Mockito.never());
+            settings.verify(Rs2Settings::enableBankSlotLocking, Mockito.never());
+        }
+    }
+
+    @Test
+    public void honouredButHiddenLocksStayThroughDepositOnlyWhenNothingUnlocksThem() {
+        try (MockedStatic<Rs2Bank> bank = Mockito.mockStatic(Rs2Bank.class);
+             MockedStatic<Rs2Settings> settings = Mockito.mockStatic(Rs2Settings.class)) {
+            settings.when(Rs2Settings::isBankSlotLockingEnabled).thenReturn(false);
+            settings.when(Rs2Settings::areBankSlotLocksHonoured).thenReturn(true);
+            bank.when(Rs2Bank::getLockedSlots).thenReturn(TWO);
+
+            assertTrue(Rs2InventorySetup.lockedSlotsStayThroughDeposit(false));
+            assertFalse(Rs2InventorySetup.lockedSlotsStayThroughDeposit(true));
+
+            settings.when(Rs2Settings::areBankSlotLocksHonoured).thenReturn(false);
+            assertFalse(Rs2InventorySetup.lockedSlotsStayThroughDeposit(false));
         }
     }
 }

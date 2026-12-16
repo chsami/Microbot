@@ -101,12 +101,12 @@ public class Rs2BankSlotLockTest {
                  MockedStatic<Rs2Bank> bank = Mockito.mockStatic(Rs2Bank.class, Mockito.CALLS_REAL_METHODS)) {
                 inventory.when(() -> Rs2Inventory.getItemInSlot(3)).thenReturn(mock(Rs2ItemModel.class));
                 inventory.when(() -> Rs2Inventory.hasItem(anyInt())).thenReturn(true); // so only the guard under test stops the toggle
-                settings.when(Rs2Settings::enableBankSlotLocking).thenReturn(true);
                 bank.when(Rs2Bank::isOpen).thenReturn(true);
 
                 assertFalse(Rs2Bank.lockAllBySlot(3));
 
                 bank.verify(() -> Rs2Bank.invokeMenu(anyInt(), any(Rs2ItemModel.class), anyInt()), never());
+                settings.verify(Rs2Settings::enableBankSlotLocking, never());
             }
         }
     }
@@ -153,6 +153,23 @@ public class Rs2BankSlotLockTest {
             assertFalse(Rs2Bank.toggleItemLock("Coins", true));
 
             bank.verify(() -> Rs2Bank.invokeMenu(anyInt(), any(Rs2ItemModel.class), anyInt()), never());
+        }
+    }
+
+    @Test
+    public void toggleAllLocksIsFalseWhenAnySlotIsStillLocked() {
+        Rs2ItemModel item = mock(Rs2ItemModel.class);
+        try (MockedStatic<Rs2Inventory> inventory = Mockito.mockStatic(Rs2Inventory.class);
+             MockedStatic<Rs2Bank> bank = Mockito.mockStatic(Rs2Bank.class, Mockito.CALLS_REAL_METHODS)) {
+            inventory.when(() -> Rs2Inventory.getItemInSlot(anyInt())).thenReturn(item);
+            bank.when(() -> Rs2Bank.toggleItemLock(any(Rs2ItemModel.class))).thenReturn(true);
+            bank.when(Rs2Bank::getLockedSlots).thenReturn(
+                    Optional.of(java.util.Arrays.asList(3, 5)), Optional.of(Collections.singletonList(5)));
+            assertFalse(Rs2Bank.toggleAllLocks());
+
+            bank.when(Rs2Bank::getLockedSlots).thenReturn(
+                    Optional.of(java.util.Arrays.asList(3, 5)), Optional.of(Collections.<Integer>emptyList()));
+            assertTrue(Rs2Bank.toggleAllLocks());
         }
     }
 }
