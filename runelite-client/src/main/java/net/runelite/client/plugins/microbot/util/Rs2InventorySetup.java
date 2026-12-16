@@ -19,6 +19,7 @@ import net.runelite.client.plugins.microbot.util.math.Rs2Random;
 import net.runelite.client.plugins.microbot.util.misc.Rs2Food;
 import net.runelite.client.plugins.microbot.util.misc.Rs2Potion;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
+import net.runelite.client.plugins.microbot.util.settings.Rs2Settings;
 import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 import org.slf4j.event.Level;
 
@@ -412,8 +413,16 @@ public class Rs2InventorySetup {
 			return false;
 		}
 
-        if (!Rs2Bank.findLockedSlots().isEmpty()) {
-            Rs2Bank.toggleAllLocks();
+        boolean setupHasLocks = hasLockedItems(inventorySetup);
+        if (!releaseBankSlotLocks(setupHasLocks)) {
+            logSetup(Level.WARN, "could not unlock your locked inventory slots, so their items stay in your inventory. "
+                    + "If the setup does not load, unlock them in the bank (menu button > Locks) and start again");
+        } else if (lockedSlotsStayThroughDeposit(setupHasLocks)) {
+            List<Integer> locked = Rs2Bank.findLockedSlots();
+            if (lockedSlotsNoticeIsNew(locked)) {
+                logSetup(Level.INFO, "some of your inventory slots are locked in the bank, so their items stay in your inventory. "
+                        + "To bank them, unlock the slots in the bank (menu button > Locks)");
+            }
         }
 
 		if (Rs2Inventory.isFull()) {
@@ -1392,6 +1401,47 @@ public class Rs2InventorySetup {
 
 		logSetup(Level.DEBUG, "inventory sorting complete");
 	}
+
+    /**
+     * Unlocks the inventory slots known to be locked before the deposit, when locking will be active for this load:
+     * already on, or about to be turned on because the setup locks slots. Otherwise the player's bank settings are
+     * left alone. Unknown lock state (logged out) is left alone.
+     *
+     * @param setupHasLocks whether the setup being loaded has locked items
+     * @return false only when known locks could not all be toggled off
+     */
+    static boolean releaseBankSlotLocks(boolean setupHasLocks) {
+        if (!Rs2Settings.isBankSlotLockingEnabled() && !setupHasLocks) {
+            return true;
+        }
+        return Rs2Bank.getLockedSlots().filter(slots -> !slots.isEmpty())
+                .map(slots -> Rs2Bank.toggleAllLocks())
+                .orElse(true);
+    }
+
+    /**
+     * True when known locked slots will survive the deposit: locking stays off for this load, yet the game still
+     * honours the locks.
+     */
+    static boolean lockedSlotsStayThroughDeposit(boolean setupHasLocks) {
+        return !Rs2Settings.isBankSlotLockingEnabled() && !setupHasLocks && Rs2Settings.areBankSlotLocksHonoured()
+                && Rs2Bank.getLockedSlots().filter(slots -> !slots.isEmpty()).isPresent();
+    }
+
+    private static volatile List<Integer> lastNoticedLockedSlots = Collections.emptyList();
+
+    /** True (and remembers the set) when the locked slots differ from the last set the player was told about. */
+    static boolean lockedSlotsNoticeIsNew(List<Integer> locked) {
+        if (locked.equals(lastNoticedLockedSlots)) {
+            return false;
+        }
+        lastNoticedLockedSlots = new ArrayList<>(locked);
+        return true;
+    }
+
+    private static boolean hasLockedItems(InventorySetup setup) {
+        return InventorySetup.getSetupItems(setup).stream().anyMatch(i -> i != null && i.isLocked());
+    }
 
     /**
      * Locks all inventory slots marked as “locked” in the given setup.
