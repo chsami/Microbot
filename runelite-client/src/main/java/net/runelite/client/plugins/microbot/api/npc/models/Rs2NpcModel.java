@@ -204,7 +204,8 @@ public class Rs2NpcModel extends Rs2ActorModel implements IEntity
         Microbot.status = action + " " + npcName;
         try {
             if (CantReachTargetRecovery.shouldStart(
-                    Microbot.isCantReachTargetDetectionEnabled, Microbot.cantReachTarget)) {
+                    Microbot.isCantReachTargetDetectionEnabled, Microbot.cantReachTarget)
+                    && CantReachTargetRecovery.appliesTo(CantReachTargetRecovery.npcTarget(getIndex()))) {
                 if (!hasLineOfSight()) {
                     if (CantReachTargetRecovery.retryExhausted(
                             CantReachTargetRecovery.retries(), Rs2Random.between(3, 5))) {
@@ -284,6 +285,7 @@ public class Rs2NpcModel extends Rs2ActorModel implements IEntity
                 return false;
             }
 
+            CantReachTargetRecovery.clicking(CantReachTargetRecovery.npcTarget(getIndex()));
             Microbot.doInvoke(new NewMenuEntry()
                             .param0(0)
                             .param1(0)

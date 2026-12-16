@@ -47,13 +47,15 @@ A door beside a refused edge owns it for one claim window, then the edge is lear
 
 A clicked home teleport needs its cast animation before the landing wait: [movement gotcha 36](movement.md#36-a-clicked-home-teleport-is-not-a-cast-that-started).
 
-A can't-reach recovery walk that ends within 2 tiles of the object still sends the click: [movement gotcha 37](movement.md#37-a-cant-reach-recovery-walk-that-ends-beside-the-object-still-clicks-it).
+A can't-reach recovery walk that cannot arrive beside the object still sends the click: [movement gotcha 37](movement.md#37-a-cant-reach-recovery-walk-that-cannot-arrive-still-clicks-the-object).
 
 A path tile read off the client thread can lose its WorldView: [movement gotcha 38](movement.md#38-a-tile-held-off-the-client-thread-can-lose-its-worldview).
 
 Minimap fallbacks compare target and player in the same coordinate space in instances: [movement gotcha 39](movement.md#39-put-the-minimap-fallback-target-in-the-same-space-as-the-player-before-comparing-them).
 
 A can't-reach flag from before a logout, world hop or lost connection is cleared: [movement gotcha 40](movement.md#40-clear-the-cant-reach-flag-when-the-session-ends).
+
+A can't-reach starts a recovery only for the target that was clicked when the game refused it: [movement gotcha 41](movement.md#41-a-cant-reach-belongs-to-the-target-the-game-refused).
 
 ## Format
 

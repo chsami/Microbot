@@ -645,7 +645,8 @@ public class Rs2Npc {
         Microbot.status = action + " " + npc.getName();
         try {
             if (CantReachTargetRecovery.shouldStart(
-                    Microbot.isCantReachTargetDetectionEnabled, Microbot.cantReachTarget)) {
+                    Microbot.isCantReachTargetDetectionEnabled, Microbot.cantReachTarget)
+                    && CantReachTargetRecovery.appliesTo(CantReachTargetRecovery.npcTarget(npc.getIndex()))) {
                 // The game itself said "I can't reach that!" on the previous interaction — a shut
                 // door or wall sits between us and the target. The walker is the only recovery that
                 // OPENS doors, so walk to the NPC (doors handled en route) and re-click on arrival.
@@ -729,6 +730,7 @@ public class Rs2Npc {
                 return false;
             }
 
+            CantReachTargetRecovery.clicking(CantReachTargetRecovery.npcTarget(npc.getIndex()));
             Microbot.doInvoke(new NewMenuEntry()
                     .param0(0)
                     .param1(0)

@@ -1,13 +1,22 @@
 package net.runelite.client.plugins.microbot;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.concurrent.ScheduledExecutorService;
+import net.runelite.api.ChatMessageType;
 import net.runelite.api.GameState;
+import net.runelite.api.MenuAction;
+import net.runelite.api.coords.WorldPoint;
+import net.runelite.api.events.ChatMessage;
 import net.runelite.api.events.GameStateChanged;
+import net.runelite.client.plugins.microbot.pouch.PouchScript;
 import net.runelite.client.plugins.microbot.util.security.LoginManager;
+import net.runelite.client.plugins.microbot.util.walker.recovery.CantReachTargetRecovery;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.mockito.MockedStatic;
+import org.mockito.Mockito;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -35,6 +44,7 @@ public class MicrobotPluginCantReachLogoutTest
 	@After
 	public void tearDown()
 	{
+		CantReachTargetRecovery.reset();
 		Microbot.cantReachTarget = savedCantReach;
 		Microbot.cantReachTargetRetries = savedRetries;
 		LoginManager.setLastKnownGameState(savedGameState);
@@ -69,6 +79,30 @@ public class MicrobotPluginCantReachLogoutTest
 
 		assertTrue(Microbot.cantReachTarget);
 		assertEquals(2, Microbot.cantReachTargetRetries);
+	}
+
+	@Test
+	public void cantReachMessageBelongsToTheLastClickedTarget() throws Exception
+	{
+		Object gameObject = CantReachTargetRecovery.objectTarget(40996, new WorldPoint(3047, 2978, 0));
+		Object ladder = CantReachTargetRecovery.objectTarget(41305, new WorldPoint(3135, 2840, 0));
+		CantReachTargetRecovery.reset();
+		CantReachTargetRecovery.clicking(gameObject);
+		CantReachTargetRecovery.menuClicked(MenuAction.GAME_OBJECT_FIRST_OPTION);
+
+		Method onChatMessage = MicrobotPlugin.class.getDeclaredMethod("onChatMessage", ChatMessage.class);
+		onChatMessage.setAccessible(true);
+		try (MockedStatic<Microbot> microbot = Mockito.mockStatic(Microbot.class, Mockito.CALLS_REAL_METHODS))
+		{
+			microbot.when(Microbot::getPouchScript).thenReturn(mock(PouchScript.class));
+			onChatMessage.invoke(plugin, new ChatMessage(null, ChatMessageType.ENGINE, "", "I can't reach that!", null, 0));
+		}
+		LoginManager.setLastKnownGameState(GameState.LOGGED_IN);
+		plugin.onGameStateChanged(stateChange(GameState.LOADING));
+
+		assertTrue(Microbot.cantReachTarget);
+		assertFalse(CantReachTargetRecovery.appliesTo(ladder));
+		assertFalse(Microbot.cantReachTarget);
 	}
 
 	private void assertClearedOn(GameState state)

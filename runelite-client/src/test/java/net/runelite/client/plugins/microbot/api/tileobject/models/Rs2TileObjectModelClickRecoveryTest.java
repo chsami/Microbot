@@ -5,6 +5,7 @@ import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.function.Supplier;
 import net.runelite.api.Client;
+import net.runelite.api.MenuAction;
 import net.runelite.api.ObjectComposition;
 import net.runelite.api.Player;
 import net.runelite.api.Scene;
@@ -40,6 +41,7 @@ public class Rs2TileObjectModelClickRecoveryTest {
 
     private static final int OBJECT_ID = 1530;
     private static final WorldPoint DOOR = new WorldPoint(3200, 3200, 0);
+    private static final Object DOOR_TARGET = CantReachTargetRecovery.objectTarget(OBJECT_ID, DOOR);
 
     private MockedStatic<Microbot> microbot;
     private MockedStatic<Rs2Walker> walker;
@@ -63,6 +65,7 @@ public class Rs2TileObjectModelClickRecoveryTest {
         Microbot.isCantReachTargetDetectionEnabled = true;
         Microbot.cantReachTarget = false;
         Microbot.cantReachTargetRetries = 0;
+        CantReachTargetRecovery.reset();
 
         client = mock(Client.class);
         ObjectComposition composition = mock(ObjectComposition.class);
@@ -96,6 +99,7 @@ public class Rs2TileObjectModelClickRecoveryTest {
         camera.close();
         walker.close();
         microbot.close();
+        CantReachTargetRecovery.reset();
         Microbot.isCantReachTargetDetectionEnabled = savedDetection;
         Microbot.cantReachTarget = savedCantReach;
         Microbot.cantReachTargetRetries = savedRetries;
@@ -111,7 +115,7 @@ public class Rs2TileObjectModelClickRecoveryTest {
 
     @Test
     public void walksBesideTheObjectThenClicksAfterCantReach() {
-        Microbot.cantReachTarget = true;
+        gameRefusesClickOn(DOOR_TARGET);
         walker.when(() -> Rs2Walker.walkTo(eq(DOOR), eq(2))).thenReturn(true);
 
         assertTrue(new Rs2TileObjectModel(object).click("Open"));
@@ -123,21 +127,75 @@ public class Rs2TileObjectModelClickRecoveryTest {
     }
 
     @Test
-    public void doesNotClickWhenTheRecoveryWalkFailsAwayFromTheObject() {
-        Microbot.cantReachTarget = true;
-        when(player.getLocalLocation()).thenReturn(scene(49, 50));
+    public void clicksFromWhereThePlayerStandsWhenTheRecoveryWalkStopsFarFromTheObject() {
+        gameRefusesClickOn(DOOR_TARGET);
+        when(player.getLocalLocation()).thenReturn(scene(48, 50));
         walker.when(() -> Rs2Walker.walkTo(eq(DOOR), eq(2))).thenReturn(false);
+        boolean savedPause = Microbot.pauseAllScripts.get();
+        try {
+            assertTrue(new Rs2TileObjectModel(object).click("Open"));
 
-        assertFalse(new Rs2TileObjectModel(object).click("Open"));
+            walker.verify(() -> Rs2Walker.walkTo(eq(DOOR), eq(2)), times(1));
+            microbot.verify(() -> Microbot.doInvoke(any(NewMenuEntry.class), any(Rectangle.class)), times(1));
+            microbot.verify(() -> Microbot.showMessage(any(String.class)), never());
+            assertFalse(Microbot.cantReachTarget);
+            assertEquals(1, Microbot.cantReachTargetRetries);
+            assertEquals(savedPause, Microbot.pauseAllScripts.get());
+        } finally {
+            Microbot.pauseAllScripts.set(savedPause);
+        }
+    }
 
-        microbot.verify(() -> Microbot.doInvoke(any(NewMenuEntry.class), any(Rectangle.class)), never());
-        assertTrue(Microbot.cantReachTarget);
-        assertEquals(1, Microbot.cantReachTargetRetries);
+    @Test
+    public void aCantReachForAnotherObjectDoesNotHijackTheClick() {
+        gameRefusesClickOn(CantReachTargetRecovery.objectTarget(41305, new WorldPoint(3135, 2840, 0)));
+
+        assertTrue(new Rs2TileObjectModel(object).click("Open"));
+
+        walker.verify(() -> Rs2Walker.walkTo(any(WorldPoint.class), anyInt()), never());
+        microbot.verify(() -> Microbot.doInvoke(any(NewMenuEntry.class), any(Rectangle.class)), times(1));
+        assertFalse(Microbot.cantReachTarget);
+        assertEquals(0, Microbot.cantReachTargetRetries);
+    }
+
+    @Test
+    public void aCantReachForTheSameObjectIdOnAnotherTileDoesNotHijackTheClick() {
+        gameRefusesClickOn(CantReachTargetRecovery.objectTarget(OBJECT_ID, new WorldPoint(3210, 3200, 0)));
+
+        assertTrue(new Rs2TileObjectModel(object).click("Open"));
+
+        walker.verify(() -> Rs2Walker.walkTo(any(WorldPoint.class), anyInt()), never());
+        assertFalse(Microbot.cantReachTarget);
+    }
+
+    @Test
+    public void aCantReachAfterAClickThatDidNotGoThroughTheModelDoesNotHijackTheClick() {
+        CantReachTargetRecovery.clicking(DOOR_TARGET);
+        CantReachTargetRecovery.menuClicked(MenuAction.GAME_OBJECT_FIRST_OPTION);
+        CantReachTargetRecovery.menuClicked(MenuAction.GAME_OBJECT_SECOND_OPTION);
+        CantReachTargetRecovery.cantReach();
+
+        assertTrue(new Rs2TileObjectModel(object).click("Open"));
+
+        walker.verify(() -> Rs2Walker.walkTo(any(WorldPoint.class), anyInt()), never());
+        assertFalse(Microbot.cantReachTarget);
+    }
+
+    @Test
+    public void theClickRecordsItsObjectForTheNextCantReach() {
+        assertTrue(new Rs2TileObjectModel(object).click("Open"));
+        CantReachTargetRecovery.menuClicked(MenuAction.GAME_OBJECT_FIRST_OPTION);
+        CantReachTargetRecovery.cantReach();
+        walker.when(() -> Rs2Walker.walkTo(eq(DOOR), eq(2))).thenReturn(true);
+
+        assertTrue(new Rs2TileObjectModel(object).click("Open"));
+
+        walker.verify(() -> Rs2Walker.walkTo(eq(DOOR), eq(2)), times(1));
     }
 
     @Test
     public void clicksWhenTheRecoveryWalkEndsWithinRangeOfTheObject() {
-        Microbot.cantReachTarget = true;
+        gameRefusesClickOn(DOOR_TARGET);
         walker.when(() -> Rs2Walker.walkTo(eq(DOOR), eq(2))).thenReturn(false);
         boolean savedPause = Microbot.pauseAllScripts.get();
         try {
@@ -156,17 +214,29 @@ public class Rs2TileObjectModelClickRecoveryTest {
 
     @Test
     public void pausesOnlyAfterTheGameKeepsRefusingClicksBesideTheObject() {
+        assertPausesOnlyAfterTheGameKeepsRefusingClicks();
+    }
+
+    @Test
+    public void pausesOnlyAfterTheGameKeepsRefusingClicksFromFarAway() {
+        when(player.getLocalLocation()).thenReturn(scene(48, 50));
+        assertPausesOnlyAfterTheGameKeepsRefusingClicks();
+    }
+
+    private void assertPausesOnlyAfterTheGameKeepsRefusingClicks() {
         walker.when(() -> Rs2Walker.walkTo(eq(DOOR), eq(2))).thenReturn(false);
         boolean savedPause = Microbot.pauseAllScripts.get();
         try {
             Microbot.pauseAllScripts.set(false);
+            gameRefusesClickOn(DOOR_TARGET);
             int sent = 0;
             boolean clicked = true;
             while (clicked && sent < 10) {
-                Microbot.cantReachTarget = true;
                 clicked = new Rs2TileObjectModel(object).click("Open");
                 if (clicked) {
                     sent++;
+                    CantReachTargetRecovery.menuClicked(MenuAction.GAME_OBJECT_FIRST_OPTION);
+                    CantReachTargetRecovery.cantReach();
                 }
             }
 
@@ -179,9 +249,15 @@ public class Rs2TileObjectModelClickRecoveryTest {
         }
     }
 
+    private static void gameRefusesClickOn(Object target) {
+        CantReachTargetRecovery.clicking(target);
+        CantReachTargetRecovery.menuClicked(MenuAction.GAME_OBJECT_FIRST_OPTION);
+        CantReachTargetRecovery.cantReach();
+    }
+
     @Test
     public void pausesScriptsOnceRetriesAreExhausted() {
-        Microbot.cantReachTarget = true;
+        gameRefusesClickOn(DOOR_TARGET);
         for (int i = 0; i < 5; i++) {
             CantReachTargetRecovery.countAttempt();
         }
@@ -200,7 +276,7 @@ public class Rs2TileObjectModelClickRecoveryTest {
 
     @Test
     public void exhaustedFailsafeDoesNotLatchForLaterClicks() {
-        Microbot.cantReachTarget = true;
+        gameRefusesClickOn(DOOR_TARGET);
         for (int i = 0; i < 5; i++) {
             CantReachTargetRecovery.countAttempt();
         }
@@ -240,7 +316,7 @@ public class Rs2TileObjectModelClickRecoveryTest {
         when(topLevel.getSizeY()).thenReturn(104);
         when(client.getTopLevelWorldView()).thenReturn(topLevel);
         when(object.getWorldLocation()).thenReturn(instanceTile);
-        Microbot.cantReachTarget = true;
+        gameRefusesClickOn(CantReachTargetRecovery.objectTarget(OBJECT_ID, instanceTile));
         walker.when(() -> Rs2Walker.walkTo(eq(templateTile), eq(2))).thenReturn(true);
 
         assertTrue(new Rs2TileObjectModel(object).click("Open"));
@@ -252,7 +328,7 @@ public class Rs2TileObjectModelClickRecoveryTest {
 
     @Test
     public void clicksWithoutWalkingOrCountingOnTheClientThread() {
-        Microbot.cantReachTarget = true;
+        gameRefusesClickOn(DOOR_TARGET);
         when(client.isClientThread()).thenReturn(true);
 
         assertTrue(new Rs2TileObjectModel(object).click("Open"));

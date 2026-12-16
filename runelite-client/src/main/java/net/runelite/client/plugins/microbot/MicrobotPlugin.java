@@ -636,6 +636,7 @@ public class MicrobotPlugin extends Plugin
 		Microbot.getPouchScript().onMenuOptionClicked(event);
 		Rs2Gembag.onMenuOptionClicked(event);
 		Microbot.targetMenu = null;
+		CantReachTargetRecovery.menuClicked(event.getMenuAction());
 		if (microbotConfig.enableMenuEntryLogging()) log.info(event.getMenuEntry().toString());
 	}
 
@@ -647,7 +648,7 @@ public class MicrobotPlugin extends Plugin
 			String msg = event.getMessage();
 			if (msg != null && msg.equalsIgnoreCase("I can't reach that!"))
 			{
-				Microbot.cantReachTarget = true;
+				CantReachTargetRecovery.cantReach();
 			}
 		}
 		if (event.getType() == ChatMessageType.GAMEMESSAGE)

@@ -1,10 +1,14 @@
 package net.runelite.client.plugins.microbot.util.walker.recovery;
 
+import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiPredicate;
 import javax.annotation.Nullable;
 import net.runelite.api.Client;
+import net.runelite.api.MenuAction;
 import net.runelite.api.WorldView;
 import net.runelite.api.coords.LocalPoint;
 import net.runelite.api.coords.WorldPoint;
@@ -23,11 +27,23 @@ public final class CantReachTargetRecovery
 {
 	static final long RETRY_WINDOW_MS = TimeUnit.MINUTES.toMillis(5);
 
+	private static final Set<MenuAction> WORLD_TARGET_ACTIONS = worldTargetActions();
+
 	private static final ThreadLocal<Integer> RECOVERY_DEPTH = ThreadLocal.withInitial(() -> 0);
 	private static volatile long lastAttemptAt;
+	private static Object pendingTarget;
+	private static Object lastClickedTarget;
+	private static Object flaggedTarget;
 
 	private CantReachTargetRecovery()
 	{
+	}
+
+	private static Set<MenuAction> worldTargetActions()
+	{
+		EnumSet<MenuAction> actions = EnumSet.range(MenuAction.WIDGET_TARGET_ON_GAME_OBJECT, MenuAction.GROUND_ITEM_FIFTH_OPTION);
+		actions.addAll(EnumSet.range(MenuAction.PLAYER_FIRST_OPTION, MenuAction.PLAYER_EIGHTH_OPTION));
+		return actions;
 	}
 
 	public static boolean shouldStart(boolean detectionEnabled, boolean cantReachTarget)
@@ -40,9 +56,49 @@ public final class CantReachTargetRecovery
 		return retries >= retryLimit;
 	}
 
-	public static boolean withinRange(int distanceToTarget, int range)
+	public static Object objectTarget(int id, @Nullable WorldPoint location)
 	{
-		return distanceToTarget >= 0 && distanceToTarget <= range;
+		return Arrays.asList("object", id, location);
+	}
+
+	public static Object npcTarget(int index)
+	{
+		return Arrays.asList("npc", index);
+	}
+
+	public static synchronized void clicking(Object target)
+	{
+		pendingTarget = target;
+	}
+
+	public static synchronized void menuClicked(@Nullable MenuAction action)
+	{
+		if (action == null || !WORLD_TARGET_ACTIONS.contains(action))
+		{
+			return;
+		}
+		lastClickedTarget = pendingTarget;
+		pendingTarget = null;
+	}
+
+	public static synchronized void cantReach()
+	{
+		if (!Microbot.cantReachTarget)
+		{
+			flaggedTarget = lastClickedTarget;
+		}
+		Microbot.cantReachTarget = true;
+	}
+
+	public static synchronized boolean appliesTo(Object target)
+	{
+		if (Microbot.cantReachTarget && target != null && target.equals(flaggedTarget))
+		{
+			return true;
+		}
+		Microbot.cantReachTarget = false;
+		flaggedTarget = null;
+		return false;
 	}
 
 	public static int retries()
@@ -83,6 +139,9 @@ public final class CantReachTargetRecovery
 	{
 		Microbot.cantReachTarget = false;
 		Microbot.cantReachTargetRetries = 0;
+		flaggedTarget = null;
+		lastClickedTarget = null;
+		pendingTarget = null;
 	}
 
 	public static @Nullable WorldPoint templateLocation(@Nullable WorldPoint location)
