@@ -53,6 +53,8 @@ A path tile read off the client thread can lose its WorldView: [movement gotcha 
 
 Minimap fallbacks compare target and player in the same coordinate space in instances: [movement gotcha 39](movement.md#39-put-the-minimap-fallback-target-in-the-same-space-as-the-player-before-comparing-them).
 
+Poison and potion status comes from the var cache, not the event-fed Rs2Player statics: [npcs gotcha 2](npcs.md#2-read-poison-and-potion-status-from-the-var-cache-not-the-event-fed-statics).
+
 A can't-reach flag from before a logout, world hop or lost connection is cleared: [movement gotcha 40](movement.md#40-clear-the-cant-reach-flag-when-the-session-ends).
 
 A can't-reach starts a recovery only for the target that was clicked when the game refused it: [movement gotcha 41](movement.md#41-a-cant-reach-belongs-to-the-target-the-game-refused).
