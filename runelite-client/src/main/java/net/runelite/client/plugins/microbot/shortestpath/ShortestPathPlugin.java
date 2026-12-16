@@ -393,6 +393,7 @@ public class ShortestPathPlugin extends Plugin {
 
         final ExecutorService finalExecutor = executor;
         final long scheduleTime = System.currentTimeMillis();
+        final Set<WorldPoint> targets = new HashSet<>(ends);
         getClientThread().invokeLater(() -> {
             if (pathRequestRevision.get() != requestRevision || finalExecutor.isShutdown()) {
                 return true;
@@ -403,15 +404,15 @@ public class ShortestPathPlugin extends Plugin {
                 return false;
             }
             long refreshTime = System.currentTimeMillis() - refreshStart;
-            pathfinderConfig.filterLocations(ends, canReviveFiltered);
+            pathfinderConfig.filterLocations(targets, canReviveFiltered);
             synchronized (pathfinderMutex) {
                 if (pathRequestRevision.get() != requestRevision || finalExecutor.isShutdown()) {
                     return true;
                 }
-                if (ends.isEmpty()) {
+                if (targets.isEmpty()) {
                     setTarget(null);
                 } else {
-                    pathfinder = new Pathfinder(pathfinderConfig, start, ends);
+                    pathfinder = new Pathfinder(pathfinderConfig, start, targets);
                     pathfinderFuture = finalExecutor.submit(pathfinder);
                 }
             }
