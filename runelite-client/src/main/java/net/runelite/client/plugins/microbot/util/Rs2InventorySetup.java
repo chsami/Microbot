@@ -273,6 +273,10 @@ public class Rs2InventorySetup {
             }
         }
 		_mainScheduler = mainScheduler;
+        if (inventorySetup == null) {
+            Microbot.showMessage("Inventory load error!", 10);
+			Microbot.pauseAllScripts.compareAndSet(false, true);
+        }
     }
 
     /**
@@ -856,7 +860,7 @@ public class Rs2InventorySetup {
 	 * @param skipIfAlreadyMatching when {@code true}, skip bank if equipment matches and inventory needs no deposit cleanup.
 	 */
 	public boolean loadEquipment(boolean skipIfAlreadyMatching) {
-		if (inventorySetup == null) {
+		if (inventorySetup == null || inventorySetup.getEquipment() == null) {
 			return false;
 		}
 
@@ -1042,6 +1046,9 @@ public class Rs2InventorySetup {
      * @return true if the equipment setup matches the current worn equipment, false otherwise.
      */
     public boolean wearEquipment() {
+        if (inventorySetup == null || inventorySetup.getEquipment() == null) {
+            return false;
+        }
         for (InventorySetupsItem inventorySetupsItem : inventorySetup.getEquipment()) {
             Rs2ItemModel heldCopy = inventorySetupsItem.isFuzzy() || InventorySetupsItem.isEmptySlot(inventorySetupsItem)
                     ? null
@@ -1231,6 +1238,9 @@ public class Rs2InventorySetup {
      * @return A list of valid inventory items.
      */
     public List<InventorySetupsItem> getInventoryItems() {
+        if (inventorySetup == null || inventorySetup.getInventory() == null) {
+            return Collections.emptyList();
+        }
         return inventorySetup.getInventory().stream().filter(x ->  x != null && x.getId() != -1).collect(Collectors.toList());
     }
 
@@ -1240,6 +1250,9 @@ public class Rs2InventorySetup {
      * @return A list of valid equipment items.
      */
     public List<InventorySetupsItem> getEquipmentItems() {
+        if (inventorySetup == null || inventorySetup.getEquipment() == null) {
+            return Collections.emptyList();
+        }
         return inventorySetup.getEquipment().stream().filter(x -> x != null && x.getId() != -1).collect(Collectors.toList());
     }
 
@@ -1249,7 +1262,7 @@ public class Rs2InventorySetup {
      * @return A list of valid additional filtered items.
      */
     public List<InventorySetupsItem> getAdditionalItems() {
-		if (inventorySetup.getAdditionalFilteredItems() == null) {
+		if (inventorySetup == null || inventorySetup.getAdditionalFilteredItems() == null) {
 			return Collections.emptyList();
 		}
         return inventorySetup.getAdditionalFilteredItems().values().stream()
@@ -1274,6 +1287,9 @@ public class Rs2InventorySetup {
      * @return true if the current spellbook matches the setup, false otherwise.
      */
     public boolean hasSpellBook() {
+		if (inventorySetup == null) {
+			return false;
+		}
 		int setupBook = inventorySetup.getSpellBook();
 		if (setupBook == SPELLBOOK_ANY) {
 			return true;
