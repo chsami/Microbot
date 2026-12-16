@@ -23,6 +23,7 @@ import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 import org.slf4j.event.Level;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
@@ -234,6 +235,9 @@ public class Rs2InventorySetup {
 
     ScheduledFuture<?> _mainScheduler;
 
+    static final int MISSING_SETUP_MESSAGE_MS = 10_000;
+    private static final Map<ScheduledFuture<?>, Set<String>> reportedMissingSetups = Collections.synchronizedMap(new WeakHashMap<>());
+
     /** Required-supply failure behavior; existing callers retain the global pause. */
     public enum MissingSupplyPolicy { PAUSE_ALL_SCRIPTS, LOGOUT_AND_STOP }
 
@@ -274,9 +278,22 @@ public class Rs2InventorySetup {
         }
 		_mainScheduler = mainScheduler;
         if (inventorySetup == null) {
-            Microbot.showMessage("Inventory load error!", 10);
-			Microbot.pauseAllScripts.compareAndSet(false, true);
+            reportMissingSetup(name);
         }
+    }
+
+    private void reportMissingSetup(String name) {
+        boolean stopped = _mainScheduler != null && _mainScheduler.cancel(false);
+        String message = (stopped ? "Stopped: inventory setup '" : "Inventory setup '") + name
+                + "' was not found. Create it in the Inventory Setups panel or pick another setup in the script's settings, then restart the script.";
+        Microbot.status = message;
+        if (_mainScheduler != null && !reportedMissingSetups
+                .computeIfAbsent(_mainScheduler, k -> ConcurrentHashMap.newKeySet())
+                .add(String.valueOf(name).toLowerCase(Locale.ROOT))) {
+            return;
+        }
+        Microbot.log(message, Level.WARN);
+        Microbot.showMessage(message, MISSING_SETUP_MESSAGE_MS);
     }
 
     /**
@@ -362,7 +379,7 @@ public class Rs2InventorySetup {
 	 *                              there are no foreign items, and quantities are not over setup limits.
 	 */
 	public boolean loadInventory(boolean skipIfAlreadyMatching) {
-		if (inventorySetup == null) {
+		if (inventorySetup == null || inventorySetup.getInventory() == null) {
 			return false;
 		}
 
@@ -1284,11 +1301,11 @@ public class Rs2InventorySetup {
     /**
      * Checks if the current spellbook matches the one defined in the inventory setup.
      *
-     * @return true if the current spellbook matches the setup, false otherwise.
+     * @return true if the current spellbook matches the setup or no setup was loaded, false otherwise.
      */
     public boolean hasSpellBook() {
 		if (inventorySetup == null) {
-			return false;
+			return true;
 		}
 		int setupBook = inventorySetup.getSpellBook();
 		if (setupBook == SPELLBOOK_ANY) {

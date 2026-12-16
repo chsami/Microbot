@@ -11,17 +11,20 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.MockedStatic;
+import org.slf4j.event.Level;
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
 
 public class InventorySetupLookupTest {
     private List<InventorySetup> previous;
     private boolean pausedBefore;
+    private String statusBefore;
     private MockedStatic<Microbot> microbot;
 
     @Before public void saveSetups() {
         previous = MInventorySetupsPlugin.inventorySetups;
         pausedBefore = Microbot.pauseAllScripts.getAndSet(false);
+        statusBefore = Microbot.status;
         microbot = mockStatic(Microbot.class);
     }
 
@@ -29,6 +32,7 @@ public class InventorySetupLookupTest {
         microbot.close();
         MInventorySetupsPlugin.inventorySetups = previous;
         Microbot.pauseAllScripts.set(pausedBefore);
+        Microbot.status = statusBefore;
     }
 
     private static InventorySetup named(String name) {
@@ -57,12 +61,40 @@ public class InventorySetupLookupTest {
         microbot.verify(() -> Microbot.showMessage(anyString(), anyInt()), never());
     }
 
-    @Test public void nameConstructorReportsLoadErrorWhenSetupMissing() {
+    @Test public void nameConstructorStopsOnlyOwningScriptWhenSetupMissing() {
         MInventorySetupsPlugin.inventorySetups = new ArrayList<>(List.of(named("Other")));
-        Rs2InventorySetup loader = new Rs2InventorySetup("Zulrah mage", mock(ScheduledFuture.class));
+        ScheduledFuture<?> scheduler = mock(ScheduledFuture.class);
+        when(scheduler.cancel(false)).thenReturn(true);
+        Rs2InventorySetup loader = new Rs2InventorySetup("Zulrah mage", scheduler);
+        String expected = "Stopped: inventory setup 'Zulrah mage' was not found. Create it in the Inventory Setups panel"
+                + " or pick another setup in the script's settings, then restart the script.";
         assertNull(loader.inventorySetup);
-        assertTrue(Microbot.pauseAllScripts.get());
-        microbot.verify(() -> Microbot.showMessage("Inventory load error!", 10));
+        verify(scheduler).cancel(false);
+        assertFalse(Microbot.pauseAllScripts.get());
+        assertEquals(expected, Microbot.status);
+        microbot.verify(() -> Microbot.showMessage(expected, Rs2InventorySetup.MISSING_SETUP_MESSAGE_MS));
+        microbot.verify(() -> Microbot.log(expected, Level.WARN));
+    }
+
+    @Test public void missingSetupDialogShownOncePerScriptRun() {
+        MInventorySetupsPlugin.inventorySetups = new ArrayList<>(List.of(named("Other")));
+        ScheduledFuture<?> scheduler = mock(ScheduledFuture.class);
+        when(scheduler.cancel(false)).thenReturn(true, false);
+        new Rs2InventorySetup("Zulrah mage", scheduler);
+        new Rs2InventorySetup("zulrah MAGE", scheduler);
+        microbot.verify(() -> Microbot.showMessage(anyString(), anyInt()), times(1));
+        new Rs2InventorySetup("Zulrah mage", mock(ScheduledFuture.class));
+        microbot.verify(() -> Microbot.showMessage(anyString(), anyInt()), times(2));
+    }
+
+    @Test public void missingSetupWithoutSchedulerReportsWithoutPausing() {
+        MInventorySetupsPlugin.inventorySetups = new ArrayList<>(List.of(named("Other")));
+        new Rs2InventorySetup("Zulrah range", null);
+        String expected = "Inventory setup 'Zulrah range' was not found. Create it in the Inventory Setups panel"
+                + " or pick another setup in the script's settings, then restart the script.";
+        assertFalse(Microbot.pauseAllScripts.get());
+        assertEquals(expected, Microbot.status);
+        microbot.verify(() -> Microbot.showMessage(expected, Rs2InventorySetup.MISSING_SETUP_MESSAGE_MS));
     }
 
     @Test public void accessorsAreSafeWhenSetupMissing() {
@@ -70,7 +102,7 @@ public class InventorySetupLookupTest {
         Rs2InventorySetup loader = new Rs2InventorySetup("Zulrah mage", mock(ScheduledFuture.class));
         assertFalse(loader.wearEquipment());
         assertFalse(loader.doesEquipmentMatch());
-        assertFalse(loader.hasSpellBook());
+        assertTrue(loader.hasSpellBook());
         assertTrue(loader.getInventoryItems().isEmpty());
         assertTrue(loader.getEquipmentItems().isEmpty());
         assertTrue(loader.getAdditionalItems().isEmpty());
@@ -86,6 +118,7 @@ public class InventorySetupLookupTest {
         assertFalse(loader.wearEquipment());
         assertTrue(loader.getEquipmentItems().isEmpty());
         assertTrue(loader.getInventoryItems().isEmpty());
+        assertFalse(loader.loadInventory());
     }
 
     @Test public void lookupMatchesNameIgnoringCase() {
