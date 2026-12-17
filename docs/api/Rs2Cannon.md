@@ -35,4 +35,4 @@ The `Rs2Cannon` class provides utility methods for interacting with the Dwarf Mu
 - **Signature**: `public static WorldPoint getCannonPosition()`
 - **Description**: Last cannon set-up spot (south-west anchor of the 3x3 base). The game keeps it after the cannon is picked up, so it is only meaningful while `isPlaced()` is true or the cannon is broken. Null when the value is `<= 0`.
 
-`refill` now only releases `Microbot.pauseAllScripts` if it set it,.
+`refill` pauses all scripts while it reloads the cannon and resumes them afterwards, even if the refill fails. If scripts were already paused (by you or a break), they stay paused.
