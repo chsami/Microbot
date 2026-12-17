@@ -14,10 +14,10 @@ import net.runelite.client.plugins.microbot.util.dialogues.Rs2Dialogue;
 import net.runelite.client.plugins.microbot.util.menu.NewMenuEntry;
 
 /**
- * Read-only data behind the Character Summary tab (quests, combat achievements, collection log,
- * total level and experience), without opening any interface.
- * Achievement diary rows live in {@code Rs2Diary}. The collection log counts and time played
- * read 0 until the Character Summary has been opened this session; see {@link #loadCharacterSummary()}.
+ * Data behind the Character Summary tab (quests, combat achievements, collection log, total level and
+ * experience). The getters never open an interface. The collection log counts and time played read 0 until the
+ * Character Summary has been opened this session; see {@link #loadCharacterSummary()}.
+ * Achievement diary rows live in {@code util/diary/Rs2Diary}.
  */
 public final class Rs2CharacterSummary {
     private static final int[] QUEST_STONES = {
@@ -195,8 +195,9 @@ public final class Rs2CharacterSummary {
 
     /**
      * Makes the game send the Character Summary data (collection log counts, time played) by choosing "Character
-     * Summary" on the quest tab stone (one click), then waits up to 3 seconds for {@link #isCollectionLogLoaded()}
-     * and returns whether it became true. Returns true at once only if the collection log is loaded and time played
+     * Summary" on the quest tab stone (one click), then waits up to 3 seconds until the summary view (its Time Played
+     * row) is shown and {@link #isCollectionLogLoaded()} is true, and returns whether that happened. Waiting for the
+     * row, which only the click causes, also covers a collection log opened earlier and a 0-minute account. Returns true at once only if the collection log is loaded and time played
      * is above 0; opening the Collection Log first loads the counts but not time played, and a brand-new 0-minute
      * account just gets one extra harmless click. This never reveals time played or answers its prompt (see
      * revealTimePlayed()). Clicks the quest tab; call from a script thread, never the client thread. No getter calls
@@ -209,7 +210,7 @@ public final class Rs2CharacterSummary {
         if (!openSummaryView()) {
             return false;
         }
-        return Global.sleepUntil(Rs2CharacterSummary::isCollectionLogLoaded, 3000);
+        return Global.sleepUntil(() -> isCollectionLogLoaded() && readTimePlayedRow() != null, 3000);
     }
 
     private static boolean openSummaryView() {
@@ -247,7 +248,8 @@ public final class Rs2CharacterSummary {
     }
 
     private static final String REVEAL_PROMPT = "display your time played";
-    private static final String REVEAL_OPTION = "Yes and don't ask me again";
+    private static final String REVEAL_OPTION_DONT_ASK = "Yes and don't ask me again";
+    private static final String REVEAL_OPTION_YES = "Yes";
 
     /** Row state read from interface 712: the Time Played text and its clickable "Reveal" op, if shown. */
     private static final class TimePlayedRow {
@@ -313,12 +315,21 @@ public final class Rs2CharacterSummary {
      * {@link #loadCharacterSummary()}. Returns true without clicking if {@link #isTimePlayedRevealed()}. Otherwise
      * always switches to the Character Summary view first, then invokes the row's "Reveal" op and, only if the
      * game asks "Are you sure you want to display your time played?", chooses "Yes and don't ask me again" by text.
-     * That choice is the owner's: it sets {@code VarbitID.ACCOUNT_SUMMARY_DISPLAY_PLAYTIME_REMIND_DISABLE} (the "don't
-     * ask again" flag), so later reveals show without the prompt. Waits up to 3 seconds for
+     * This no-argument form permanently sets {@code VarbitID.ACCOUNT_SUMMARY_DISPLAY_PLAYTIME_REMIND_DISABLE} (the
+     * "don't ask again" account preference); use {@link #revealTimePlayed(boolean)} with false to keep the prompt.
+     * Waits up to 3 seconds for
      * {@code ACCOUNT_SUMMARY_DISPLAY_PLAYTIME} to become 1 and returns whether it did. Clicks the quest tab and the
      * row; call from a script thread, never the client thread.
      */
     public static boolean revealTimePlayed() {
+        return revealTimePlayed(true);
+    }
+
+    /**
+     * Same as {@link #revealTimePlayed()}, but when the game asks to confirm, chooses "Yes and don't ask me again"
+     * if {@code dontAskAgain} is true (which permanently changes that account preference) and plain "Yes" if false.
+     */
+    public static boolean revealTimePlayed(boolean dontAskAgain) {
         if (isTimePlayedRevealed()) {
             return true;
         }
@@ -343,7 +354,7 @@ public final class Rs2CharacterSummary {
                 .target(""), row.bounds);
         Global.sleepUntil(() -> isTimePlayedRevealed() || Rs2Dialogue.hasQuestion(REVEAL_PROMPT), 2000);
         if (!isTimePlayedRevealed() && Rs2Dialogue.hasQuestion(REVEAL_PROMPT)) {
-            Rs2Dialogue.clickOption(REVEAL_OPTION, false);
+            Rs2Dialogue.clickOption(dontAskAgain ? REVEAL_OPTION_DONT_ASK : REVEAL_OPTION_YES, false);
         }
         return Global.sleepUntil(Rs2CharacterSummary::isTimePlayedRevealed, 3000);
     }

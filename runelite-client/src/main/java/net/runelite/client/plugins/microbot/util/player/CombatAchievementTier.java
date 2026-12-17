@@ -4,7 +4,9 @@ import net.runelite.api.gameval.VarbitID;
 
 /**
  * Combat achievement tiers with the varbits that track them.
- * Task totals as of 2026-12; the game does not expose them. Update when Jagex adds tasks.
+ * The per-tier task totals are hardcoded as of 2026-12: the game's var and cache ids expose completed counts per
+ * tier but no tier totals. After Jagex adds tasks, {@link #taskTotal()} is too low until updated, so
+ * {@code Rs2CharacterSummary.isCombatTierFinished} can be early (true while tasks are open).
  */
 public enum CombatAchievementTier {
     EASY(VarbitID.CA_TOTAL_TASKS_COMPLETED_EASY, VarbitID.CA_TIER_STATUS_EASY, VarbitID.CA_THRESHOLD_EASY, VarbitID.CA_LAMP_CLAIMED_EASY, 41),
@@ -48,7 +50,7 @@ public enum CombatAchievementTier {
         return statusVarbit;
     }
 
-    /** Task totals as of 2026-12; the game does not expose them. Update when Jagex adds tasks. */
+    /** Hardcoded task total as of 2026-12; too low after Jagex adds tasks. See the enum javadoc. */
     public int taskTotal() {
         return taskTotal;
     }

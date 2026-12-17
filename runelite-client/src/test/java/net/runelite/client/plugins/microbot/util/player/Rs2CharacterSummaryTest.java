@@ -216,9 +216,17 @@ public class Rs2CharacterSummaryTest {
         return stone;
     }
 
-    private void loadWith(int collectionMax, int minutes, int expectedClicks) {
+    private void loadWith(int collectionMax, int minutes, boolean rowShown, int expectedClicks) {
         Client client = mock(Client.class);
         summaryStone(client);
+        if (rowShown) {
+            Widget row = mock(Widget.class);
+            when(row.getText()).thenReturn("Time Played: Click to reveal.");
+            Widget contents = mock(Widget.class);
+            when(contents.getDynamicChildren()).thenReturn(new Widget[]{row});
+            when(client.getWidget(net.runelite.api.gameval.InterfaceID.AccountSummarySidepanel.SUMMARY_CONTENTS))
+                    .thenReturn(contents);
+        }
         when(client.getVarcIntValue(net.runelite.api.gameval.VarClientID.ACCOUNT_SUMMARY_PLAYTIME)).thenReturn(minutes);
         ClientThread thread = passThrough();
         try (MockedStatic<Microbot> microbot = mockStatic(Microbot.class);
@@ -228,7 +236,8 @@ public class Rs2CharacterSummaryTest {
             microbot.when(() -> Microbot.getVarbitPlayerValue(VarPlayerID.COLLECTION_COUNT_MAX)).thenReturn(collectionMax);
             global.when(() -> Global.sleepUntil(any(java.util.function.BooleanSupplier.class), anyInt()))
                     .thenAnswer(i -> ((java.util.function.BooleanSupplier) i.getArgument(0)).getAsBoolean());
-            assertEquals(collectionMax > 0, Rs2CharacterSummary.loadCharacterSummary());
+            boolean alreadyLoaded = collectionMax > 0 && minutes > 0;
+            assertEquals(alreadyLoaded || (collectionMax > 0 && rowShown), Rs2CharacterSummary.loadCharacterSummary());
             microbot.verify(() -> Microbot.doInvoke(any(NewMenuEntry.class), any(Rectangle.class)),
                     times(expectedClicks));
         }
@@ -236,12 +245,18 @@ public class Rs2CharacterSummaryTest {
 
     @Test
     public void loadCharacterSummaryDoesNotClickWhenBothLoaded() {
-        loadWith(1500, 5, 0);
+        loadWith(1500, 5, false, 0);
     }
 
     @Test
     public void loadCharacterSummaryClicksWhenCollectionLogLoadedButTimeIsZero() {
-        loadWith(1500, 0, 1);
+        loadWith(1500, 0, true, 1);
+    }
+
+    @Test
+    public void loadCharacterSummaryDoesNotReportSuccessBeforeTheSummaryRowAppears() {
+        // Collection log loaded earlier, time played still 0, and the click has not produced the row yet.
+        loadWith(1500, 0, false, 1);
     }
 
     @Test
@@ -360,6 +375,11 @@ public class Rs2CharacterSummaryTest {
     }
 
     private void runReveal(boolean startRevealed, boolean promptEnabled, boolean expectClick, boolean expectOption) {
+        runReveal(startRevealed, promptEnabled, expectClick, expectOption, true);
+    }
+
+    private void runReveal(boolean startRevealed, boolean promptEnabled, boolean expectClick, boolean expectOption,
+                           boolean dontAskAgain) {
         RevealFixture fx = new RevealFixture(startRevealed, promptEnabled);
         ClientThread thread = passThrough();
         try (MockedStatic<Microbot> microbot = mockStatic(Microbot.class);
@@ -380,7 +400,7 @@ public class Rs2CharacterSummaryTest {
             dialogue.when(() -> Rs2Dialogue.hasQuestion(anyString())).thenAnswer(i -> fx.prompt.get());
             dialogue.when(() -> Rs2Dialogue.clickOption(anyString(), org.mockito.ArgumentMatchers.anyBoolean()))
                     .thenAnswer(i -> {
-                        assertEquals("Yes and don't ask me again", i.getArgument(0));
+                        assertEquals(dontAskAgain ? "Yes and don't ask me again" : "Yes", i.getArgument(0));
                         fx.prompt.set(false);
                         fx.revealed.set(true);
                         return true;
@@ -388,7 +408,7 @@ public class Rs2CharacterSummaryTest {
             global.when(() -> Global.sleepUntil(any(java.util.function.BooleanSupplier.class), anyInt()))
                     .thenAnswer(i -> ((java.util.function.BooleanSupplier) i.getArgument(0)).getAsBoolean());
 
-            assertTrue(Rs2CharacterSummary.revealTimePlayed());
+            assertTrue(dontAskAgain ? Rs2CharacterSummary.revealTimePlayed() : Rs2CharacterSummary.revealTimePlayed(false));
 
             org.mockito.ArgumentCaptor<NewMenuEntry> entry = org.mockito.ArgumentCaptor.forClass(NewMenuEntry.class);
             microbot.verify(() -> Microbot.doInvoke(entry.capture(), any(Rectangle.class)),
@@ -423,6 +443,11 @@ public class Rs2CharacterSummaryTest {
     @Test
     public void revealTimePlayedClicksRevealAndAnswersThePromptByText() {
         runReveal(false, true, true, true);
+    }
+
+    @Test
+    public void revealTimePlayedFalseAnswersPlainYes() {
+        runReveal(false, true, true, true, false);
     }
 
     @Test
