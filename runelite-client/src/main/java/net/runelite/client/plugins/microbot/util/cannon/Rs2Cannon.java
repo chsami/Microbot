@@ -53,8 +53,9 @@ public class Rs2Cannon {
         // Release only a pause this call took; a user's or another script's pause must survive.
         boolean acquired = Microbot.pauseAllScripts.compareAndSet(false, true);
         boolean loaded;
+        boolean clicked;
         try {
-            cannon.click("Fire");
+            clicked = cannon.click("Fire");
             Rs2Player.waitForWalking();
             // The first Fire loads the balls; the second Fire starts the cannon, so wait until the load shows in the ammo varp.
             loaded = sleepUntil(() -> getAmmo() > ammoBefore, 3000);
@@ -64,7 +65,8 @@ public class Rs2Cannon {
         } finally {
             if (acquired) Microbot.pauseAllScripts.compareAndSet(true, false);
         }
-        if (!loaded) log.info("Cannon reload not confirmed; will try again");
+        if (!loaded && !clicked) log.info("Cannon reload skipped: the Fire click on the cannon did not go through. refill() tries again the next time the script calls it.");
+        else if (!loaded) log.info("Cannon reload not confirmed: the ammo count did not go up within 3 seconds of clicking Fire (lag, a missed click or something in the way). If the balls loaded late the cannon fires them; otherwise refill() tries again the next time the script calls it.");
         return loaded;
     }
 
