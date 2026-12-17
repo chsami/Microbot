@@ -20,6 +20,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -164,6 +165,27 @@ public class Rs2CannonStateTest {
             assertFalse(Rs2Cannon.refill(15));
         }
         verify(cannon, times(1)).click("Fire");
+        assertFalse(Microbot.pauseAllScripts.get());
+    }
+
+    @Test
+    public void refillAcceptsAmmoThatRisesJustAfterTheTimeout() {
+        ownCannonAtCenter();
+        java.util.concurrent.atomic.AtomicInteger ammo = new java.util.concurrent.atomic.AtomicInteger(0);
+        microbot.when(() -> Microbot.getVarbitPlayerValue(VarPlayerID.ROCKTHROWER)).thenAnswer(i -> ammo.get());
+        microbot.when(Microbot::getClient).thenReturn(mock(net.runelite.api.Client.class));
+        try (MockedStatic<Rs2Player> player = Mockito.mockStatic(Rs2Player.class);
+             MockedStatic<net.runelite.client.plugins.microbot.util.Global> global =
+                     Mockito.mockStatic(net.runelite.client.plugins.microbot.util.Global.class)) {
+            // sleepUntil times out; the varp lands right after
+            global.when(() -> net.runelite.client.plugins.microbot.util.Global.sleepUntil(any(), anyInt()))
+                    .thenAnswer(i -> {
+                        ammo.set(20);
+                        return false;
+                    });
+            assertTrue(Rs2Cannon.refill(15));
+        }
+        verify(cannon, times(2)).click("Fire");
         assertFalse(Microbot.pauseAllScripts.get());
     }
 

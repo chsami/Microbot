@@ -1,5 +1,6 @@
 package net.runelite.client.plugins.microbot.util.cannon;
 
+import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Constants;
 import net.runelite.api.ObjectID;
 import net.runelite.api.coords.WorldPoint;
@@ -14,6 +15,7 @@ import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 
 import static net.runelite.client.plugins.microbot.util.Global.sleepUntil;
 
+@Slf4j
 public class Rs2Cannon {
 
     public static boolean repair() {
@@ -56,10 +58,13 @@ public class Rs2Cannon {
             Rs2Player.waitForWalking();
             // The first Fire loads the balls; the second Fire starts the cannon, so wait until the load shows in the ammo varp.
             loaded = sleepUntil(() -> getAmmo() > ammoBefore, 3000);
+            // The varp can land just after the timeout; look once more before giving up.
+            loaded = loaded || getAmmo() > ammoBefore;
             if (loaded) cannon.click("Fire");
         } finally {
             if (acquired) Microbot.pauseAllScripts.compareAndSet(true, false);
         }
+        if (!loaded) log.info("Cannon reload not confirmed; will try again");
         return loaded;
     }
 

@@ -13,7 +13,7 @@ The `Rs2Cannon` class provides utility methods for interacting with the Dwarf Mu
 
 ### `refill`
 - **Signature**: `public static boolean refill(int cannonRefillAmount)`
-- **Description**: Refills the cannon if the current ammo count is less than or equal to the specified `cannonRefillAmount`. Checks for cannonballs in inventory and interacts with the cannon.
+- **Description**: Reloads your own cannon when the loaded ammo is at or below `cannonRefillAmount`. Needs at least 15 cannonballs in the inventory. Clicks Fire, then returns true only if the ammo count rises within 3 seconds (or on one re-check right after), and clicks Fire again to start the cannon. Returns false if there are too few cannonballs, the ammo is above the threshold, no owned cannon is nearby, or the load was not seen (the reload is not confirmed and a line is logged).
 
 ### `repair`
 - **Signature**: `public static boolean repair()`
@@ -35,4 +35,4 @@ The `Rs2Cannon` class provides utility methods for interacting with the Dwarf Mu
 - **Signature**: `public static WorldPoint getCannonPosition()`
 - **Description**: Last cannon set-up spot (south-west anchor of the 3x3 base). The game keeps it after the cannon is picked up, so it is only meaningful while `isPlaced()` is true or the cannon is broken. Null when the value is `<= 0`.
 
-`refill` pauses all scripts while it reloads the cannon and resumes them afterwards, even if the refill fails. If scripts were already paused (by you or a break), they stay paused.
+`refill` pauses all scripts while it reloads the cannon and resumes them afterwards, even if the refill fails. If another utility or a break had already paused scripts, refill leaves that pause in place.
