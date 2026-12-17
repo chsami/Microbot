@@ -953,6 +953,8 @@ public class Rs2GrandExchange {
      * Reads the client's live offer state via {@link net.runelite.api.Client#getGrandExchangeOffers()},
      * so this is accurate regardless of whether the Grand Exchange interface is currently open.
      * F2P slots beyond index 2 are always reported as unavailable.
+     * <p>
+     * Right after login or a world hop the offers are not loaded yet and no slot is reported free; retry shortly instead of treating that as "no free slot".
      *
      * @param slot the {@link GrandExchangeSlots} slot to check
      * @return {@code true} if the slot is empty and usable; {@code false} if it holds an offer, is
@@ -1224,20 +1226,20 @@ public class Rs2GrandExchange {
 
         Widget slotWidget = GrandExchangeWidget.getSlot(slot);
         if (slotWidget == null) {
-            log.info("Slot widget not found for slot: " + slot);
+            log.info("Slot widget not found for slot: " + (slot.ordinal() + 1));
             return false;
         }
         Widget itemNameWidget = slotWidget.getChild(19);
         if (itemNameWidget == null || itemNameWidget.getText() == null) {
-            log.error("has no item name widget for slot: " + slot);
+            log.error("has no item name widget for slot: " + (slot.ordinal() + 1));
             return false;
         }
         String currentItemName = itemNameWidget.getText();
-        log.info("Collecting offer for item: " + currentItemName + " in slot: " + slot);
+        log.info("Collecting offer for item: " + currentItemName + " in slot: " + (slot.ordinal() + 1));
 
         viewOffer(slotWidget);
         if (!sleepUntil(Rs2GrandExchange::isOfferDetailsOpen, 3000)) {
-            log.info("Failed to open offer screen for slot: " + slot);
+            log.info("Failed to open offer screen for slot: " + (slot.ordinal() + 1));
             return false;
         }
 
@@ -1792,6 +1794,8 @@ public class Rs2GrandExchange {
      * Retrieves all currently available Grand Exchange slots.
      * <p>
      * Limits the search to the maximum number of slots as defined by {@link #getMaxSlots()}.
+     * <p>
+     * Right after login or a world hop the offers are not loaded yet and this returns no slot; retry shortly instead of treating that as "no free slot".
      *
      * @return an array of available {@link GrandExchangeSlots}
      */
@@ -1867,7 +1871,7 @@ public class Rs2GrandExchange {
         // Get the offer details before collection
         GrandExchangeOfferDetails details = getOfferDetails(slot);
         if (details == null) {
-            log.error("No offer details found for slot: " + slot);
+            log.error("No offer details found for slot: " + (slot.ordinal() + 1));
             return 0;
         }
 
@@ -1876,8 +1880,8 @@ public class Rs2GrandExchange {
         boolean collected = collectOffer(slot, toBank);
         if (!collected) {
             log.info("is offerScreenOpen: " + isOfferScreenOpen() + ", hasBoughtOffer: " + hasBoughtOffer(slot) +
-                    ", itemId: " + itemId + ", slot: " + slot);
-            log.error("Failed to collect offer for slot: " + slot + ", item ID: " + itemId);
+                    ", itemId: " + itemId + ", slot: " + (slot.ordinal() + 1));
+            log.error("Failed to collect offer for slot: " + (slot.ordinal() + 1) + ", item ID: " + itemId);
             return 0;
         }
         return details.getQuantitySold(); // Return the quantity sold from the offer details
@@ -2003,7 +2007,7 @@ public class Rs2GrandExchange {
                     }
                 }
             } catch (Exception e) {
-                log.error("Error cancelling offer in slot {}: {}", slot, e.getMessage());
+                log.error("Error cancelling offer in slot {}: {}", slot.ordinal() + 1, e.getMessage());
             }
         }
 
@@ -2050,10 +2054,10 @@ public class Rs2GrandExchange {
                         collectCancelled(slot, collectToBank, "cancelled");
                     } else if (lateStates.map(states -> slot.ordinal() < states.length
                             && states[slot.ordinal()] != null && isFinishedState(states[slot.ordinal()].state)).orElse(false)) {
-                        log.info("Grand Exchange offer in slot {} finished before it could be cancelled; collecting the items instead", slot);
+                        log.info("Grand Exchange offer in slot {} finished before it could be cancelled; collecting the items instead", slot.ordinal() + 1);
                         collectCancelled(slot, collectToBank, "finished");
                     } else {
-                        log.warn("Grand Exchange offer in slot {} did not cancel in time and was left as it is; check that slot and abort or collect it by hand if needed", slot);
+                        log.warn("Grand Exchange offer in slot {} did not cancel in time and was left as it is; check that slot and abort or collect it by hand if needed", slot.ordinal() + 1);
                     }
                 }
             }
@@ -2076,7 +2080,7 @@ public class Rs2GrandExchange {
 
     private static void collectCancelled(GrandExchangeSlots slot, boolean collectToBank, String outcome) {
         if (!collectOffer(slot, collectToBank)) {
-            log.warn("Could not collect the {} Grand Exchange offer in slot {}; its gp or items are still waiting there, collect them by hand from the Grand Exchange", outcome, slot);
+            log.warn("Could not collect the {} Grand Exchange offer in slot {}; its gp or items are still waiting there, collect them by hand from the Grand Exchange", outcome, slot.ordinal() + 1);
             if (isOfferScreenOpen()) {
                 backToOverview();
             }
