@@ -84,40 +84,51 @@ public class Rs2Player {
         return (Microbot.getVarbitValue(VarbitID.PRAYER_REGENERATION_POTION_TIMER) > 0);
     }
 
+    /**
+     * Reads {@link VarbitID#ANTIFIRE_POTION}, or super antifire, through the var cache. While logged out or hopping
+     * the value may be 0 or stale; check Microbot.isLoggedIn() if that matters.
+     */
     public static boolean hasAntiFireActive() {
-        return antiFireTime > 0 || hasSuperAntiFireActive();
+        return Microbot.getVarbitValue(VarbitID.ANTIFIRE_POTION) > 0 || hasSuperAntiFireActive();
     }
 
+    /** Reads {@link VarbitID#SUPER_ANTIFIRE_POTION}, through the var cache. While logged out or hopping the value may be 0 or stale; check Microbot.isLoggedIn() if that matters. */
     public static boolean hasSuperAntiFireActive() {
-        return superAntiFireTime > 0;
+        return Microbot.getVarbitValue(VarbitID.SUPER_ANTIFIRE_POTION) > 0;
     }
 
+    /** Reads {@link VarbitID#DIVINERANGE_POTION_TIME}, or bastion, through the var cache. While logged out or hopping the value may be 0 or stale; check Microbot.isLoggedIn() if that matters. */
     public static boolean hasDivineRangedActive() {
-        return divineRangedTime > 0 || hasDivineBastionActive();
+        return Microbot.getVarbitValue(VarbitID.DIVINERANGE_POTION_TIME) > 0 || hasDivineBastionActive();
     }
 
     public static boolean hasRangingPotionActive(int threshold) {
         return getBoostedSkillLevel(Skill.RANGED) - threshold > getRealSkillLevel(Skill.RANGED);
     }
 
+    /** Reads {@link VarbitID#DIVINEBASTION_POTION_TIME}, through the var cache. While logged out or hopping the value may be 0 or stale; check Microbot.isLoggedIn() if that matters. */
     public static boolean hasDivineBastionActive() {
-        return divineBastionTime > 0;
+        return Microbot.getVarbitValue(VarbitID.DIVINEBASTION_POTION_TIME) > 0;
     }
 
+    /** Reads {@link VarbitID#DIVINECOMBAT_POTION_TIME}, through the var cache. While logged out or hopping the value may be 0 or stale; check Microbot.isLoggedIn() if that matters. */
     public static boolean hasDivineCombatActive() {
-        return divineCombatTime > 0;
+        return Microbot.getVarbitValue(VarbitID.DIVINECOMBAT_POTION_TIME) > 0;
     }
 
+    /** Reads {@link VarbitID#DIVINEMAGIC_POTION_TIME}, through the var cache. While logged out or hopping the value may be 0 or stale; check Microbot.isLoggedIn() if that matters. */
     public static boolean hasDivineMagicActive() {
-        return divineMagicTime > 0;
+        return Microbot.getVarbitValue(VarbitID.DIVINEMAGIC_POTION_TIME) > 0;
     }
 
+    /** Reads {@link VarbitID#GOADING_POTION_TIMER}, through the var cache. While logged out or hopping the value may be 0 or stale; check Microbot.isLoggedIn() if that matters. */
     public static boolean hasGoadingActive() {
-        return goadingTime > 0;
+        return Microbot.getVarbitValue(VarbitID.GOADING_POTION_TIMER) > 0;
     }
 
+    /** Reads {@link VarbitID#MOONLIGHT_POTION_TIME}, through the var cache. While logged out or hopping the value may be 0 or stale; check Microbot.isLoggedIn() if that matters. */
     public static boolean hasMoonlightActive() {
-        return moonlightTime > 0;
+        return Microbot.getVarbitValue(VarbitID.MOONLIGHT_POTION_TIME) > 0;
     }
 
     public static boolean hasAttackActive(int threshold) {
@@ -136,18 +147,46 @@ public class Rs2Player {
         return getBoostedSkillLevel(Skill.MAGIC) - threshold > getRealSkillLevel(Skill.MAGIC);
     }
 
+    /**
+     * Serpentine helm, else {@link VarPlayerID#POISON} below the antivenom cutoff (-38), through the var cache.
+     * While logged out or hopping the value may be 0 or stale; check Microbot.isLoggedIn() if that matters.
+     */
     public static boolean hasAntiVenomActive() {
         if (Rs2Equipment.isWearing("serpentine helm")) {
             return true;
-        } else return antiVenomTime < VENOM_VALUE_CUTOFF;
+        } else return Microbot.getVarbitPlayerValue(VarPlayerID.POISON) < VENOM_VALUE_CUTOFF;
     }
 
+    /**
+     * Event-derived: true while poisoned or venomed (not immunity). Prefer
+     * {@code isPoisoned() || isVenomed()} or {@link #hasPoisonImmunity()}.
+     */
     public static boolean hasAntiPoisonActive() {
         return antiPoisonTime > 0;
     }
 
+    /** Poisoned but not venomed: {@link VarPlayerID#POISON} in (0, 1_000_000), through the var cache. While logged out or hopping the value may be 0 or stale; check Microbot.isLoggedIn() if that matters. */
+    public static boolean isPoisoned() {
+        int v = Microbot.getVarbitPlayerValue(VarPlayerID.POISON);
+        return v > 0 && v < 1_000_000;
+    }
+
+    /** Venomed: {@link VarPlayerID#POISON} at or above 1_000_000, through the var cache. While logged out or hopping the value may be 0 or stale; check Microbot.isLoggedIn() if that matters. */
+    public static boolean isVenomed() {
+        return Microbot.getVarbitPlayerValue(VarPlayerID.POISON) >= 1_000_000;
+    }
+
+    /** Antipoison or antivenom immunity: {@link VarPlayerID#POISON} below 0, through the var cache. While logged out or hopping the value may be 0 or stale; check Microbot.isLoggedIn() if that matters. */
+    public static boolean hasPoisonImmunity() {
+        return Microbot.getVarbitPlayerValue(VarPlayerID.POISON) < 0;
+    }
+
+    /**
+     * Reads {@link VarbitID#STAMINA_DURATION} {@code > 0}. For the active flag use {@link #hasStaminaActive()}.
+     * Reads through the var cache. While logged out or hopping the value may be 0 or stale; check Microbot.isLoggedIn() if that matters.
+     */
     public static boolean hasStaminaBuffActive() {
-        return staminaBuffTime > 0;
+        return Microbot.getVarbitValue(VarbitID.STAMINA_DURATION) > 0;
     }
     
     public static boolean isTeleBlocked() {

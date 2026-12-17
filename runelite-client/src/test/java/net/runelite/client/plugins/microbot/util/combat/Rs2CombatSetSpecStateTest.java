@@ -1,7 +1,7 @@
 package net.runelite.client.plugins.microbot.util.combat;
 
 import net.runelite.api.Client;
-import net.runelite.api.VarPlayer;
+import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.api.widgets.Widget;
 import net.runelite.api.widgets.WidgetInfo;
 import net.runelite.client.callback.ClientThread;
@@ -47,7 +47,6 @@ public class Rs2CombatSetSpecStateTest {
             Callable<?> callable = invocation.getArgument(0);
             return Optional.ofNullable(callable.call());
         });
-        when(client.getVarpValue(VarPlayer.SPECIAL_ATTACK_PERCENT)).thenReturn(1000);
         when(client.getWidget(WidgetInfo.MINIMAP_SPEC_ORB.getId() + 4)).thenReturn(specOrb);
         when(specOrb.getSpriteId()).thenReturn(0);
 
@@ -55,6 +54,7 @@ public class Rs2CombatSetSpecStateTest {
         microbot.when(Microbot::getClient).thenReturn(client);
         microbot.when(Microbot::getClientThread).thenReturn(clientThread);
         microbot.when(Microbot::getMouse).thenReturn(mouse);
+        microbot.when(() -> Microbot.getVarbitPlayerValue(VarPlayerID.SA_ENERGY)).thenReturn(1000);
     }
 
     @After
@@ -107,7 +107,7 @@ public class Rs2CombatSetSpecStateTest {
     public void returnsFalseWithoutClickingWhenEnergyIsTooLow() {
         when(client.getWidget(SPEC_WIDGET_ID)).thenReturn(specWidget);
         when(specWidget.getBounds()).thenReturn(new Rectangle(10, 20, 30, 40));
-        when(client.getVarpValue(VarPlayer.SPECIAL_ATTACK_PERCENT)).thenReturn(200);
+        microbot.when(() -> Microbot.getVarbitPlayerValue(VarPlayerID.SA_ENERGY)).thenReturn(200);
 
         assertFalse(Rs2Combat.setSpecState(true, 500));
 

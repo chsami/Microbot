@@ -389,3 +389,9 @@ Every ensouled head has two item ids. The drop version (cache name `arceuus_corp
 **Why this matters:** Loot-untradeables (including AIO Fighter's option) picked up heads, value-based looting priced them at 0 and `sellInventory` skipped them.
 
 **Defensive check:** Run `Rs2EnsouledHeadDropVersionTest`.
+
+## 29. Bank slot lock state lives in varbit 5422, not in widget actions
+
+The locked inventory slots are a bitmask in varbit `BANK_SIDE_SLOT_OVERVIEW` (5422): bit N is inventory slot N (0-27). It reads the same with the bank closed. Do not read "Unlock-slot" off the bank side panel widgets: the game hides those actions when `BANK_SIDE_SLOT_SHOWOP` is off, so locked and unlocked look alike. Use `Rs2Bank.getSlotLockState` / `getLockedSlots`.
+
+**Defensive check:** Run `Rs2BankSlotLockTest`.

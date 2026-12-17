@@ -18,3 +18,21 @@ The `Rs2Cannon` class provides utility methods for interacting with the Dwarf Mu
 ### `repair`
 - **Signature**: `public static boolean repair()`
 - **Description**: Repairs a broken multicannon. Finds the broken cannon object and interacts with it using the "Repair" option.
+
+### `getAmmo`
+- **Signature**: `public static int getAmmo()`
+- **Description**: Cannonballs loaded (`VarPlayerID.ROCKTHROWER`). Reads through the var cache. While logged out or hopping the value may be 0 or stale; check `Microbot.isLoggedIn()` if that matters.
+
+### `isPlaced`
+- **Signature**: `public static boolean isPlaced()`
+- **Description**: True when the cannon is fully placed (`VarPlayerID.DROPCANNON == 4`).
+
+### `isDecayed`
+- **Signature**: `public static boolean isDecayed()`
+- **Description**: True when the cannon has decayed (`VarbitID.MCANNON_DECAYED == 1`).
+
+### `getCannonPosition`
+- **Signature**: `public static WorldPoint getCannonPosition()`
+- **Description**: Last cannon set-up spot (south-west anchor of the 3x3 base). The game keeps it after the cannon is picked up, so it is only meaningful while `isPlaced()` is true or the cannon is broken. Null when the value is `<= 0`.
+
+`refill` now only releases `Microbot.pauseAllScripts` if it set it,.
