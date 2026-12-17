@@ -799,6 +799,11 @@ public class MicrobotPlugin extends Plugin
 			{
 				Rs2Player.updateCombatTime();
 			}
+			// Tick stamp only for hitsplats taken by the player, like IdleNotifierPlugin
+			if (event.getHitsplat().isMine())
+			{
+				Rs2Player.recordCombatTick(Microbot.getClient().getTickCount());
+			}
 		}
 
 		// Case 2: Hitsplat is applied to another player (indicates you are attacking another player)
