@@ -134,9 +134,9 @@ public class Rs2Slayer {
         {
             var bossRows = Microbot.getDBRowsByValue(
                     DBTableID.SlayerTaskSublist.ID,
-                    DBTableID.SlayerTaskSublist.COL_SUBTABLE_ID,
+                    DBTableID.SlayerTaskSublist.COL_TASK_SUBTABLE_ID,
                     0,
-                    taskId);
+                    getBossTaskId());
 
             if (bossRows.isEmpty())
             {
