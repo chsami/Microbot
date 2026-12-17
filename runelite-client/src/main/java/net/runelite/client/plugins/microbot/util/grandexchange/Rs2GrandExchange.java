@@ -1231,7 +1231,7 @@ public class Rs2GrandExchange {
         }
         Widget itemNameWidget = slotWidget.getChild(19);
         if (itemNameWidget == null || itemNameWidget.getText() == null) {
-            log.error("has no item name widget for slot: " + (slot.ordinal() + 1));
+            log.warn("Could not read the item name in Grand Exchange slot {}; skipping collection for now", slot.ordinal() + 1);
             return false;
         }
         String currentItemName = itemNameWidget.getText();
@@ -1879,9 +1879,9 @@ public class Rs2GrandExchange {
         // Collect the offer
         boolean collected = collectOffer(slot, toBank);
         if (!collected) {
-            log.info("is offerScreenOpen: " + isOfferScreenOpen() + ", hasBoughtOffer: " + hasBoughtOffer(slot) +
+            log.debug("is offerScreenOpen: " + isOfferScreenOpen() + ", hasBoughtOffer: " + hasBoughtOffer(slot) +
                     ", itemId: " + itemId + ", slot: " + (slot.ordinal() + 1));
-            log.error("Failed to collect offer for slot: " + (slot.ordinal() + 1) + ", item ID: " + itemId);
+            log.warn("Could not collect the Grand Exchange offer in slot {} (item id {}); collect it by hand from the Grand Exchange", slot.ordinal() + 1, itemId);
             return 0;
         }
         return details.getQuantitySold(); // Return the quantity sold from the offer details
