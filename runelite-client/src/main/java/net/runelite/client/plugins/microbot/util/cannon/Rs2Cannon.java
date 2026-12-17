@@ -12,7 +12,6 @@ import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.math.Rs2Random;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 
-import static net.runelite.client.plugins.microbot.util.Global.sleep;
 import static net.runelite.client.plugins.microbot.util.Global.sleepUntil;
 
 public class Rs2Cannon {
@@ -40,7 +39,8 @@ public class Rs2Cannon {
             return false;
         }
 
-        if (getAmmo() > cannonRefillAmount) return false;
+        int ammoBefore = getAmmo();
+        if (ammoBefore > cannonRefillAmount) return false;
 
         Microbot.status = "Refilling Cannon";
 
@@ -50,16 +50,17 @@ public class Rs2Cannon {
         if (!isOwnedCannon(cannon)) return false;
         // Release only a pause this call took; a user's or another script's pause must survive.
         boolean acquired = Microbot.pauseAllScripts.compareAndSet(false, true);
+        boolean loaded;
         try {
             cannon.click("Fire");
             Rs2Player.waitForWalking();
-            sleep(1200);
-            cannon.click("Fire");
-            sleepUntil(() -> getAmmo() > Rs2Random.between(10, 15));
+            // The first Fire loads the balls; the second Fire starts the cannon, so wait until the load shows in the ammo varp.
+            loaded = sleepUntil(() -> getAmmo() > ammoBefore, 3000);
+            if (loaded) cannon.click("Fire");
         } finally {
             if (acquired) Microbot.pauseAllScripts.compareAndSet(true, false);
         }
-        return true;
+        return loaded;
     }
 
     /**
