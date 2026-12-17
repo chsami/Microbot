@@ -124,7 +124,11 @@ public class MicrobotTour
 		{
 			this.navButton = navButton;
 			installed = true;
-			cloudPanel.get().onUsed(this::cloudUsed);
+			cloudPanel.get().onUsed(() ->
+			{
+				tourExpandedCloudPanel = false; // any use of the panel keeps it open, like a header click
+				cloudUsed();
+			});
 			cloudPanel.get().onCollapseToggled(this::cloudCollapseToggled);
 			helpMenu.onShowTour(this::replay);
 		});
@@ -306,8 +310,8 @@ public class MicrobotTour
 		if (current == MicrobotTourStep.MICROBOT_CLOUD)
 		{
 			cloudUsed();
-			restoreCloudPanel();
 		}
+		restoreCloudPanel();
 		navigation++;
 		tracker.stop();
 		if (frame != null)
@@ -377,7 +381,8 @@ public class MicrobotTour
 			}
 			if (step.isRequiresTarget() && locate(step) == null)
 			{
-				sequence.markSkipped(step);
+				restoreCloudPanel();
+					sequence.markSkipped(step);
 				MicrobotTourStep following = (forward ? sequence.next(step) : sequence.previous(step)).orElse(null);
 				if (following != null)
 				{
@@ -404,6 +409,9 @@ public class MicrobotTour
 		if (current == MicrobotTourStep.MICROBOT_CLOUD && step != MicrobotTourStep.MICROBOT_CLOUD)
 		{
 			cloudUsed();
+		}
+		if (step != MicrobotTourStep.MICROBOT_CLOUD)
+		{
 			restoreCloudPanel();
 		}
 		current = step;

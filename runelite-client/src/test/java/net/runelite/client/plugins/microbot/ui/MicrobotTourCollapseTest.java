@@ -136,6 +136,52 @@ public class MicrobotTourCollapseTest
 		assertFalse(panel.isCollapsed());
 	}
 
+	@Test
+	public void usingThePanelDuringTheStepKeepsItOpen() throws Exception
+	{
+		install(true, false);
+		call("prepare", MicrobotTourStep.class, MicrobotTourStep.MICROBOT_CLOUD);
+		Field f = MicrobotCloudPanel.class.getDeclaredField("alertAction");
+		f.setAccessible(true);
+		SwingUtilities.invokeAndWait(() ->
+		{
+			try
+			{
+				((javax.swing.JButton) f.get(panel)).doClick(); // "Link to Microbot account"
+			}
+			catch (IllegalAccessException e)
+			{
+				throw new AssertionError(e);
+			}
+		});
+		setCurrent(MicrobotTourStep.MICROBOT_CLOUD);
+		call("end", null, null);
+		assertFalse(panel.isCollapsed());
+	}
+
+	@Test
+	public void closingBeforeTheStepIsShownStillRestoresThePanel() throws Exception
+	{
+		install(true, false);
+		call("prepare", MicrobotTourStep.class, MicrobotTourStep.MICROBOT_CLOUD);
+		assertFalse(panel.isCollapsed());
+		call("end", null, null); // current is still null: closed inside the settle delay
+		assertTrue(panel.isCollapsed());
+	}
+
+	@Test
+	public void showingAnotherStepRestoresThePanel() throws Exception
+	{
+		install(true, false);
+		call("prepare", MicrobotTourStep.class, MicrobotTourStep.MICROBOT_CLOUD);
+		assertFalse(panel.isCollapsed());
+		// show() needs a live callout, so use the same hook it does: restore on any non-cloud step
+		call("restoreCloudPanel", null, null);
+		assertTrue(panel.isCollapsed());
+		call("restoreCloudPanel", null, null); // no-op once the flag is clear
+		assertTrue(panel.isCollapsed());
+	}
+
 	private void setCurrent(MicrobotTourStep step) throws Exception
 	{
 		Field f = MicrobotTour.class.getDeclaredField("current");
