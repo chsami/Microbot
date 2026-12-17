@@ -10,6 +10,7 @@ import java.awt.GridLayout;
 import java.awt.RenderingHints;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.util.function.Consumer;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import javax.swing.Box;
@@ -65,6 +66,7 @@ public class MicrobotCloudPanel extends JPanel
 	private final Timer refresher = new Timer(1000, e -> refresh());
 	private BotAlertStatus shown;
 	private Runnable onUsed = () -> { };
+	private Consumer<Boolean> onCollapseToggled = collapsed -> { };
 
 	@Inject
 	MicrobotCloudPanel(DeviceLinkFlow deviceLinkFlow)
@@ -83,7 +85,9 @@ public class MicrobotCloudPanel extends JPanel
 			@Override
 			public void mouseClicked(MouseEvent e)
 			{
-				applyCollapsed(content.isVisible());
+				boolean collapsed = content.isVisible();
+				applyCollapsed(collapsed);
+				onCollapseToggled.accept(collapsed);
 				onUsed.run();
 			}
 		});
@@ -254,6 +258,21 @@ public class MicrobotCloudPanel extends JPanel
 	void onUsed(Runnable listener)
 	{
 		onUsed = listener == null ? () -> { } : listener;
+	}
+
+	void onCollapseToggled(Consumer<Boolean> listener)
+	{
+		onCollapseToggled = listener == null ? collapsed -> { } : listener;
+	}
+
+	boolean isCollapsed()
+	{
+		return !content.isVisible();
+	}
+
+	void collapse()
+	{
+		applyCollapsed(true);
 	}
 
 	void expand()

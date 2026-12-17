@@ -74,6 +74,7 @@ public class MicrobotTour
 	};
 
 	private volatile boolean gameLoadedSeen;
+	private volatile boolean userToggledCloudPanel;
 	private NavigationButton navButton;
 	private boolean installed;
 	private long armedAt = -1;
@@ -96,13 +97,21 @@ public class MicrobotTour
 	MicrobotTour(ClientToolbar clientToolbar, MicrobotHelpMenu helpMenu, Provider<MicrobotTopLevelConfigPanel> topLevelPanel,
 		Provider<MicrobotCloudPanel> cloudPanel, DeviceLinkFlow deviceLinkFlow, ScheduledExecutorService executor)
 	{
+		this(clientToolbar, helpMenu, topLevelPanel, cloudPanel, deviceLinkFlow, executor,
+			new MicrobotTourState(new File(new File(RuneLite.RUNELITE_DIR, "microbot"), "onboarding.properties").toPath()));
+	}
+
+	MicrobotTour(ClientToolbar clientToolbar, MicrobotHelpMenu helpMenu, Provider<MicrobotTopLevelConfigPanel> topLevelPanel,
+		Provider<MicrobotCloudPanel> cloudPanel, DeviceLinkFlow deviceLinkFlow, ScheduledExecutorService executor,
+		MicrobotTourState state)
+	{
 		this.clientToolbar = clientToolbar;
 		this.helpMenu = helpMenu;
 		this.topLevelPanel = topLevelPanel;
 		this.cloudPanel = cloudPanel;
 		this.deviceLinkFlow = deviceLinkFlow;
 		this.executor = executor;
-		this.state = new MicrobotTourState(new File(new File(RuneLite.RUNELITE_DIR, "microbot"), "onboarding.properties").toPath());
+		this.state = state;
 		tracker.setCoalesce(true);
 		gate.setCoalesce(true);
 	}
@@ -114,6 +123,7 @@ public class MicrobotTour
 			this.navButton = navButton;
 			installed = true;
 			cloudPanel.get().onUsed(this::cloudUsed);
+			cloudPanel.get().onCollapseToggled(this::cloudCollapseToggled);
 			helpMenu.onShowTour(this::replay);
 		});
 		submit(() ->
@@ -132,6 +142,7 @@ public class MicrobotTour
 			disarm();
 			end();
 			cloudPanel.get().onUsed(null);
+			cloudPanel.get().onCollapseToggled(null);
 			helpMenu.onShowTour(null);
 			navButton = null;
 		});
@@ -209,6 +220,15 @@ public class MicrobotTour
 			persist();
 		}
 		cloudPanel.get().setNewBadgeVisible(MicrobotTourState.cloudBadgeVisible(state.isCloudBadgeSeen(), linked));
+		if (userToggledCloudPanel)
+		{
+			// a click before load finished: load() dropped it from state, so write the panel's current choice back
+			saveCloudCollapsed(cloudPanel.get().isCollapsed());
+		}
+		else if (!linked && state.isCloudPanelCollapsed())
+		{
+			cloudPanel.get().collapse();
+		}
 		if (shouldAutoStart(GraphicsEnvironment.isHeadless(), Boolean.getBoolean("microbot.test.mode"),
 			System.getProperty(TOUR_PROPERTY), StartupRecovery.mode().isSafeMode(), state.shouldAutoShow(TOUR_VERSION)))
 		{
@@ -561,6 +581,21 @@ public class MicrobotTour
 			state.markCloudBadgeSeen();
 			persist();
 		}
+	}
+
+	private void cloudCollapseToggled(boolean collapsed)
+	{
+		userToggledCloudPanel = true;
+		saveCloudCollapsed(collapsed);
+	}
+
+	private void saveCloudCollapsed(boolean collapsed)
+	{
+		submit(() ->
+		{
+			state.setCloudPanelCollapsed(collapsed);
+			state.save();
+		});
 	}
 
 	private void persist()
