@@ -1055,6 +1055,40 @@ public class Rs2PathApiPlanningTest
 	}
 
 	@Test
+	public void activeCaveRouteAcceptsNeverFinishDistance() throws Exception
+	{
+		PathfinderConfig activeConfig = f2pConfig();
+		setPlannerMode(activeConfig, PlannerSelectionMode.UPSTREAM_F2P_CANARY);
+		String originalFailure = System.getProperty(
+			"microbot.test.walker.forceUpstreamPlannerFailure");
+		System.clearProperty("microbot.test.walker.forceUpstreamPlannerFailure");
+		PathfinderConfig originalConfig = ShortestPathPlugin.pathfinderConfig;
+		Pathfinder originalPathfinder = Rs2PathApi.getPathfinder();
+		Future<?> originalFuture = Rs2PathApi.getPathfinderFuture();
+		WorldPoint target = new WorldPoint(3232, 3218, 0);
+		try
+		{
+			ShortestPathPlugin.pathfinderConfig = activeConfig;
+			assertTrue(Rs2PathApi.restartActiveRoute(
+				Rs2RouteRequest.to(new WorldPoint(3222, 3218, 0), target)
+					.withRefreshPolicy(Rs2RouteRequest.RefreshPolicy.NEVER),
+				true,
+				-1));
+
+			assertTrue(Rs2PathApi.getActiveRouteStatus().isReady());
+			assertEquals(target, Rs2PathApi.getActiveRoute()
+				.flatMap(Rs2RouteResult::getEndpoint).orElse(null));
+		}
+		finally
+		{
+			Rs2PathApi.setPathfinder(originalPathfinder);
+			Rs2PathApi.setPathfinderFuture(originalFuture);
+			ShortestPathPlugin.pathfinderConfig = originalConfig;
+			restoreProperty("microbot.test.walker.forceUpstreamPlannerFailure", originalFailure);
+		}
+	}
+
+	@Test
 	public void activeMembersRouteInF2pCanaryDoesNotPolluteExecutionEvidence() throws Exception
 	{
 		PathfinderConfig activeConfig = membersConfig();

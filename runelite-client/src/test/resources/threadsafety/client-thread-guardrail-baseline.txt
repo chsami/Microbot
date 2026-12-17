@@ -67,17 +67,10 @@ net.runelite.client.plugins.microbot.util.bank.Rs2Bank#depositEquipment(): boole
 net.runelite.client.plugins.microbot.util.bank.Rs2Bank#findBankStackRowForSavedId(int): Rs2ItemModel  ->  net.runelite.api.ItemComposition#getLinkedNoteId(): int
 net.runelite.client.plugins.microbot.util.bank.Rs2Bank#findBankStackRowForSavedId(int): Rs2ItemModel  ->  net.runelite.api.ItemComposition#getMembersName(): String
 net.runelite.client.plugins.microbot.util.bank.Rs2Bank#findBankStackRowForSavedId(int): Rs2ItemModel  ->  net.runelite.api.ItemComposition#getName(): String
-net.runelite.client.plugins.microbot.util.bank.Rs2Bank#findLockedSlots(): List  ->  net.runelite.api.Client#getWidget(int): Widget
-net.runelite.client.plugins.microbot.util.bank.Rs2Bank#findLockedSlots(): List  ->  net.runelite.api.widgets.Widget#getActions(): String[]
-net.runelite.client.plugins.microbot.util.bank.Rs2Bank#findLockedSlots(): List  ->  net.runelite.api.widgets.Widget#getChildren(): Widget[]
 net.runelite.client.plugins.microbot.util.bank.Rs2Bank#getBankItemCount(): int  ->  net.runelite.api.widgets.Widget#getText(): String
 net.runelite.client.plugins.microbot.util.bank.Rs2Bank#getItemBounds(int): Rectangle  ->  net.runelite.api.widgets.Widget#getBounds(): Rectangle
 net.runelite.client.plugins.microbot.util.bank.Rs2Bank#getItemDefinitionThreadSafe(int): ItemComposition  ->  net.runelite.api.Client#getItemDefinition(int): ItemComposition
 net.runelite.client.plugins.microbot.util.bank.Rs2Bank#getItemDefinitionThreadSafe(int): ItemComposition  ->  net.runelite.api.Client#isClientThread(): boolean
-net.runelite.client.plugins.microbot.util.bank.Rs2Bank#isLockedSlot(int): boolean  ->  net.runelite.api.Client#getWidget(int): Widget
-net.runelite.client.plugins.microbot.util.bank.Rs2Bank#isLockedSlot(int): boolean  ->  net.runelite.api.widgets.Widget#getChild(int): Widget
-net.runelite.client.plugins.microbot.util.bank.Rs2Bank#isLockedSlot(int): boolean  ->  net.runelite.api.widgets.Widget#getChildren(): Widget[]
-net.runelite.client.plugins.microbot.util.bank.Rs2Bank#isWidgetLocked(Widget): boolean  ->  net.runelite.api.widgets.Widget#getActions(): String[]
 net.runelite.client.plugins.microbot.util.bank.Rs2Bank#itemBounds(Rs2ItemModel): Rectangle  ->  net.runelite.api.widgets.Widget#getBounds(): Rectangle
 net.runelite.client.plugins.microbot.util.bank.Rs2Bank#lambda$handleAmount$17(): boolean  ->  net.runelite.api.widgets.Widget#getText(): String
 net.runelite.client.plugins.microbot.util.bank.Rs2Bank#openBank(): boolean  ->  net.runelite.api.Client#isWidgetSelected(): boolean

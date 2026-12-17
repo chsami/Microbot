@@ -25,3 +25,13 @@ Microbot.doInvoke(entry, clickArea);
 **Hovers:** `Rs2Npc.hoverOverActor`, `Rs2GameObject.hoverOverObject`, `Rs2Tile.hoverOverTile` and `Rs2TileObjectModel.hover` pass the clickbox through `Rs2UiHelper.clearHoverArea` and return `false` without moving the pointer or turning the camera when the target is covered or has no clickbox.
 
 **Defensive check:** `Rs2UiHelperClearClickAreaTest` covers a clear target, a half-covered one, a covered one that the camera turn clears, one that stays covered and the fallback rectangle.
+
+## 2. Read poison and potion status from the var cache, not the event-fed statics
+
+`Rs2Player.antiPoisonTime` and the other timer statics are written on the client thread by `handlePotionTimers` and are only seeded by later `VarbitChanged` events, so they are stale after a logout or hop and are read unsynchronised from script threads. Poison and potion status is read through `Microbot.getVarbitPlayerValue(VarPlayerID.POISON)` and the potion varbits (`Microbot.getVarbitValue`), which the var cache keeps current. `hasAntiPoisonActive()` is event-derived and true while poisoned or venomed (not immunity), so use `isPoisoned()`, `isVenomed()` or `hasPoisonImmunity()`.
+
+**Why this matters:** a timer read straight after plugin start or a hop returned -1 (inactive) even with the effect running.
+
+**Where this applies:** `Rs2Player.isPoisoned`, `isVenomed`, `hasPoisonImmunity`, `hasAntiVenomActive`, `hasAntiFireActive`, `hasStaminaBuffActive` and the divine, goading and moonlight getters.
+
+**Defensive check:** `Rs2PlayerStatusTest`.
