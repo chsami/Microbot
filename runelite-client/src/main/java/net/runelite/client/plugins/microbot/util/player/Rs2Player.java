@@ -58,12 +58,6 @@ import static net.runelite.client.plugins.microbot.util.Global.*;
 
 public class Rs2Player {
     static int VENOM_VALUE_CUTOFF = -38;
-    private static int antiFireTime = -1;
-    private static int superAntiFireTime = -1;
-    private static int divineRangedTime = -1;
-    private static int divineBastionTime = -1;
-    private static int divineCombatTime = -1;
-    private static int divineMagicTime = -1;
     public static int antiVenomTime = -1;
     public static int staminaBuffTime = -1;
     public static int antiPoisonTime = -1;
@@ -196,21 +190,6 @@ public class Rs2Player {
     private static final Map<Integer, Long> playerDetectionTimes = new ConcurrentHashMap<>();
 
     public static void handlePotionTimers(VarbitChanged event) {
-        if (event.getVarbitId() == Varbits.ANTIFIRE) {
-            antiFireTime = event.getValue();
-        }
-        if (event.getVarbitId() == Varbits.SUPER_ANTIFIRE) {
-            superAntiFireTime = event.getValue();
-        }
-        if (event.getVarbitId() == Varbits.DIVINE_RANGING) {
-            divineRangedTime = event.getValue();
-        }
-        if (event.getVarbitId() == Varbits.DIVINE_BASTION) {
-            divineBastionTime = event.getValue();
-        }
-        if (event.getVarbitId() == Varbits.DIVINE_SUPER_COMBAT) {
-            divineCombatTime = event.getValue();
-        }
         if (event.getVarbitId() == Varbits.STAMINA_EFFECT) {
             staminaBuffTime = event.getValue();
         }
@@ -219,9 +198,6 @@ public class Rs2Player {
         }
         if (event.getVarbitId() == Varbits.MOONLIGHT_POTION) {
             moonlightTime = event.getValue();
-        }
-        if (event.getVarbitId() == Varbits.DIVINE_MAGIC) {
-            divineMagicTime = event.getValue();
         }
         if (event.getVarpId() == VarPlayer.POISON) {
             if (event.getValue() >= VENOM_VALUE_CUTOFF) {
