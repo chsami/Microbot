@@ -75,6 +75,8 @@ public class MicrobotTour
 
 	private volatile boolean gameLoadedSeen;
 	private volatile boolean userToggledCloudPanel;
+	// EDT only: the tour opened a panel the player had collapsed, so it closes it again on leaving the step
+	private boolean tourExpandedCloudPanel;
 	private NavigationButton navButton;
 	private boolean installed;
 	private long armedAt = -1;
@@ -122,7 +124,11 @@ public class MicrobotTour
 		{
 			this.navButton = navButton;
 			installed = true;
-			cloudPanel.get().onUsed(this::cloudUsed);
+			cloudPanel.get().onUsed(() ->
+			{
+				tourExpandedCloudPanel = false; // any use of the panel keeps it open, like a header click
+				cloudUsed();
+			});
 			cloudPanel.get().onCollapseToggled(this::cloudCollapseToggled);
 			helpMenu.onShowTour(this::replay);
 		});
@@ -225,7 +231,7 @@ public class MicrobotTour
 			// a click before load finished: load() dropped it from state, so write the panel's current choice back
 			saveCloudCollapsed(cloudPanel.get().isCollapsed());
 		}
-		else if (!linked && state.isCloudPanelCollapsed())
+		else if (state.isCloudPanelCollapsed())
 		{
 			cloudPanel.get().collapse();
 		}
@@ -305,6 +311,7 @@ public class MicrobotTour
 		{
 			cloudUsed();
 		}
+		restoreCloudPanel();
 		navigation++;
 		tracker.stop();
 		if (frame != null)
@@ -374,7 +381,8 @@ public class MicrobotTour
 			}
 			if (step.isRequiresTarget() && locate(step) == null)
 			{
-				sequence.markSkipped(step);
+				restoreCloudPanel();
+					sequence.markSkipped(step);
 				MicrobotTourStep following = (forward ? sequence.next(step) : sequence.previous(step)).orElse(null);
 				if (following != null)
 				{
@@ -402,6 +410,10 @@ public class MicrobotTour
 		{
 			cloudUsed();
 		}
+		if (step != MicrobotTourStep.MICROBOT_CLOUD)
+		{
+			restoreCloudPanel();
+		}
 		current = step;
 		userPlaced = false;
 		if (countAutoShow)
@@ -428,7 +440,11 @@ public class MicrobotTour
 				break;
 			case MICROBOT_CLOUD:
 				openMicrobotPanel();
-				cloudPanel.get().expand();
+				if (cloudPanel.get().isCollapsed())
+				{
+					tourExpandedCloudPanel = true;
+					cloudPanel.get().expand();
+				}
 				break;
 			case ANTIBAN:
 			case INVENTORY_SETUPS:
@@ -583,8 +599,18 @@ public class MicrobotTour
 		}
 	}
 
+	private void restoreCloudPanel()
+	{
+		if (tourExpandedCloudPanel)
+		{
+			tourExpandedCloudPanel = false;
+			cloudPanel.get().collapse();
+		}
+	}
+
 	private void cloudCollapseToggled(boolean collapsed)
 	{
+		tourExpandedCloudPanel = false; // the player's own click wins over the tour's restore
 		userToggledCloudPanel = true;
 		saveCloudCollapsed(collapsed);
 	}

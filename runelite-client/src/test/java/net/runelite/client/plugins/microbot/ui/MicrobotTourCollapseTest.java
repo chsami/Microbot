@@ -1,6 +1,8 @@
 package net.runelite.client.plugins.microbot.ui;
 
 import java.io.IOException;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -28,6 +30,7 @@ public class MicrobotTourCollapseTest
 
 	private Path file;
 	private MicrobotCloudPanel panel;
+	private MicrobotTour tour;
 
 	private void install(boolean savedCollapsed, boolean linked) throws Exception
 	{
@@ -46,10 +49,34 @@ public class MicrobotTourCollapseTest
 		}).when(executor).execute(any(Runnable.class));
 		SwingUtilities.invokeAndWait(() -> panel = new MicrobotCloudPanel(flow));
 
-		MicrobotTour tour = new MicrobotTour(mock(ClientToolbar.class), mock(MicrobotHelpMenu.class), () -> null,
+		tour = new MicrobotTour(mock(ClientToolbar.class), mock(MicrobotHelpMenu.class), () -> null,
 			() -> panel, flow, executor, new MicrobotTourState(file));
 		tour.install(null);
 		SwingUtilities.invokeAndWait(() -> { });
+	}
+
+	private void call(String method, Class<?> type, Object arg) throws Exception
+	{
+		Method m = type == null ? MicrobotTour.class.getDeclaredMethod(method) : MicrobotTour.class.getDeclaredMethod(method, type);
+		m.setAccessible(true);
+		SwingUtilities.invokeAndWait(() ->
+		{
+			try
+			{
+				if (type == null)
+				{
+					m.invoke(tour);
+				}
+				else
+				{
+					m.invoke(tour, arg);
+				}
+			}
+			catch (ReflectiveOperationException e)
+			{
+				throw new AssertionError(e);
+			}
+		});
 	}
 
 	private boolean savedCollapsed() throws IOException
@@ -74,10 +101,92 @@ public class MicrobotTourCollapseTest
 	}
 
 	@Test
-	public void linkedUsersAreNeverRestoredCollapsed() throws Exception
+	public void linkedUsersAreRestoredCollapsedToo() throws Exception
 	{
 		install(true, true);
+		assertTrue(panel.isCollapsed());
+	}
+
+	@Test
+	public void tourPutsACollapsedPanelBackWhenItLeavesTheCloudStep() throws Exception
+	{
+		install(true, false);
+		call("prepare", MicrobotTourStep.class, MicrobotTourStep.MICROBOT_CLOUD);
 		assertFalse(panel.isCollapsed());
+		setCurrent(MicrobotTourStep.MICROBOT_CLOUD);
+		call("end", null, null);
+		assertTrue(panel.isCollapsed());
+	}
+
+	@Test
+	public void tourLeavesAnOpenPanelOpenAndRespectsAClickDuringTheStep() throws Exception
+	{
+		install(false, false);
+		call("prepare", MicrobotTourStep.class, MicrobotTourStep.MICROBOT_CLOUD);
+		setCurrent(MicrobotTourStep.MICROBOT_CLOUD);
+		call("end", null, null);
+		assertFalse(panel.isCollapsed());
+
+		install(true, false);
+		call("prepare", MicrobotTourStep.class, MicrobotTourStep.MICROBOT_CLOUD);
+		SwingUtilities.invokeAndWait(() -> MicrobotCloudPanelCollapseTest.click(panel)); // player collapses, then re-opens
+		SwingUtilities.invokeAndWait(() -> MicrobotCloudPanelCollapseTest.click(panel));
+		setCurrent(MicrobotTourStep.MICROBOT_CLOUD);
+		call("end", null, null);
+		assertFalse(panel.isCollapsed());
+	}
+
+	@Test
+	public void usingThePanelDuringTheStepKeepsItOpen() throws Exception
+	{
+		install(true, false);
+		call("prepare", MicrobotTourStep.class, MicrobotTourStep.MICROBOT_CLOUD);
+		Field f = MicrobotCloudPanel.class.getDeclaredField("alertAction");
+		f.setAccessible(true);
+		SwingUtilities.invokeAndWait(() ->
+		{
+			try
+			{
+				((javax.swing.JButton) f.get(panel)).doClick(); // "Link to Microbot account"
+			}
+			catch (IllegalAccessException e)
+			{
+				throw new AssertionError(e);
+			}
+		});
+		setCurrent(MicrobotTourStep.MICROBOT_CLOUD);
+		call("end", null, null);
+		assertFalse(panel.isCollapsed());
+	}
+
+	@Test
+	public void closingBeforeTheStepIsShownStillRestoresThePanel() throws Exception
+	{
+		install(true, false);
+		call("prepare", MicrobotTourStep.class, MicrobotTourStep.MICROBOT_CLOUD);
+		assertFalse(panel.isCollapsed());
+		call("end", null, null); // current is still null: closed inside the settle delay
+		assertTrue(panel.isCollapsed());
+	}
+
+	@Test
+	public void showingAnotherStepRestoresThePanel() throws Exception
+	{
+		install(true, false);
+		call("prepare", MicrobotTourStep.class, MicrobotTourStep.MICROBOT_CLOUD);
+		assertFalse(panel.isCollapsed());
+		// show() needs a live callout, so use the same hook it does: restore on any non-cloud step
+		call("restoreCloudPanel", null, null);
+		assertTrue(panel.isCollapsed());
+		call("restoreCloudPanel", null, null); // no-op once the flag is clear
+		assertTrue(panel.isCollapsed());
+	}
+
+	private void setCurrent(MicrobotTourStep step) throws Exception
+	{
+		Field f = MicrobotTour.class.getDeclaredField("current");
+		f.setAccessible(true);
+		f.set(tour, step);
 	}
 
 	@Test
