@@ -81,6 +81,7 @@ public class QuestScript extends Script {
     static final String DEFINED_POINT_WALK_STATUS_PREFIX = "Quest helper: walking to the step location to use ";
     static final String DEFINED_POINT_UNREACHABLE_STATUS_PREFIX = "Quest helper: can't find a route to where ";
     private static final Pattern KILL_WORD = Pattern.compile("\\bkill(?:s|ing|ed)?\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern FIGHT_WORD = Pattern.compile("\\b(?:fight|defeat)\\b", Pattern.CASE_INSENSITIVE);
     private static final Map<Integer, Long> lastMissingRequirementNotice = new HashMap<>();
 
     public static List<ItemRequirement> itemRequirements = new ArrayList<>();
@@ -161,6 +162,7 @@ public class QuestScript extends Script {
     static final String MANUAL_STEP_STATUS = "Quest helper: paused, this step is not automated. Do it yourself (see the step text in the Quest Helper panel) and I will continue.";
     static final String NPC_WAIT_STATUS = "Quest helper: waiting for the NPC for this step to appear. Move to where it spawns (see the step text in the Quest Helper panel) and I will continue.";
     private volatile Object manualStep;
+    private QuestStep meleeSafeSpotNoticeStep;
     private volatile Object definedPointWalkStep;
     private static final int UNHANDLED_OPTION_CLOSE_WAIT_MS = 1_800;
     private volatile Object unhandledOptionStep;
@@ -338,7 +340,7 @@ public class QuestScript extends Script {
                         dialogueStartedStep = null;
                     }
 
-                    if (System.currentTimeMillis() < dialogueCooldownEndsAt && !hasSafeSpotTarget(questStep)) {
+                    if (System.currentTimeMillis() < dialogueCooldownEndsAt && !usesSafeSpot(questStep)) {
                         return;
                     }
 
@@ -524,7 +526,7 @@ public class QuestScript extends Script {
         return "Quest helper: paused, this step is not automated. Do it yourself and it will continue: " + name;
     }
 
-    static WorldPoint stepWorldPoint(QuestStep step) {
+    public static WorldPoint stepWorldPoint(QuestStep step) {
         if (!(step instanceof DetailedQuestStep)) {
             return null;
         }
@@ -2039,11 +2041,16 @@ public class QuestScript extends Script {
             clearManualStepStatus(null);
         }
 
-        if (npc != null && attacksNpc(step.getText(), step.getIconItemID(), npc.getName()) && !step.getSafeSpots().isEmpty()) {
+        String npcName = npc == null || step.getSafeSpots().isEmpty() ? null : npc.getName();
+        if (npc != null && fightsWithSafeSpot(step, npcName)) {
             int attackRange = Rs2Combat.getAttackRange();
-            WorldPoint safeSpot = attackRange > 1 ? nearestSafeSpot(step.getSafeSpots(), Rs2Player.getWorldLocation()) : null;
+            WorldPoint safeSpot = safeSpotToFightFrom(step, npcName, attackRange, Rs2Player.getWorldLocation());
             if (safeSpot != null) {
-                return fightFromSafeSpot(npc, safeSpot, attackRange);
+                return fightFromSafeSpot(npc, npcName, safeSpot, attackRange);
+            }
+            if (attackRange <= 1 && meleeSafeSpotNoticeStep != step) {
+                meleeSafeSpotNoticeStep = step;
+                Microbot.log(meleeSafeSpotNotice(npcName), Level.INFO);
             }
         }
 
@@ -2128,8 +2135,54 @@ public class QuestScript extends Script {
         return iconItemId == -1 || !usesItemOn(stepText, npcName);
     }
 
-    static boolean hasSafeSpotTarget(QuestStep step) {
-        return step instanceof NpcStep && !((NpcStep) step).getSafeSpots().isEmpty() && !((NpcStep) step).getNpcs().isEmpty();
+    static boolean fightsWithSafeSpot(NpcStep step, String npcName) {
+        if (step == null || step.getSafeSpots().isEmpty() || step.getNpcs().isEmpty()) {
+            return false;
+        }
+        List<String> text = step.getText();
+        return attacksNpc(text, step.getIconItemID(), npcName)
+                || (text != null && text.stream().anyMatch(x -> x != null && FIGHT_WORD.matcher(x).find()));
+    }
+
+    static WorldPoint safeSpotToFightFrom(QuestStep step, String npcName, int attackRange, WorldPoint playerLocation) {
+        if (!(step instanceof NpcStep) || attackRange <= 1 || !fightsWithSafeSpot((NpcStep) step, npcName)) {
+            return null;
+        }
+        return nearestSafeSpot(((NpcStep) step).getSafeSpots(), playerLocation);
+    }
+
+    private boolean usesSafeSpot(QuestStep step) {
+        if (!(step instanceof NpcStep) || ((NpcStep) step).getSafeSpots().isEmpty()) {
+            return false;
+        }
+        String npcName = ((NpcStep) step).getNpcs().stream().findFirst().map(Rs2NpcModel::new).map(Rs2NpcModel::getName).orElse(null);
+        return safeSpotToFightFrom(step, npcName, Rs2Combat.getAttackRange(), Rs2Player.getWorldLocation()) != null;
+    }
+
+    static String meleeSafeSpotNotice(String npcName) {
+        return "Quest helper: " + safeSpotTargetName(npcName) + " can be safespotted, but only with Ranged or Magic. Equip a ranged weapon or set an autocast spell to use the safe spot.";
+    }
+
+    static String safeSpotWalkStatus(String npcName) {
+        return "Quest helper: moving to safe spot to fight " + safeSpotTargetName(npcName);
+    }
+
+    static String safeSpotWaitStatus(String npcName) {
+        return "Quest helper: fighting " + safeSpotTargetName(npcName) + " from safe spot (waiting for it to come in range)";
+    }
+
+    static String safeSpotFightStatus(String npcName) {
+        return "Quest helper: fighting " + safeSpotTargetName(npcName) + " from safe spot";
+    }
+
+    private static String safeSpotTargetName(String npcName) {
+        return npcName == null || npcName.isBlank() ? "the target" : npcName;
+    }
+
+    private static void setStatusIfChanged(String status) {
+        if (!status.equals(Microbot.status)) {
+            Microbot.status = status;
+        }
     }
 
     static WorldPoint nearestSafeSpot(List<WorldPoint> safeSpots, WorldPoint playerLocation) {
@@ -2143,9 +2196,10 @@ public class QuestScript extends Script {
                 .orElse(null);
     }
 
-    private boolean fightFromSafeSpot(Rs2NpcModel npc, WorldPoint safeSpot, int attackRange) {
+    private boolean fightFromSafeSpot(Rs2NpcModel npc, String npcName, WorldPoint safeSpot, int attackRange) {
         WorldPoint playerLocation = Rs2Player.getWorldLocation();
         if (!safeSpot.equals(playerLocation)) {
+            setStatusIfChanged(safeSpotWalkStatus(npcName));
             if (playerLocation.distanceTo2D(safeSpot) > SAFE_SPOT_CANVAS_WALK_DISTANCE || !Rs2Walker.walkFastCanvas(safeSpot)) {
                 Rs2Walker.walkTo(safeSpot, 0);
             }
@@ -2155,9 +2209,17 @@ public class QuestScript extends Script {
             return false;
         }
         Rs2Walker.clearWalkingRoute("quest-helper:npc-step-safe-spot");
+        if (Rs2Combat.inCombat()) {
+            setStatusIfChanged(safeSpotFightStatus(npcName));
+            return true;
+        }
         WorldArea npcArea = npc.getWorldArea();
-        if (!Rs2Combat.inCombat() && npcArea != null && npcArea.distanceTo2D(playerLocation) <= attackRange
-                && npc.hasLineOfSight() && !npc.click("Attack")) {
+        if (npcArea == null || npcArea.distanceTo2D(playerLocation) > attackRange || !npc.hasLineOfSight()) {
+            setStatusIfChanged(safeSpotWaitStatus(npcName));
+            return true;
+        }
+        setStatusIfChanged(safeSpotFightStatus(npcName));
+        if (!npc.click("Attack")) {
             npc.click("Fight");
         }
         return true;

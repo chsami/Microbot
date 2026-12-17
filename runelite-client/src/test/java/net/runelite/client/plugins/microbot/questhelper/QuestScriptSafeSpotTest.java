@@ -19,6 +19,8 @@ import static org.mockito.Mockito.mock;
 public class QuestScriptSafeSpotTest
 {
 	private static final int BLACK_DEMON = 4979;
+	private static final String BLACK_DEMON_NAME = "Black demon";
+	private static final int RANGED_RANGE = 7;
 	private static final WorldPoint GLOUGH_TILE = new WorldPoint(2491, 9864, 0);
 	private static final WorldPoint SAFE_SPOT = new WorldPoint(2492, 9865, 0);
 
@@ -59,10 +61,41 @@ public class QuestScriptSafeSpotTest
 	public void safeSpotTargetNeedsTheSpawnedNpc()
 	{
 		NpcStep killDemon = killBlackDemonStep();
-		assertFalse(QuestScript.hasSafeSpotTarget(killDemon));
+		assertFalse(QuestScript.fightsWithSafeSpot(killDemon, BLACK_DEMON_NAME));
+		assertNull(QuestScript.safeSpotToFightFrom(killDemon, BLACK_DEMON_NAME, RANGED_RANGE, GLOUGH_TILE));
 
 		killDemon.getNpcs().add(mock(NPC.class));
-		assertTrue(QuestScript.hasSafeSpotTarget(killDemon));
+		assertTrue(QuestScript.fightsWithSafeSpot(killDemon, BLACK_DEMON_NAME));
+		assertEquals(SAFE_SPOT, QuestScript.safeSpotToFightFrom(killDemon, BLACK_DEMON_NAME, RANGED_RANGE, GLOUGH_TILE));
+	}
+
+	@Test
+	public void meleeDoesNotUseTheSafeSpot()
+	{
+		NpcStep killDemon = killBlackDemonStep();
+		killDemon.getNpcs().add(mock(NPC.class));
+
+		assertTrue(QuestScript.fightsWithSafeSpot(killDemon, BLACK_DEMON_NAME));
+		assertNull(QuestScript.safeSpotToFightFrom(killDemon, BLACK_DEMON_NAME, 1, GLOUGH_TILE));
+		assertEquals("Quest helper: Black demon can be safespotted, but only with Ranged or Magic. Equip a ranged weapon or set an autocast spell to use the safe spot.",
+			QuestScript.meleeSafeSpotNotice(BLACK_DEMON_NAME));
+	}
+
+	@Test
+	public void fightAndDefeatStepsUseTheSafeSpot()
+	{
+		WorldPoint dadSafeSpot = new WorldPoint(2897, 3619, 0);
+		NpcStep fightDad = new NpcStep(mock(QuestHelper.class), 1, new WorldPoint(2913, 3617, 0), "Fight Dad until he gives up. You can safe spot him from the gate you entered through.");
+		fightDad.addSafeSpots(dadSafeSpot);
+		fightDad.getNpcs().add(mock(NPC.class));
+
+		WorldPoint barrelchestSafeSpot = new WorldPoint(3806, 2844, 0);
+		NpcStep defeatBarrelchest = new NpcStep(mock(QuestHelper.class), 2, new WorldPoint(3815, 2844, 0), "Defeat the barrelchest. You can safespot it from the door if you leave and re-enter the instance.");
+		defeatBarrelchest.addSafeSpots(barrelchestSafeSpot);
+		defeatBarrelchest.getNpcs().add(mock(NPC.class));
+
+		assertEquals(dadSafeSpot, QuestScript.safeSpotToFightFrom(fightDad, "Dad", RANGED_RANGE, new WorldPoint(2910, 3617, 0)));
+		assertEquals(barrelchestSafeSpot, QuestScript.safeSpotToFightFrom(defeatBarrelchest, "Barrelchest", RANGED_RANGE, new WorldPoint(3812, 2844, 0)));
 	}
 
 	@Test
@@ -70,10 +103,24 @@ public class QuestScriptSafeSpotTest
 	{
 		NpcStep talk = new NpcStep(mock(QuestHelper.class), BLACK_DEMON, GLOUGH_TILE, "Talk to Glough.");
 		talk.getNpcs().add(mock(NPC.class));
+		NpcStep talkWithSafeSpot = new NpcStep(mock(QuestHelper.class), BLACK_DEMON, GLOUGH_TILE, "Talk to Glough.");
+		talkWithSafeSpot.addSafeSpots(SAFE_SPOT);
+		talkWithSafeSpot.getNpcs().add(mock(NPC.class));
 
-		assertFalse(QuestScript.hasSafeSpotTarget(talk));
-		assertFalse(QuestScript.hasSafeSpotTarget(new DetailedQuestStep(mock(QuestHelper.class), "Read the scroll.")));
-		assertFalse(QuestScript.hasSafeSpotTarget(null));
+		assertFalse(QuestScript.fightsWithSafeSpot(talk, "Glough"));
+		assertFalse(QuestScript.fightsWithSafeSpot(talkWithSafeSpot, "Glough"));
+		assertFalse(QuestScript.fightsWithSafeSpot(null, "Glough"));
+		assertNull(QuestScript.safeSpotToFightFrom(talkWithSafeSpot, "Glough", RANGED_RANGE, GLOUGH_TILE));
+		assertNull(QuestScript.safeSpotToFightFrom(new DetailedQuestStep(mock(QuestHelper.class), "Read the scroll."), null, RANGED_RANGE, GLOUGH_TILE));
+		assertNull(QuestScript.safeSpotToFightFrom(null, null, RANGED_RANGE, GLOUGH_TILE));
+	}
+
+	@Test
+	public void safeSpotStatusesNameTheTarget()
+	{
+		assertEquals("Quest helper: moving to safe spot to fight Black demon", QuestScript.safeSpotWalkStatus(BLACK_DEMON_NAME));
+		assertEquals("Quest helper: fighting Black demon from safe spot (waiting for it to come in range)", QuestScript.safeSpotWaitStatus(BLACK_DEMON_NAME));
+		assertEquals("Quest helper: fighting the target from safe spot", QuestScript.safeSpotFightStatus(null));
 	}
 
 	@Test
