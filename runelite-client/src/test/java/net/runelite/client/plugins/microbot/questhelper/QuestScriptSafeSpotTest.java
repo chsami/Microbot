@@ -77,7 +77,7 @@ public class QuestScriptSafeSpotTest
 
 		assertTrue(QuestScript.fightsWithSafeSpot(killDemon, BLACK_DEMON_NAME));
 		assertNull(QuestScript.safeSpotToFightFrom(killDemon, BLACK_DEMON_NAME, 1, GLOUGH_TILE));
-		assertEquals("Quest helper: Black demon can be safespotted, but only with Ranged or Magic. Equip a ranged weapon or set an autocast spell to use the safe spot.",
+		assertEquals("Quest helper: fighting Black demon in melee. It can be safespotted with Ranged or Magic: equip a ranged weapon or set an autocast spell and I will use the safe spot.",
 			QuestScript.meleeSafeSpotNotice(BLACK_DEMON_NAME));
 	}
 
@@ -119,8 +119,61 @@ public class QuestScriptSafeSpotTest
 	public void safeSpotStatusesNameTheTarget()
 	{
 		assertEquals("Quest helper: moving to safe spot to fight Black demon", QuestScript.safeSpotWalkStatus(BLACK_DEMON_NAME));
-		assertEquals("Quest helper: fighting Black demon from safe spot (waiting for it to come in range)", QuestScript.safeSpotWaitStatus(BLACK_DEMON_NAME));
+		assertEquals("Quest helper: on the safe spot, waiting for Black demon to come in range", QuestScript.safeSpotWaitStatus(BLACK_DEMON_NAME));
 		assertEquals("Quest helper: fighting the target from safe spot", QuestScript.safeSpotFightStatus(null));
+		assertEquals("Quest helper: waiting at the safe spot, but Dad is not coming. Start the fight yourself (talk to or attack Dad), then I will fight from the safe spot.",
+			QuestScript.safeSpotNotComingStatus("Dad"));
+		assertEquals("Quest helper: can't reach the safe spot for Barrelchest, fighting it normally. Move to the safe spot shown on the map yourself if you want to safespot it.",
+			QuestScript.safeSpotUnreachableNotice("Barrelchest"));
+	}
+
+	@Test
+	public void walkToSafeSpotGivesUpAfterRepeatedNoProgress()
+	{
+		QuestScript.SafeSpotProgress progress = new QuestScript.SafeSpotProgress();
+		Object step = new Object();
+
+		assertFalse(progress.walkStalled(step, 10));
+		assertFalse(progress.walkStalled(step, 10));
+		assertFalse(progress.walkStalled(step, 11));
+		assertTrue(progress.walkStalled(step, 10));
+	}
+
+	@Test
+	public void walkProgressResetsTheStallCount()
+	{
+		QuestScript.SafeSpotProgress progress = new QuestScript.SafeSpotProgress();
+		Object step = new Object();
+
+		assertFalse(progress.walkStalled(step, 10));
+		assertFalse(progress.walkStalled(step, 10));
+		assertFalse(progress.walkStalled(step, 10));
+		assertFalse(progress.walkStalled(step, 6));
+		assertFalse(progress.walkStalled(step, 0));
+		assertFalse(progress.walkStalled(step, 3));
+		assertFalse(progress.walkStalled(step, 2));
+		assertFalse(progress.walkStalled(new Object(), 10));
+		assertFalse(progress.walkStalled(step, 10));
+	}
+
+	@Test
+	public void waitingOnTheSafeSpotReportsNotComingAfterTenSeconds()
+	{
+		QuestScript.SafeSpotProgress progress = new QuestScript.SafeSpotProgress();
+		Object step = new Object();
+
+		assertFalse(progress.notComing(step, 1_000));
+		assertFalse(progress.notComing(step, 10_999));
+		assertTrue(progress.notComing(step, 11_000));
+
+		progress.stopWaiting();
+		assertFalse(progress.notComing(step, 12_000));
+
+		assertFalse(progress.walkStalled(step, 0));
+		assertTrue(progress.notComing(step, 22_000));
+
+		assertFalse(progress.walkStalled(step, 1));
+		assertFalse(progress.notComing(step, 23_000));
 	}
 
 	@Test
