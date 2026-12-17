@@ -83,7 +83,7 @@ public final class Rs2CharacterSummary {
         return sum;
     }
 
-    /** Total combat tasks. Task totals as of 2026-12; the game does not expose them. */
+    /** Total combat tasks: the sum of the hardcoded per-tier totals as of 2026-12 (see CombatAchievementTier); too low after Jagex adds tasks. */
     public static int getCombatTaskTotal() {
         int sum = 0;
         for (CombatAchievementTier tier : CombatAchievementTier.values()) {
@@ -354,7 +354,7 @@ public final class Rs2CharacterSummary {
                 .target(""), row.bounds);
         Global.sleepUntil(() -> isTimePlayedRevealed() || Rs2Dialogue.hasQuestion(REVEAL_PROMPT), 2000);
         if (!isTimePlayedRevealed() && Rs2Dialogue.hasQuestion(REVEAL_PROMPT)) {
-            Rs2Dialogue.clickOption(dontAskAgain ? REVEAL_OPTION_DONT_ASK : REVEAL_OPTION_YES, false);
+            Rs2Dialogue.clickOption(dontAskAgain ? REVEAL_OPTION_DONT_ASK : REVEAL_OPTION_YES, !dontAskAgain);
         }
         return Global.sleepUntil(Rs2CharacterSummary::isTimePlayedRevealed, 3000);
     }

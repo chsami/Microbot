@@ -401,6 +401,8 @@ public class Rs2CharacterSummaryTest {
             dialogue.when(() -> Rs2Dialogue.clickOption(anyString(), org.mockito.ArgumentMatchers.anyBoolean()))
                     .thenAnswer(i -> {
                         assertEquals(dontAskAgain ? "Yes and don't ask me again" : "Yes", i.getArgument(0));
+                        // Plain "Yes" must be an exact match, or the longer "don't ask again" option could be clicked.
+                        assertEquals(!dontAskAgain, i.getArgument(1));
                         fx.prompt.set(false);
                         fx.revealed.set(true);
                         return true;
