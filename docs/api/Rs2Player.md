@@ -75,10 +75,10 @@ The antifire, divine, goading and moonlight getters (`hasAntiFireActive`, `hasSu
 - **Returns**: `boolean` - True if the player is in a multi-combat area.
 
 ### `getTicksSinceLastCombatHit`
-- **Returns**: `int` - Game ticks (not wall time) since the last combat hitsplat, `Integer.MAX_VALUE` if none seen yet.
+- **Returns**: `int` - Game ticks (not wall time) since the last hitsplat taken by the player (one of yours, not poison/venom/disease/heal from others), `Integer.MAX_VALUE` if none seen yet.
 
 ### `isUnderAttack`
-- **Returns**: `boolean` - True if an alive, attackable NPC targets you (`Rs2NpcModel.isAttackingPlayer()`) or the last combat hit was within 8 game ticks. Unlike `isInCombat()` (10 s wall clock after a hitsplat), it sees NPCs that target you without hitting.
+- **Returns**: `boolean` - True if an alive, attackable NPC targets you (`Rs2NpcModel.isAttackingPlayer()`) or the player took a hitsplat within the last 8 game ticks (one of yours, not poison/venom/disease/heal from others; hits you deal do not count). Unlike `isInCombat()` (10 s wall clock after a hitsplat), it sees NPCs that target you without hitting.
 
 ### `isInPoh`
 - **Returns**: `boolean` - True if the player is currently inside a Player Owned House (POH).

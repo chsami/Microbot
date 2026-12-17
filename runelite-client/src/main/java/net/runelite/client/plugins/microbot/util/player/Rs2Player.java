@@ -1048,7 +1048,8 @@ public class Rs2Player {
     }
 
     /**
-     * Game ticks (0.6 s each, not wall-clock time) since the last combat hitsplat on or from the player.
+     * Game ticks (0.6 s each, not wall-clock time) since the last hitsplat taken by the player (one of the player's own hitsplat types; not hits dealt to
+     * others, nor poison, venom, disease or heal splats).
      *
      * @return the tick count, or {@link Integer#MAX_VALUE} if no hit has been seen yet
      */
@@ -1067,8 +1068,8 @@ public class Rs2Player {
     }
 
     /**
-     * True when an alive, attackable NPC is targeting the player, or a combat hit happened within the last
-     * 8 game ticks (RuneLite idle notifier's window). Measured in game ticks, unlike {@link #isInCombat()},
+     * True when an alive, attackable NPC is targeting the player, or the player took a hitsplat within the last
+     * 8 game ticks (RuneLite idle notifier's window and rule: hits dealt, poison, venom, disease and heal splats do not count). Measured in game ticks, unlike {@link #isInCombat()},
      * which is a 10 second wall-clock window after a hitsplat and ignores NPCs that target you without hitting.
      */
     public static boolean isUnderAttack() {

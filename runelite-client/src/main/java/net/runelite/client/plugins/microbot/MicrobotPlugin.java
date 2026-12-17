@@ -798,6 +798,10 @@ public class MicrobotPlugin extends Plugin
 			if (!event.getHitsplat().isOthers())
 			{
 				Rs2Player.updateCombatTime();
+			}
+			// Tick stamp only for hitsplats taken by the player, like IdleNotifierPlugin
+			if (event.getHitsplat().isMine())
+			{
 				Rs2Player.recordCombatTick(Microbot.getClient().getTickCount());
 			}
 		}
@@ -808,7 +812,6 @@ public class MicrobotPlugin extends Plugin
 			if (event.getHitsplat().isMine())
 			{
 				Rs2Player.updateCombatTime();
-				Rs2Player.recordCombatTick(Microbot.getClient().getTickCount());
 			}
 		}
 
@@ -818,7 +821,6 @@ public class MicrobotPlugin extends Plugin
 			if (event.getHitsplat().isMine())
 			{
 				Rs2Player.updateCombatTime();
-				Rs2Player.recordCombatTick(Microbot.getClient().getTickCount());
 			}
 		}
 	}
