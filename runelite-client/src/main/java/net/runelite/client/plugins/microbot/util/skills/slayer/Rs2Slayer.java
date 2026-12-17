@@ -57,6 +57,67 @@ public class Rs2Slayer {
         return Microbot.getVarbitPlayerValue(VarPlayerID.SLAYER_COUNT);
     }
 
+    private static final int BOSS_TASK_TARGET = 98;
+    private static final int MASTER_KRYSTILIA = 7;
+    private static final int MASTER_MORTIMER = 10;
+
+    /**
+     * Slayer reward points, from varbit SLAYER_POINTS, through the var cache.
+     * While logged out or hopping the value may be 0 or stale; check Microbot.isLoggedIn() if that matters.
+     */
+    public static int getPoints() {
+        return Microbot.getVarbitValue(VarbitID.SLAYER_POINTS);
+    }
+
+    /**
+     * Raw current Slayer master value, from varbit SLAYER_MASTER, through the var cache.
+     * While logged out or hopping the value may be 0 or stale; check Microbot.isLoggedIn() if that matters.
+     */
+    public static int getMasterId() {
+        return Microbot.getVarbitValue(VarbitID.SLAYER_MASTER);
+    }
+
+    /**
+     * Tasks completed in a row for the current master (RuneLite SlayerPlugin rule):
+     * Krystilia (7) uses varbit SLAYER_WILDERNESS_TASKS_COMPLETED, Mortimer (10) uses varp
+     * SLAYER_MORTIMER_TASKS_COMPLETED, otherwise varbit SLAYER_TASKS_COMPLETED.
+     * Reads through the var cache. While logged out or hopping the value may be 0 or stale; check Microbot.isLoggedIn() if that matters.
+     */
+    public static int getTaskStreak() {
+        switch (getMasterId()) {
+            case MASTER_KRYSTILIA:
+                return Microbot.getVarbitValue(VarbitID.SLAYER_WILDERNESS_TASKS_COMPLETED);
+            case MASTER_MORTIMER:
+                return Microbot.getVarbitPlayerValue(VarPlayerID.SLAYER_MORTIMER_TASKS_COMPLETED);
+            default:
+                return Microbot.getVarbitValue(VarbitID.SLAYER_TASKS_COMPLETED);
+        }
+    }
+
+    /**
+     * Kill count the current task started with, from varp SLAYER_COUNT_ORIGINAL, through the var cache.
+     * While logged out or hopping the value may be 0 or stale; check Microbot.isLoggedIn() if that matters.
+     */
+    public static int getOriginalTaskSize() {
+        return Microbot.getVarbitPlayerValue(VarPlayerID.SLAYER_COUNT_ORIGINAL);
+    }
+
+    /**
+     * True when varp SLAYER_TARGET is 98 (boss task), read through the var cache.
+     * While logged out or hopping the value may be 0 or stale; check Microbot.isLoggedIn() if that matters.
+     */
+    public static boolean isBossTask() {
+        return Microbot.getVarbitPlayerValue(VarPlayerID.SLAYER_TARGET) == BOSS_TASK_TARGET;
+    }
+
+    /**
+     * Boss sublist id from varbit SLAYER_TARGET_BOSSID while on a boss task, else 0.
+     * Reads through the var cache. While logged out or hopping the value may be 0 or stale; check Microbot.isLoggedIn() if that matters.
+     */
+    public static int getBossTaskId() {
+        return isBossTask() ? Microbot.getVarbitValue(VarbitID.SLAYER_TARGET_BOSSID) : 0;
+    }
+
     /**
      * Retrieves the name of the player's current Slayer task creature.
      *
@@ -73,9 +134,9 @@ public class Rs2Slayer {
         {
             var bossRows = Microbot.getDBRowsByValue(
                     DBTableID.SlayerTaskSublist.ID,
-                    DBTableID.SlayerTaskSublist.COL_SUBTABLE_ID,
+                    DBTableID.SlayerTaskSublist.COL_TASK_SUBTABLE_ID,
                     0,
-                    taskId);
+                    getBossTaskId());
 
             if (bossRows.isEmpty())
             {

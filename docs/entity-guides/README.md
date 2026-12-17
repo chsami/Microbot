@@ -11,9 +11,11 @@ Each guide lists known pitfalls when working with one specific game entity type.
 | Items (inventory, bank, ground, equipment, shops) | [items.md](items.md) | Any code calling `Rs2Inventory`, `Rs2Bank`, `Rs2Equipment`, `Rs2GroundItem`, `Rs2Shop`, or `Rs2DepositBox` interaction helpers, or any helper that takes a list of item names and applies a single action to all of them |
 | Movement (walker, minimap, pathing) | [movement.md](movement.md) | Any code calling or modifying `Rs2Walker`, `Rs2MiniMap`, shortest-path marker handling, or minimap/canvas walk-click logic |
 | Objects (game, wall, ground and decorative objects) | [objects.md](objects.md) | Any code calling `Rs2TileObjectModel.click`, `Microbot.getRs2TileObjectCache().query().interact(...)`, or migrating calls off `Rs2GameObject` |
-| NPCs, players and ground items on screen | [npcs.md](npcs.md) | Any code sending a click to an NPC, player or ground item through `Microbot.doInvoke`, or modifying `Rs2NpcModel.click`, `Rs2Npc.interact`, `Rs2Player` player actions or `Rs2TileItemModel.click` |
+| NPCs, players and ground items on screen | [npcs.md](npcs.md) | Any code sending a click to an NPC, player or ground item through `Microbot.doInvoke`, or modifying `Rs2NpcModel.click`, `Rs2Npc.interact`, `Rs2Player` player actions or `Rs2TileItemModel.click`, or reading poison, venom and potion status through the `Rs2Player` status getters |
 | Death (graves, Death's Office, recovery) | [death.md](death.md) | Any code calling or modifying `Rs2Death`, `DeathRecoveryEvent`, `DeathEvent`, or handling graves, retrieval fees, and post-death item recovery |
 | Worlds (selection, ping, hopping) | [worlds.md](worlds.md) | Any code measuring world latency, testing world reachability, selecting worlds based on network availability, or reading the local player while logging in or hopping |
+
+Grand Exchange offers are read once on the client thread; a null array means busy: [items gotcha 30](items.md#30-read-grand-exchange-offers-once-on-the-client-thread-and-treat-an-unreadable-array-as-busy).
 
 Equip with the verb the item exposes (`Equip` on the cattleprod): [items gotcha 25](items.md#25-equip-an-item-with-the-verb-it-actually-exposes).
 
@@ -47,9 +49,17 @@ A door beside a refused edge owns it for one claim window, then the edge is lear
 
 A clicked home teleport needs its cast animation before the landing wait: [movement gotcha 36](movement.md#36-a-clicked-home-teleport-is-not-a-cast-that-started).
 
-A can't-reach recovery walk that ends within 2 tiles of the object still sends the click: [movement gotcha 37](movement.md#37-a-cant-reach-recovery-walk-that-ends-beside-the-object-still-clicks-it).
+A can't-reach recovery walk that cannot arrive beside the object still sends the click: [movement gotcha 37](movement.md#37-a-cant-reach-recovery-walk-that-cannot-arrive-still-clicks-the-object).
 
 A path tile read off the client thread can lose its WorldView: [movement gotcha 38](movement.md#38-a-tile-held-off-the-client-thread-can-lose-its-worldview).
+
+Minimap fallbacks compare target and player in the same coordinate space in instances: [movement gotcha 39](movement.md#39-put-the-minimap-fallback-target-in-the-same-space-as-the-player-before-comparing-them).
+
+Poison and potion status comes from the var cache, not the event-fed Rs2Player statics: [npcs gotcha 2](npcs.md#2-read-poison-and-potion-status-from-the-var-cache-not-the-event-fed-statics).
+
+A can't-reach flag from before a logout, world hop or lost connection is cleared: [movement gotcha 40](movement.md#40-clear-the-cant-reach-flag-when-the-session-ends).
+
+A can't-reach starts a recovery only for the target that was clicked when the game refused it: [movement gotcha 41](movement.md#41-a-cant-reach-belongs-to-the-target-the-game-refused).
 
 ## Format
 

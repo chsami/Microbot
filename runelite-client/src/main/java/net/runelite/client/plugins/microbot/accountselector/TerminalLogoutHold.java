@@ -30,7 +30,9 @@ public class TerminalLogoutHold {
 
     @Subscribe
     public void onAutoLoginSuppressionRequest(AutoLoginSuppressionRequest event) {
-        if (event.isRenewal()) {
+        if (event.isRelease()) {
+            suppression.clear();
+        } else if (event.isRenewal()) {
             suppression.renew();
         } else if (event.isLoggedOut()) {
             suppression.holdLoggedOut(LoginManager.getGameState());

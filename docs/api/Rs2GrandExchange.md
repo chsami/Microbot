@@ -77,7 +77,7 @@ The `Rs2GrandExchange` class provides methods for interacting with the Grand Exc
 
 ### `getAvailableSlots`
 - **Signature**: `public static GrandExchangeSlots[] getAvailableSlots()`
-- **Description**: Retrieves all currently available Grand Exchange slots.
+- **Description**: Retrieves all currently available Grand Exchange slots. Right after login or a world hop the offers are not loaded yet and no slot is reported; retry shortly instead of treating that as "no free slot".
 
 ### `getAvailableSlotsCount`
 - **Signature**: `public static int getAvailableSlotsCount()`
@@ -197,7 +197,7 @@ The `Rs2GrandExchange` class provides methods for interacting with the Grand Exc
 
 ### `isSlotAvailable`
 - **Signature**: `public static boolean isSlotAvailable(GrandExchangeSlots slot)`
-- **Description**: Checks if a specified Grand Exchange slot is available for a new offer.
+- **Description**: Checks if a specified Grand Exchange slot is available for a new offer. Right after login or a world hop the offers are not loaded yet and no slot is reported free; retry shortly instead of treating that as "no free slot".
 
 ### `openExchange`
 - **Signature**: `public static boolean openExchange()`

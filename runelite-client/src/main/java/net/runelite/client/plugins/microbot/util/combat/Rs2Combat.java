@@ -109,9 +109,7 @@ public class Rs2Combat {
      * @return boolean, whether the action succeeded
      */
     public static boolean setSpecState(boolean state, int specialAttackEnergyRequired) {
-        int currentSpecEnergy = Microbot.getClientThread().runOnClientThreadOptional(
-                () -> Microbot.getClient().getVarpValue(VarPlayer.SPECIAL_ATTACK_PERCENT)
-        ).orElse(0);
+        int currentSpecEnergy = getSpecEnergy();
         Rectangle specBounds = Microbot.getClientThread().runOnClientThreadOptional(() -> {
             Widget widget = Microbot.getClient().getWidget(10485795);
             if (widget == null || widget.isHidden()) return null;
@@ -150,7 +148,8 @@ public class Rs2Combat {
     }
 
     /**
-     * Checks the state of the spec widget
+     * Checks the state of the spec widget (sprite 1608 on the minimap spec orb).
+     * Prefer {@link #isSpecEnabled()}, which reads the spec flag varp from the cache.
      *
      * @return boolean, whether the spec is enabled
      */
@@ -254,5 +253,39 @@ public class Rs2Combat {
         if (weaponStyleStructs == null || attackStyleVarbit < 0 || attackStyleVarbit >= weaponStyleStructs.length) return null;
         StructComposition attackStylesStruct = Microbot.getStructComposition(weaponStyleStructs[attackStyleVarbit]);
         return attackStylesStruct == null ? null : attackStylesStruct.getStringValue(ParamID.ATTACK_STYLE_NAME);
+    }
+
+    /**
+     * Selected attack style index, from {@code VarPlayerID.COM_MODE}. Index 4 (staff casting) becomes 5 while
+     * defensive casting is on ({@code VarbitID.AUTOCAST_DEFMODE}), as in RuneLite's attack styles plugin.
+     * Reads through the var cache. While logged out or hopping the value may be 0 or stale; check Microbot.isLoggedIn() if that matters.
+     */
+    public static int getAttackStyleIndex() {
+        int index = Microbot.getVarbitPlayerValue(VarPlayerID.COM_MODE);
+        return index == 4 ? index + Microbot.getVarbitValue(VarbitID.AUTOCAST_DEFMODE) : index;
+    }
+
+    /**
+     * Equipped weapon category, from {@code VarbitID.COMBAT_WEAPON_CATEGORY}, through the var cache.
+     * While logged out or hopping the value may be 0 or stale; check Microbot.isLoggedIn() if that matters.
+     */
+    public static int getWeaponCategory() {
+        return Microbot.getVarbitValue(VarbitID.COMBAT_WEAPON_CATEGORY);
+    }
+
+    /**
+     * Whether the special attack is toggled on, from {@code VarPlayerID.SA_ATTACK} (301), through the var cache.
+     * While logged out or hopping the value may be 0 or stale; check Microbot.isLoggedIn() if that matters.
+     */
+    public static boolean isSpecEnabled() {
+        return Microbot.getVarbitPlayerValue(VarPlayerID.SA_ATTACK) == 1;
+    }
+
+    /**
+     * Reads varp {@code OPTION_NODEF}; 0 = on, 1 = off, through the var cache.
+     * While logged out or hopping the value may be 0 or stale; check Microbot.isLoggedIn() if that matters.
+     */
+    public static boolean isAutoRetaliateOn() {
+        return Microbot.getVarbitPlayerValue(VarPlayerID.OPTION_NODEF) == 0;
     }
 }

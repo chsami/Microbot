@@ -5994,8 +5994,9 @@ public class Rs2Walker {
 
         WorldPoint pathStart = path.get(0);
         WorldPoint pathEnd = path.get(path.size() - 1);
-        boolean routeChanged = routeState.routeProgressTarget == null
-                || !routeState.routeProgressTarget.equals(target)
+        WorldPoint progressTarget = routeState.routeProgressTarget;
+        boolean routeChanged = progressTarget == null
+                || !progressTarget.equals(target)
                 || routeState.routeProgressPathSize != path.size()
                 || !Objects.equals(routeState.routeProgressPathStart, pathStart)
                 || !Objects.equals(routeState.routeProgressPathEnd, pathEnd)
@@ -6040,8 +6041,9 @@ public class Rs2Walker {
 
         WorldPoint pathStart = path.get(0);
         WorldPoint pathEnd = path.get(path.size() - 1);
-        boolean routeChanged = routeState.routeProgressTarget == null
-                || !routeState.routeProgressTarget.equals(target)
+        WorldPoint progressTarget = routeState.routeProgressTarget;
+        boolean routeChanged = progressTarget == null
+                || !progressTarget.equals(target)
                 || routeState.routeProgressPathSize != path.size()
                 || !Objects.equals(routeState.routeProgressPathStart, pathStart)
                 || !Objects.equals(routeState.routeProgressPathEnd, pathEnd)

@@ -95,7 +95,8 @@ public final class LoginFinisher {
         LoginManager.clickPlayNow(client, token);
     }
 
-    private static boolean scriptLoopRunning() {
+    // Also asked by LoginManager.loginUntilReady before its own welcome click.
+    static boolean scriptLoopRunning() {
         for (Map<String, Object> script : ScriptHeartbeatRegistry.getAllHealth().values()) {
             Object stalledMs = script.get("stalledMs");
             if (stalledMs instanceof Number && ((Number) stalledMs).longValue() < LOOP_FRESH_MS) {

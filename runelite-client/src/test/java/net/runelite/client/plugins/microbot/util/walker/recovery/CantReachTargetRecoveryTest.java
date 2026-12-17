@@ -2,11 +2,15 @@ package net.runelite.client.plugins.microbot.util.walker.recovery;
 
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import net.runelite.api.MenuAction;
 import net.runelite.api.Scene;
 import net.runelite.api.WorldView;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.plugins.microbot.Microbot;
+import net.runelite.client.plugins.microbot.ScriptPauseController;
 import org.junit.Test;
+import org.mockito.MockedStatic;
+import org.mockito.Mockito;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -52,12 +56,207 @@ public class CantReachTargetRecoveryTest
 	}
 
 	@Test
-	public void onlyAKnownDistanceInsideTheRangeCountsAsBesideTheTarget()
+	public void aCantReachBelongsToTheTargetClickedLast()
 	{
-		assertTrue(CantReachTargetRecovery.withinRange(0, 2));
-		assertTrue(CantReachTargetRecovery.withinRange(2, 2));
-		assertFalse(CantReachTargetRecovery.withinRange(3, 2));
-		assertFalse(CantReachTargetRecovery.withinRange(-1, 2));
+		CantReachTargetRecovery.Target ladder = CantReachTargetRecovery.objectTarget(41305, new WorldPoint(3135, 2840, 0));
+		CantReachTargetRecovery.Target fishingSpot = CantReachTargetRecovery.npcTarget(1234);
+		boolean savedCantReach = Microbot.cantReachTarget;
+		int savedRetries = Microbot.cantReachTargetRetries;
+		try
+		{
+			CantReachTargetRecovery.reset();
+			CantReachTargetRecovery.clicking(fishingSpot);
+			CantReachTargetRecovery.menuClicked(MenuAction.NPC_FIRST_OPTION, 1234);
+			CantReachTargetRecovery.cantReach();
+
+			assertTrue(Microbot.cantReachTarget);
+			assertTrue(CantReachTargetRecovery.appliesTo(fishingSpot));
+			assertFalse(CantReachTargetRecovery.appliesTo(ladder));
+			assertFalse(Microbot.cantReachTarget);
+			assertFalse(CantReachTargetRecovery.appliesTo(fishingSpot));
+		}
+		finally
+		{
+			CantReachTargetRecovery.reset();
+			Microbot.cantReachTarget = savedCantReach;
+			Microbot.cantReachTargetRetries = savedRetries;
+		}
+	}
+
+	@Test
+	public void walkAndInterfaceClicksKeepTheTargetButOtherWorldClicksReplaceIt()
+	{
+		CantReachTargetRecovery.Target ladder = CantReachTargetRecovery.objectTarget(41305, new WorldPoint(3135, 2840, 0));
+		boolean savedCantReach = Microbot.cantReachTarget;
+		int savedRetries = Microbot.cantReachTargetRetries;
+		try
+		{
+			CantReachTargetRecovery.reset();
+			CantReachTargetRecovery.clicking(ladder);
+			CantReachTargetRecovery.menuClicked(MenuAction.GAME_OBJECT_FIRST_OPTION, 41305);
+			CantReachTargetRecovery.menuClicked(MenuAction.WALK, 0);
+			CantReachTargetRecovery.menuClicked(MenuAction.CC_OP, 41305);
+			CantReachTargetRecovery.menuClicked(null, 41305);
+			CantReachTargetRecovery.cantReach();
+			assertTrue(CantReachTargetRecovery.appliesTo(ladder));
+
+			CantReachTargetRecovery.reset();
+			CantReachTargetRecovery.clicking(ladder);
+			CantReachTargetRecovery.menuClicked(MenuAction.GAME_OBJECT_FIRST_OPTION, 41305);
+			CantReachTargetRecovery.menuClicked(MenuAction.GROUND_ITEM_THIRD_OPTION, 995);
+			CantReachTargetRecovery.cantReach();
+			assertTrue(Microbot.cantReachTarget);
+			assertFalse(CantReachTargetRecovery.appliesTo(ladder));
+		}
+		finally
+		{
+			CantReachTargetRecovery.reset();
+			Microbot.cantReachTarget = savedCantReach;
+			Microbot.cantReachTargetRetries = savedRetries;
+		}
+	}
+
+	@Test
+	public void aSecondCantReachDuringARecoveryKeepsTheFirstTarget()
+	{
+		CantReachTargetRecovery.Target ladder = CantReachTargetRecovery.objectTarget(41305, new WorldPoint(3135, 2840, 0));
+		CantReachTargetRecovery.Target door = CantReachTargetRecovery.objectTarget(1530, new WorldPoint(3137, 2837, 0));
+		boolean savedCantReach = Microbot.cantReachTarget;
+		int savedRetries = Microbot.cantReachTargetRetries;
+		try
+		{
+			CantReachTargetRecovery.reset();
+			CantReachTargetRecovery.clicking(ladder);
+			CantReachTargetRecovery.menuClicked(MenuAction.GAME_OBJECT_FIRST_OPTION, 41305);
+			CantReachTargetRecovery.cantReach();
+			CantReachTargetRecovery.clicking(door);
+			CantReachTargetRecovery.menuClicked(MenuAction.GAME_OBJECT_FIRST_OPTION, 1530);
+			CantReachTargetRecovery.cantReach();
+
+			assertTrue(CantReachTargetRecovery.appliesTo(ladder));
+		}
+		finally
+		{
+			CantReachTargetRecovery.reset();
+			Microbot.cantReachTarget = savedCantReach;
+			Microbot.cantReachTargetRetries = savedRetries;
+		}
+	}
+
+	@Test
+	public void resetForgetsTheClickedTarget()
+	{
+		CantReachTargetRecovery.Target ladder = CantReachTargetRecovery.objectTarget(41305, new WorldPoint(3135, 2840, 0));
+		boolean savedCantReach = Microbot.cantReachTarget;
+		int savedRetries = Microbot.cantReachTargetRetries;
+		try
+		{
+			CantReachTargetRecovery.reset();
+			CantReachTargetRecovery.clicking(ladder);
+			CantReachTargetRecovery.menuClicked(MenuAction.GAME_OBJECT_FIRST_OPTION, 41305);
+			CantReachTargetRecovery.reset();
+			CantReachTargetRecovery.cantReach();
+
+			assertTrue(Microbot.cantReachTarget);
+			assertFalse(CantReachTargetRecovery.appliesTo(ladder));
+		}
+		finally
+		{
+			CantReachTargetRecovery.reset();
+			Microbot.cantReachTarget = savedCantReach;
+			Microbot.cantReachTargetRetries = savedRetries;
+		}
+	}
+
+	@Test
+	public void aClickOnAnotherTargetDropsAScriptClickThatNeverWentOut()
+	{
+		CantReachTargetRecovery.Target ladder = CantReachTargetRecovery.objectTarget(41305, new WorldPoint(3135, 2840, 0));
+		boolean savedCantReach = Microbot.cantReachTarget;
+		int savedRetries = Microbot.cantReachTargetRetries;
+		try
+		{
+			CantReachTargetRecovery.reset();
+			CantReachTargetRecovery.clicking(ladder);
+			CantReachTargetRecovery.menuClicked(MenuAction.GAME_OBJECT_FIRST_OPTION, 1530);
+			CantReachTargetRecovery.cantReach();
+
+			assertTrue(Microbot.cantReachTarget);
+			assertFalse(CantReachTargetRecovery.appliesTo(ladder));
+
+			CantReachTargetRecovery.reset();
+			CantReachTargetRecovery.clicking(ladder);
+			CantReachTargetRecovery.menuClicked(MenuAction.NPC_FIRST_OPTION, 41305);
+			CantReachTargetRecovery.menuClicked(MenuAction.GAME_OBJECT_FIRST_OPTION, 41305);
+			CantReachTargetRecovery.cantReach();
+
+			assertFalse(CantReachTargetRecovery.appliesTo(ladder));
+		}
+		finally
+		{
+			CantReachTargetRecovery.reset();
+			Microbot.cantReachTarget = savedCantReach;
+			Microbot.cantReachTargetRetries = savedRetries;
+		}
+	}
+
+	@Test
+	public void aClickWhilePausedRecordsNoTarget()
+	{
+		CantReachTargetRecovery.Target ladder = CantReachTargetRecovery.objectTarget(41305, new WorldPoint(3135, 2840, 0));
+		boolean savedCantReach = Microbot.cantReachTarget;
+		int savedRetries = Microbot.cantReachTargetRetries;
+		try (MockedStatic<ScriptPauseController> pause = Mockito.mockStatic(ScriptPauseController.class))
+		{
+			CantReachTargetRecovery.reset();
+			pause.when(ScriptPauseController::isPaused).thenReturn(true);
+			CantReachTargetRecovery.clicking(ladder);
+			pause.when(ScriptPauseController::isPaused).thenReturn(false);
+			CantReachTargetRecovery.menuClicked(MenuAction.GAME_OBJECT_FIRST_OPTION, 41305);
+			CantReachTargetRecovery.cantReach();
+
+			assertTrue(Microbot.cantReachTarget);
+			assertFalse(CantReachTargetRecovery.appliesTo(ladder));
+		}
+		finally
+		{
+			CantReachTargetRecovery.reset();
+			Microbot.cantReachTarget = savedCantReach;
+			Microbot.cantReachTargetRetries = savedRetries;
+		}
+	}
+
+	@Test
+	public void aWalkIsCancelledWhenTheScriptStopsPausesOrLogsOut()
+	{
+		boolean savedPause = Microbot.pauseAllScripts.get();
+		try (MockedStatic<ScriptPauseController> pause = Mockito.mockStatic(ScriptPauseController.class);
+			MockedStatic<Microbot> microbot = Mockito.mockStatic(Microbot.class))
+		{
+			Microbot.pauseAllScripts.set(false);
+			microbot.when(Microbot::isLoggedIn).thenReturn(true);
+			assertFalse(CantReachTargetRecovery.walkCancelled());
+
+			Thread.currentThread().interrupt();
+			assertTrue(CantReachTargetRecovery.walkCancelled());
+			assertTrue(Thread.interrupted());
+
+			pause.when(ScriptPauseController::isPaused).thenReturn(true);
+			assertTrue(CantReachTargetRecovery.walkCancelled());
+			pause.when(ScriptPauseController::isPaused).thenReturn(false);
+
+			Microbot.pauseAllScripts.set(true);
+			assertTrue(CantReachTargetRecovery.walkCancelled());
+			Microbot.pauseAllScripts.set(false);
+
+			microbot.when(Microbot::isLoggedIn).thenReturn(false);
+			assertTrue(CantReachTargetRecovery.walkCancelled());
+		}
+		finally
+		{
+			Thread.interrupted();
+			Microbot.pauseAllScripts.set(savedPause);
+		}
 	}
 
 	@Test

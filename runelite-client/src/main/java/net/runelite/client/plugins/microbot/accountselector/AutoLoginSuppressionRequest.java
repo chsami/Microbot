@@ -8,7 +8,7 @@ package net.runelite.client.plugins.microbot.accountselector;
 public final class AutoLoginSuppressionRequest {
     public static final long PENDING_LOGOUT_MILLIS = 15_000L;
 
-    private enum Kind { REQUEST, RENEWAL, LOGGED_OUT }
+    private enum Kind { REQUEST, RENEWAL, LOGGED_OUT, RELEASE }
 
     private final Kind kind;
 
@@ -26,6 +26,15 @@ public final class AutoLoginSuppressionRequest {
 
     public static AutoLoginSuppressionRequest loggedOut() {
         return new AutoLoginSuppressionRequest(Kind.LOGGED_OUT);
+    }
+
+    /** Lifts a hold a login wait posted, when that wait ended without a login. */
+    public static AutoLoginSuppressionRequest release() {
+        return new AutoLoginSuppressionRequest(Kind.RELEASE);
+    }
+
+    public boolean isRelease() {
+        return kind == Kind.RELEASE;
     }
 
     public boolean isRenewal() {

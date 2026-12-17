@@ -21,7 +21,21 @@ The `Rs2Player` class is responsible for managing the player's state and interac
 - **Returns**: `boolean` - True if any antivenom effect is active, including effects from items like the serpentine helm.
 
 ### `hasAntiPoisonActive`
-- **Returns**: `boolean` - True if any antipoison effect is active.
+- **Returns**: `boolean` - Event-derived: true while poisoned or venomed (not immunity). Prefer `isPoisoned() || isVenomed()` or `hasPoisonImmunity()`.
+
+### `isPoisoned`
+- **Returns**: `boolean` - True while poisoned (not venomed). Reads `VarPlayerID.POISON` through the var cache: `0 < value < 1_000_000`. While logged out or hopping the value may be 0 or stale; check `Microbot.isLoggedIn()` if that matters.
+
+### `isVenomed`
+- **Returns**: `boolean` - True while venomed (`VarPlayerID.POISON >= 1_000_000`). Reads through the var cache. While logged out or hopping the value may be 0 or stale; check `Microbot.isLoggedIn()` if that matters.
+
+### `hasPoisonImmunity`
+- **Returns**: `boolean` - True while antipoison or antivenom immunity runs (`VarPlayerID.POISON < 0`). Reads through the var cache. While logged out or hopping the value may be 0 or stale; check `Microbot.isLoggedIn()` if that matters.
+
+### `hasStaminaBuffActive`
+- **Returns**: `boolean` - `VarbitID.STAMINA_DURATION > 0`. Use `hasStaminaActive()` for the active flag.
+
+The antifire, divine, goading and moonlight getters (`hasAntiFireActive`, `hasSuperAntiFireActive`, `hasDivineRangedActive`, `hasDivineBastionActive`, `hasDivineCombatActive`, `hasDivineMagicActive`, `hasGoadingActive`, `hasMoonlightActive`) and `hasAntiVenomActive` read their varbit or varp through the var cache, so they are correct after login or a hop without waiting for a change event.
 
 ### `handlePotionTimers`
 - **Parameters**:
@@ -59,6 +73,12 @@ The `Rs2Player` class is responsible for managing the player's state and interac
 
 ### `isInMulti`
 - **Returns**: `boolean` - True if the player is in a multi-combat area.
+
+### `getTicksSinceLastCombatHit`
+- **Returns**: `int` - Game ticks (not wall time) since the last hitsplat taken by the player (one of yours, not poison/venom/disease/heal from others), `Integer.MAX_VALUE` if none seen yet.
+
+### `isUnderAttack`
+- **Returns**: `boolean` - True if an alive, attackable NPC targets you (`Rs2NpcModel.isAttackingPlayer()`) or the player took a hitsplat within the last 8 game ticks (one of yours, not poison/venom/disease/heal from others; hits you deal do not count). Unlike `isInCombat()` (10 s wall clock after a hitsplat), it sees NPCs that target you without hitting.
 
 ### `isInPoh`
 - **Returns**: `boolean` - True if the player is currently inside a Player Owned House (POH).

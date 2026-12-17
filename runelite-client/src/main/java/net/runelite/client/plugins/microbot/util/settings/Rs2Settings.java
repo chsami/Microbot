@@ -460,6 +460,15 @@ public class Rs2Settings
 	}
 
 	/**
+	 * Whether Deposit-all honours inventory slot locks ('ignore inventory locks' off), whether or not the lock
+	 * menu option is shown.
+	 */
+	public static boolean areBankSlotLocksHonoured()
+	{
+		return Microbot.getVarbitValue(VarbitID.BANK_SIDE_SLOT_IGNOREINVLOCKS) == 0;
+	}
+
+	/**
 	 * Enables bank slot locking if it's currently disabled.
 	 * If bank is open, it will navigate to the bank settings,
 	 * and enable the slot locking feature.

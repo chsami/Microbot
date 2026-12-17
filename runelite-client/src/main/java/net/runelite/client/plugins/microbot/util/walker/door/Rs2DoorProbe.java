@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -97,7 +98,7 @@ public final class Rs2DoorProbe {
         if (!isObjectExecutorTransport(transport)) {
             return false;
         }
-        if (routeSteps == null || !isDoorLikeCatalogTransport(transport)) {
+        if (routeSteps == null || isTollTransport(transport) || !isDoorLikeCatalogTransport(transport)) {
             return true;
         }
         // Live collision deliberately treats openable doors as walkable. Search can therefore
@@ -113,6 +114,11 @@ public final class Rs2DoorProbe {
             }
         }
         return false;
+    }
+
+    static boolean isTollTransport(Rs2TransportEdge transport) {
+        String action = transport.getAction();
+        return action != null && action.trim().toLowerCase(Locale.ROOT).startsWith("pay-toll");
     }
 
 	public static boolean isDoorLikeCatalogTransport(Rs2TransportEdge transport) {
