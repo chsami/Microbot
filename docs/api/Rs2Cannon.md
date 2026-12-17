@@ -13,7 +13,7 @@ The `Rs2Cannon` class provides utility methods for interacting with the Dwarf Mu
 
 ### `refill`
 - **Signature**: `public static boolean refill(int cannonRefillAmount)`
-- **Description**: Reloads your own cannon when the loaded ammo is at or below `cannonRefillAmount`. Needs at least 15 cannonballs in the inventory. Clicks Fire, then returns true only if the ammo count rises within 3 seconds (or on one re-check right after), and clicks Fire again to start the cannon. Returns false if there are too few cannonballs, the ammo is above the threshold, no owned cannon is nearby, or the load was not seen (the reload is not confirmed and a line is logged).
+- **Description**: Reloads your own cannon when the loaded ammo is at or below `cannonRefillAmount`. Needs at least 15 cannonballs in the inventory. Clicks Fire, waits for any walk to the cannon to end, then returns true only if the ammo count rises within 3 seconds (or on one re-check right after), and clicks Fire again to start the cannon. Scripts stay paused while it waits. Returns false if there are too few cannonballs, the ammo is above the threshold, no owned cannon is nearby, the Fire click did not go through (it returns at once, without the 3-second wait), or the load was not seen (the reload is not confirmed and a line is logged).
 
 ### `repair`
 - **Signature**: `public static boolean repair()`

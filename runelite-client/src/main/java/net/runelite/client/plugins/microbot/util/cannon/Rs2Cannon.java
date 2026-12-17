@@ -52,21 +52,24 @@ public class Rs2Cannon {
         if (!isOwnedCannon(cannon)) return false;
         // Release only a pause this call took; a user's or another script's pause must survive.
         boolean acquired = Microbot.pauseAllScripts.compareAndSet(false, true);
-        boolean loaded;
+        boolean loaded = false;
         boolean clicked;
         try {
             clicked = cannon.click("Fire");
-            Rs2Player.waitForWalking();
-            // The first Fire loads the balls; the second Fire starts the cannon, so wait until the load shows in the ammo varp.
-            loaded = sleepUntil(() -> getAmmo() > ammoBefore, 3000);
-            // The varp can land just after the timeout; look once more before giving up.
-            loaded = loaded || getAmmo() > ammoBefore;
-            if (loaded) cannon.click("Fire");
+            if (clicked) {
+                Rs2Player.waitForWalking();
+                // The first Fire loads the balls; the second Fire starts the cannon, so wait until the load shows in the ammo varp.
+                loaded = sleepUntil(() -> getAmmo() > ammoBefore, 3000);
+                // The varp can land just after the timeout; look once more before giving up.
+                loaded = loaded || getAmmo() > ammoBefore;
+                if (loaded) cannon.click("Fire");
+            }
         } finally {
             if (acquired) Microbot.pauseAllScripts.compareAndSet(true, false);
         }
-        if (!loaded && !clicked) log.info("Cannon reload skipped: the Fire click on the cannon did not go through. refill() tries again the next time the script calls it.");
-        else if (!loaded) log.info("Cannon reload not confirmed: the ammo count did not go up within 3 seconds of clicking Fire (lag, a missed click or something in the way). If the balls loaded late the cannon fires them; otherwise refill() tries again the next time the script calls it.");
+        // click() already warns why it failed; keep this quiet so a script retrying every loop does not repeat it.
+        if (!clicked) log.debug("Cannon not reloaded: could not click Fire on the cannon. The script will try again on its next cannon check.");
+        else if (!loaded) log.info("Cannon reload not confirmed: the cannonball count did not go up within 3s of reaching the cannon and clicking Fire (lag or something in the way). If the balls did not load, the script tries again on its next cannon check.");
         return loaded;
     }
 
