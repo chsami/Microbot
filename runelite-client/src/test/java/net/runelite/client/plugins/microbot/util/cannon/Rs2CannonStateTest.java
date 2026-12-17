@@ -156,6 +156,18 @@ public class Rs2CannonStateTest {
     }
 
     @Test
+    public void refillReturnsFalseWhenAmmoNeverRises() {
+        ownCannonAtCenter();
+        varp(VarPlayerID.ROCKTHROWER, 0);
+        microbot.when(Microbot::getClient).thenReturn(mock(net.runelite.api.Client.class));
+        try (MockedStatic<Rs2Player> player = Mockito.mockStatic(Rs2Player.class)) {
+            assertFalse(Rs2Cannon.refill(15));
+        }
+        verify(cannon, times(1)).click("Fire");
+        assertFalse(Microbot.pauseAllScripts.get());
+    }
+
+    @Test
     public void positionReturnedEvenWhenNotPlaced() {
         varp(VarPlayerID.DROPCANNON, 0);
         varp(VarPlayerID.OWNEDMCANNON, coordOf(3200, 3200, 0));

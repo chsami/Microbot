@@ -5,6 +5,9 @@ import lombok.RequiredArgsConstructor;
 import net.runelite.api.*;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.plugins.microbot.Microbot;
+import net.runelite.client.plugins.microbot.util.diary.DiaryRegion;
+import net.runelite.client.plugins.microbot.util.diary.DiaryTier;
+import net.runelite.client.plugins.microbot.util.diary.Rs2Diary;
 import net.runelite.client.plugins.microbot.util.equipment.Rs2Equipment;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 
@@ -127,7 +130,7 @@ public enum DepositBoxLocation {
             case GEM_MINE:
                 if (!isMember()) return false;
                 if (hasLineOfSight) return true;
-                return isMember() && Microbot.getVarbitValue(Varbits.DIARY_KARAMJA_MEDIUM) == 1;
+                return isMember() && Rs2Diary.isComplete(DiaryRegion.KARAMJA, DiaryTier.MEDIUM);
             case LEGENDS_GUILD:
                 if (!isMember()) return false;
                 if (hasLineOfSight) return true;

@@ -138,4 +138,22 @@ public class Rs2InventorySetupSlotLockTest {
         assertFalse(Rs2InventorySetup.lockedSlotsNoticeIsNew(java.util.Arrays.asList(98, 99)));
         assertTrue(Rs2InventorySetup.lockedSlotsNoticeIsNew(java.util.Collections.singletonList(98)));
     }
+
+    @Test
+    public void lockedSlotsNoticeComesBackAfterLocksWereClearedAndSetAgain() {
+        java.util.List<Integer> locked = java.util.Arrays.asList(0, 1, 2);
+        assertTrue(Rs2InventorySetup.lockedSlotsNoticeIsNew(locked));
+        Rs2InventorySetup.resetLockedSlotsNotices();
+        assertTrue(Rs2InventorySetup.lockedSlotsNoticeIsNew(locked));
+    }
+
+    @Test
+    public void unlockFailureWarningIsLoggedOnlyWhenTheSetChanges() {
+        Rs2InventorySetup.resetLockedSlotsNotices();
+        assertTrue(Rs2InventorySetup.unlockFailureWarningIsNew(java.util.Arrays.asList(0, 1)));
+        assertFalse(Rs2InventorySetup.unlockFailureWarningIsNew(java.util.Arrays.asList(0, 1)));
+        assertTrue(Rs2InventorySetup.unlockFailureWarningIsNew(java.util.Arrays.asList(0, 1, 2)));
+        // the INFO notice remembers its own set
+        assertTrue(Rs2InventorySetup.lockedSlotsNoticeIsNew(java.util.Arrays.asList(0, 1, 2)));
+    }
 }

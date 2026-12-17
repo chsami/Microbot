@@ -414,11 +414,16 @@ public class Rs2InventorySetup {
 		}
 
         boolean setupHasLocks = hasLockedItems(inventorySetup);
+        List<Integer> locked = Rs2Bank.findLockedSlots();
+        if (locked.isEmpty()) {
+            resetLockedSlotsNotices();
+        }
         if (!releaseBankSlotLocks(setupHasLocks)) {
-            logSetup(Level.WARN, "could not unlock your locked inventory slots, so their items stay in your inventory. "
-                    + "If the setup does not load, unlock them in the bank (menu button > Locks) and start again");
+            if (unlockFailureWarningIsNew(locked)) {
+                logSetup(Level.WARN, "could not unlock your locked inventory slots, so their items stay in your inventory. "
+                        + "If the setup does not load, unlock them in the bank (menu button > Locks) and start again");
+            }
         } else if (lockedSlotsStayThroughDeposit(setupHasLocks)) {
-            List<Integer> locked = Rs2Bank.findLockedSlots();
             if (lockedSlotsNoticeIsNew(locked)) {
                 logSetup(Level.INFO, "some of your inventory slots are locked in the bank, so their items stay in your inventory. "
                         + "To bank them, unlock the slots in the bank (menu button > Locks)");
@@ -1429,6 +1434,7 @@ public class Rs2InventorySetup {
     }
 
     private static volatile List<Integer> lastNoticedLockedSlots = Collections.emptyList();
+    private static volatile List<Integer> lastWarnedLockedSlots = Collections.emptyList();
 
     /** True (and remembers the set) when the locked slots differ from the last set the player was told about. */
     static boolean lockedSlotsNoticeIsNew(List<Integer> locked) {
@@ -1437,6 +1443,21 @@ public class Rs2InventorySetup {
         }
         lastNoticedLockedSlots = new ArrayList<>(locked);
         return true;
+    }
+
+    /** Same as {@link #lockedSlotsNoticeIsNew} for the "could not unlock" warning, with its own remembered set. */
+    static boolean unlockFailureWarningIsNew(List<Integer> locked) {
+        if (locked.equals(lastWarnedLockedSlots)) {
+            return false;
+        }
+        lastWarnedLockedSlots = new ArrayList<>(locked);
+        return true;
+    }
+
+    /** Forgets both remembered sets, so the notices return once locks are set again. */
+    static void resetLockedSlotsNotices() {
+        lastNoticedLockedSlots = Collections.emptyList();
+        lastWarnedLockedSlots = Collections.emptyList();
     }
 
     private static boolean hasLockedItems(InventorySetup setup) {

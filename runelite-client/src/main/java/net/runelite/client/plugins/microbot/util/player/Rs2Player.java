@@ -58,12 +58,6 @@ import static net.runelite.client.plugins.microbot.util.Global.*;
 
 public class Rs2Player {
     static int VENOM_VALUE_CUTOFF = -38;
-    private static int antiFireTime = -1;
-    private static int superAntiFireTime = -1;
-    private static int divineRangedTime = -1;
-    private static int divineBastionTime = -1;
-    private static int divineCombatTime = -1;
-    private static int divineMagicTime = -1;
     public static int antiVenomTime = -1;
     public static int staminaBuffTime = -1;
     public static int antiPoisonTime = -1;
@@ -73,6 +67,10 @@ public class Rs2Player {
     public static Instant lastAnimationTime = null;
     private static final long COMBAT_TIMEOUT_MS = 10000;
     private static volatile long lastCombatTime = 0;
+    /** Idle-notifier window: the slowest monster attack speed in game ticks. */
+    private static final int UNDER_ATTACK_TICKS = 8;
+    /** Client tick of the last combat hitsplat; MIN_VALUE = never. */
+    private static volatile int lastCombatTick = Integer.MIN_VALUE;
     @Getter
     public static int lastAnimationID = AnimationID.IDLE;
 
@@ -192,21 +190,6 @@ public class Rs2Player {
     private static final Map<Integer, Long> playerDetectionTimes = new ConcurrentHashMap<>();
 
     public static void handlePotionTimers(VarbitChanged event) {
-        if (event.getVarbitId() == Varbits.ANTIFIRE) {
-            antiFireTime = event.getValue();
-        }
-        if (event.getVarbitId() == Varbits.SUPER_ANTIFIRE) {
-            superAntiFireTime = event.getValue();
-        }
-        if (event.getVarbitId() == Varbits.DIVINE_RANGING) {
-            divineRangedTime = event.getValue();
-        }
-        if (event.getVarbitId() == Varbits.DIVINE_BASTION) {
-            divineBastionTime = event.getValue();
-        }
-        if (event.getVarbitId() == Varbits.DIVINE_SUPER_COMBAT) {
-            divineCombatTime = event.getValue();
-        }
         if (event.getVarbitId() == Varbits.STAMINA_EFFECT) {
             staminaBuffTime = event.getValue();
         }
@@ -215,9 +198,6 @@ public class Rs2Player {
         }
         if (event.getVarbitId() == Varbits.MOONLIGHT_POTION) {
             moonlightTime = event.getValue();
-        }
-        if (event.getVarbitId() == Varbits.DIVINE_MAGIC) {
-            divineMagicTime = event.getValue();
         }
         if (event.getVarpId() == VarPlayer.POISON) {
             if (event.getValue() >= VENOM_VALUE_CUTOFF) {
@@ -1031,6 +1011,52 @@ public class Rs2Player {
      */
     public static boolean isInCombat() {
         return System.currentTimeMillis() - lastCombatTime < COMBAT_TIMEOUT_MS;
+    }
+
+    /**
+     * Stamps the client tick of a combat hitsplat. Call on the client thread (the hitsplat handler)
+     * next to {@link #updateCombatTime()}; it needs no client-thread hop.
+     *
+     * @param tickCount {@code client.getTickCount()} at the hit
+     */
+    public static void recordCombatTick(int tickCount) {
+        lastCombatTick = tickCount;
+    }
+
+    /**
+     * Game ticks (0.6 s each, not wall-clock time) since the last hitsplat taken by the player (one of the player's own hitsplat types; not hits dealt to
+     * others, nor poison, venom, disease or heal splats).
+     *
+     * @return the tick count, or {@link Integer#MAX_VALUE} if no hit has been seen yet
+     */
+    public static int getTicksSinceLastCombatHit() {
+        int last = lastCombatTick;
+        if (last == Integer.MIN_VALUE) {
+            return Integer.MAX_VALUE;
+        }
+        return Microbot.getClientThread().runOnClientThreadOptional(() -> ticksSince(last, Microbot.getClient().getTickCount())).orElse(Integer.MAX_VALUE);
+    }
+
+    /** A negative delta means the tick counter reset (relog), so the stamp is stale. */
+    private static int ticksSince(int last, int now) {
+        int delta = now - last;
+        return delta < 0 ? Integer.MAX_VALUE : delta;
+    }
+
+    /**
+     * True when an alive, attackable NPC is targeting the player, or the player took a hitsplat within the last
+     * 8 game ticks (RuneLite idle notifier's window and rule: hits dealt, poison, venom, disease and heal splats do not count). Measured in game ticks, unlike {@link #isInCombat()},
+     * which is a 10 second wall-clock window after a hitsplat and ignores NPCs that target you without hitting.
+     */
+    public static boolean isUnderAttack() {
+        // One client-thread hop for the tick read and every NPC check.
+        return Microbot.getClientThread().runOnClientThreadOptional(() -> {
+            int last = lastCombatTick;
+            if (last != Integer.MIN_VALUE && ticksSince(last, Microbot.getClient().getTickCount()) <= UNDER_ATTACK_TICKS) {
+                return true;
+            }
+            return Microbot.getRs2NpcCache().getStream().anyMatch(n -> n.isAttackingPlayer());
+        }).orElse(false);
     }
 
     /**
