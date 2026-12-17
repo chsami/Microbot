@@ -146,6 +146,7 @@ public class Rs2CannonStateTest {
     @Test
     public void refillSuccessClicksFireTwiceAndReleasesPause() {
         ownCannonAtCenter();
+        when(cannon.click("Fire")).thenReturn(true);
         microbot.when(() -> Microbot.getVarbitPlayerValue(VarPlayerID.ROCKTHROWER)).thenReturn(0, 20);
         microbot.when(Microbot::getClient).thenReturn(mock(net.runelite.api.Client.class));
         try (MockedStatic<Rs2Player> player = Mockito.mockStatic(Rs2Player.class)) {
@@ -159,6 +160,7 @@ public class Rs2CannonStateTest {
     @Test
     public void refillReturnsFalseWhenAmmoNeverRises() {
         ownCannonAtCenter();
+        when(cannon.click("Fire")).thenReturn(true);
         varp(VarPlayerID.ROCKTHROWER, 0);
         microbot.when(Microbot::getClient).thenReturn(mock(net.runelite.api.Client.class));
         try (MockedStatic<Rs2Player> player = Mockito.mockStatic(Rs2Player.class)) {
@@ -169,8 +171,23 @@ public class Rs2CannonStateTest {
     }
 
     @Test
+    public void refillReturnsAtOnceWhenFireClickFails() {
+        ownCannonAtCenter();
+        varp(VarPlayerID.ROCKTHROWER, 0);
+        when(cannon.click("Fire")).thenReturn(false);
+        try (MockedStatic<Rs2Player> player = Mockito.mockStatic(Rs2Player.class)) {
+            Microbot.pauseAllScripts.set(false);
+            assertFalse(Rs2Cannon.refill(15));
+            player.verify(Rs2Player::waitForWalking, never());
+        }
+        verify(cannon, times(1)).click("Fire");
+        assertFalse(Microbot.pauseAllScripts.get());
+    }
+
+    @Test
     public void refillAcceptsAmmoThatRisesJustAfterTheTimeout() {
         ownCannonAtCenter();
+        when(cannon.click("Fire")).thenReturn(true);
         java.util.concurrent.atomic.AtomicInteger ammo = new java.util.concurrent.atomic.AtomicInteger(0);
         microbot.when(() -> Microbot.getVarbitPlayerValue(VarPlayerID.ROCKTHROWER)).thenAnswer(i -> ammo.get());
         microbot.when(Microbot::getClient).thenReturn(mock(net.runelite.api.Client.class));
