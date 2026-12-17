@@ -1021,7 +1021,7 @@ public class Rs2GrandExchange {
         long now = System.currentTimeMillis();
         if (!read.isPresent() && now - lastReadFailureLogMs > READ_FAILURE_LOG_INTERVAL_MS) {
             lastReadFailureLogMs = now;
-            log.warn("Could not read Grand Exchange offers yet; treating slots as busy");
+            log.warn("Grand Exchange offers are not loaded yet; waiting before using any Grand Exchange slot");
         }
         return read;
     }
@@ -1956,7 +1956,7 @@ public class Rs2GrandExchange {
      * Returns details of cancelled offers for potential restoration.
      * <p>
      * Only offers confirmed in a CANCELLED_* state are returned and collected (per slot); offers that complete
-     * or are not confirmed are logged and left in their slot (a finished one is collected but not returned).
+     * or are not confirmed are logged and left in their slot, except that a finished (BOUGHT/SOLD) one is collected but not returned.
      * This method no longer collects the player's other finished offers, so callers that relied on that
      * should call {@link #collectAll} themselves.
      *
@@ -2035,7 +2035,7 @@ public class Rs2GrandExchange {
                 }
                 refreshQuantities(cancelled, slot);
                 cancelledOfferDetails.add(cancelled);
-                collectCancelled(slot, collectToBank);
+                collectCancelled(slot, collectToBank, "cancelled");
             }
             if (!unconfirmed.isEmpty()) {
                 // One last read: a slow server may have cancelled them after the wait timed out
@@ -2047,11 +2047,11 @@ public class Rs2GrandExchange {
                     if (nowCancelled) {
                         refreshQuantities(cancelled, slot);
                         cancelledOfferDetails.add(cancelled);
-                        collectCancelled(slot, collectToBank);
+                        collectCancelled(slot, collectToBank, "cancelled");
                     } else if (lateStates.map(states -> slot.ordinal() < states.length
                             && states[slot.ordinal()] != null && isFinishedState(states[slot.ordinal()].state)).orElse(false)) {
-                        log.info("Grand Exchange offer in slot {} finished before it could be cancelled; collected the items instead", slot);
-                        collectCancelled(slot, collectToBank);
+                        log.info("Grand Exchange offer in slot {} finished before it could be cancelled; collecting the items instead", slot);
+                        collectCancelled(slot, collectToBank, "finished");
                     } else {
                         log.warn("Grand Exchange offer in slot {} did not cancel in time and was left as it is; check that slot and abort or collect it by hand if needed", slot);
                     }
@@ -2074,9 +2074,9 @@ public class Rs2GrandExchange {
         details.put("remainingQuantity", offer.totalQuantity - offer.quantitySold);
     }
 
-    private static void collectCancelled(GrandExchangeSlots slot, boolean collectToBank) {
+    private static void collectCancelled(GrandExchangeSlots slot, boolean collectToBank, String outcome) {
         if (!collectOffer(slot, collectToBank)) {
-            log.warn("Could not collect the cancelled Grand Exchange offer in slot {}; its gp or items are still waiting there, collect them by hand from the Grand Exchange", slot);
+            log.warn("Could not collect the {} Grand Exchange offer in slot {}; its gp or items are still waiting there, collect them by hand from the Grand Exchange", outcome, slot);
             if (isOfferScreenOpen()) {
                 backToOverview();
             }
