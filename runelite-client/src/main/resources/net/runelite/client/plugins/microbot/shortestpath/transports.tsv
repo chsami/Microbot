@@ -4603,6 +4603,14 @@
 2876 2952 0	2880 2952 0	Climb over;Broken cart;2216								2
 2876 2951 0	2880 2952 0	Climb over;Broken cart;2216								2
 2877 2950 0	2880 2952 0	Climb over;Broken cart;2216								2
+2782 3088 0	2782 3088 1	Climb-up;Ladder;16683								2	
+2782 3088 1	2782 3088 0	Climb-down;Ladder;16679								2	
+2783 3087 0	2783 3087 1	Climb-up;Ladder;16683								2	
+2783 3087 1	2783 3087 0	Climb-down;Ladder;16679								2	
+2782 3086 0	2782 3086 1	Climb-up;Ladder;16683								2	
+2782 3086 1	2782 3086 0	Climb-down;Ladder;16679								2	
+2781 3087 0	2781 3087 1	Climb-up;Ladder;16683								2	
+2781 3087 1	2781 3087 0	Climb-down;Ladder;16679								2	
 2777 3214 0	2834 2951 0	Pay-fare;Travel cart;2230			200 Coins			116>14		5
 2778 3214 0	2834 2951 0	Pay-fare;Travel cart;2230			200 Coins			116>14		5
 2776 3213 0	2834 2951 0	Pay-fare;Travel cart;2230			200 Coins			116>14		5
