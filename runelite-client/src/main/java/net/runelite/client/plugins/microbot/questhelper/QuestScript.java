@@ -666,7 +666,7 @@ public class QuestScript extends Script {
 		}
 
 		boolean targetsEntity = questStep instanceof NpcStep || questStep instanceof ObjectStep || questStep instanceof DigStep;
-		WorldPoint stepPoint = stepWorldPoint(questStep);
+		WorldPoint stepPoint = groundPickupPoint(questStep, Rs2Player.getWorldLocation());
 		ItemRequirement groundPickup = stepGroundPickup(targetsEntity, stepPoint,
 				questStep.getRequirements(), missing, this::isOnGroundNear);
 
@@ -685,8 +685,17 @@ public class QuestScript extends Script {
 			return attemptToAcquireRequirementItem(questStep, nonTradable);
 		}
 
-		return acquireMissingTradableItems(missing, stepGroundPickup(targetsEntity, stepPoint,
-				questStep.getRequirements(), missing, (itemRequirement, point) -> true));
+		return acquireMissingTradableItems(missing, respawnPickup(targetsEntity, questStep, missing));
+	}
+
+	static ItemRequirement respawnPickup(boolean targetsEntity, DetailedQuestStep step,List<ItemRequirement> missing) {
+		return stepGroundPickup(targetsEntity, stepWorldPoint(step), step.getRequirements(), missing,
+				(itemRequirement, point) -> true);
+	}
+
+	static WorldPoint groundPickupPoint(QuestStep step, WorldPoint playerLocation) {
+		WorldPoint stepPoint = stepWorldPoint(step);
+		return stepPoint == null && step instanceof ItemStep ? playerLocation : stepPoint;
 	}
 
 	static ItemRequirement stepGroundPickup(boolean targetsEntity, WorldPoint stepPoint,
