@@ -110,6 +110,23 @@ public class Rs2NpcModel extends Rs2ActorModel implements IEntity
     }
 
     /**
+     * True when this NPC is attacking the local player: it targets the player, is alive (not dead, health
+     * ratio not 0), has an "Attack" action and a combat level of at least 1 (keeps random-event NPCs out).
+     * Runs as one client-thread read.
+     */
+    public boolean isAttackingPlayer() {
+        return Microbot.getClientThread().runOnClientThreadOptional(() -> {
+            if (npc.getInteracting() != Microbot.getClient().getLocalPlayer() || npc.isDead()
+                    || npc.getHealthRatio() == 0 || npc.getCombatLevel() < 1) {
+                return false;
+            }
+            NPCComposition comp = npc.getTransformedComposition();
+            return comp != null && comp.getActions() != null
+                    && Arrays.stream(comp.getActions()).anyMatch("Attack"::equalsIgnoreCase);
+        }).orElse(false);
+    }
+
+    /**
      * Checks if this NPC is currently moving.
      *
      * @return true if moving, false if idle
@@ -204,7 +221,8 @@ public class Rs2NpcModel extends Rs2ActorModel implements IEntity
         Microbot.status = action + " " + npcName;
         try {
             if (CantReachTargetRecovery.shouldStart(
-                    Microbot.isCantReachTargetDetectionEnabled, Microbot.cantReachTarget)) {
+                    Microbot.isCantReachTargetDetectionEnabled, Microbot.cantReachTarget)
+                    && CantReachTargetRecovery.appliesTo(CantReachTargetRecovery.npcTarget(getIndex()))) {
                 if (!hasLineOfSight()) {
                     if (CantReachTargetRecovery.retryExhausted(
                             CantReachTargetRecovery.retries(), Rs2Random.between(3, 5))) {
@@ -219,13 +237,17 @@ public class Rs2NpcModel extends Rs2ActorModel implements IEntity
                         log.error("Error interacting with NPC '{}' for action '{}': WorldPoint is null", npcName, action);
                         return false;
                     }
-                    CantReachTargetRecovery.countAttempt();
+                    int attempt = CantReachTargetRecovery.countAttempt();
                     if (CantReachTargetRecovery.walkTo(npcWorldPoint, 2)) {
                         Microbot.pauseAllScripts.compareAndSet(true, false);
                         CantReachTargetRecovery.reset();
                         // fall through and click from beside it
-                    } else {
+                    } else if (CantReachTargetRecovery.walkCancelled()) {
                         return false;
+                    } else {
+                        log.info("[Interact] Could not walk next to NPC '{}', trying the click from here (attempt {} of up to 5)",
+                                npcName, attempt);
+                        Microbot.cantReachTarget = false;
                     }
                 } else {
                     Microbot.pauseAllScripts.compareAndSet(true, false);
@@ -284,6 +306,7 @@ public class Rs2NpcModel extends Rs2ActorModel implements IEntity
                 return false;
             }
 
+            CantReachTargetRecovery.clicking(CantReachTargetRecovery.npcTarget(getIndex()));
             Microbot.doInvoke(new NewMenuEntry()
                             .param0(0)
                             .param1(0)

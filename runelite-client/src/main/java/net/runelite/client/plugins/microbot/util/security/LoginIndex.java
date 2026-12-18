@@ -38,4 +38,24 @@ public enum LoginIndex {
         }
         return UNKNOWN;
     }
+
+    /** The text for the login error this screen shows, or null when it is not an error. */
+    public static String describe(int loginIndex) {
+        switch (loginIndex) {
+            case 3:
+                return "Wrong username or password";
+            case 4:
+                return "Authenticator code needed";
+            case 14:
+                return "Account is banned";
+            case 24:
+                return "Disconnected from server";
+            case 34:
+                return "Non-member account cannot login to members world";
+            case LoginLockout.LOGIN_INDEX_TOO_MANY_ATTEMPTS:
+                return "Too many login attempts - wait before retrying";
+            default:
+                return null;
+        }
+    }
 }

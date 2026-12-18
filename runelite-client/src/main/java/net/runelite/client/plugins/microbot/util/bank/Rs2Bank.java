@@ -1,5 +1,6 @@
 package net.runelite.client.plugins.microbot.util.bank;
 
+import net.runelite.client.plugins.microbot.util.item.Rs2EnsouledHead;
 import com.google.gson.Gson;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.*;
@@ -365,6 +366,10 @@ public class Rs2Bank {
      * @param rs2Item    The ItemWidget associated with the menu swap.
      */
     public static void invokeMenu(final int identifier, Rs2ItemModel rs2Item) {
+        invokeMenu(identifier, rs2Item, container);
+    }
+
+    static void invokeMenu(final int identifier, Rs2ItemModel rs2Item, final int container) {
         Rectangle itemBoundingBox = null;
 
         if (container == BANK_INVENTORY_ITEM_CONTAINER) {
@@ -3088,7 +3093,7 @@ public class Rs2Bank {
                 if (Arrays.stream(itemComposition.getInventoryActions()).anyMatch(x -> x != null && x.equalsIgnoreCase("eat")))
                     continue;
                 final boolean isNoted = itemComposition.getNote() == 799;
-                if (!itemComposition.isTradeable() && !isNoted) continue;
+                if (!itemComposition.isTradeable() && !Rs2EnsouledHead.isDropId(itemId) && !isNoted) continue;
 
                 if (isNoted) {
                     final int unnotedItemId = lootTrackerItem.getId() - 1; //get the unnoted id of the item
@@ -3552,88 +3557,53 @@ public class Rs2Bank {
     }
 
     /**
-     * Checks whether the given widget represents a locked bank slot.
-     * <p>
-     * This inspects the widget’s context actions for the “Unlock-slot” option,
-     * which indicates the slot is currently locked. If the widget is null or has
-     * no actions, it is considered not locked.
-     *
-     * @param widget the bank-slot widget to inspect; may be null
-     * @return true if the widget’s actions contain “Unlock-slot” (case-insensitive), false otherwise
-     */
-    private static boolean isWidgetLocked(Widget widget) {
-        if (widget == null) return false;
-        String[] actions = widget.getActions();
-        return actions != null && Arrays.stream(actions).filter(Objects::nonNull).anyMatch("Unlock-slot"::equalsIgnoreCase);
-    }
-
-    /**
-     * Determines whether the bank inventory slot at the given index is currently locked.
-     * <p>
-     * This method checks that the slot index is within the valid 0–27 range, obtains the bank
-     * inventory widget container, verifies the widget children array is present and that the
-     * specified index exists, then delegates to isWidgetLocked(...) on the child widget.
-     * <p>
-     * Preconditions:
-     * - The slot index must be >= 0 and < 28.
-     * - The bank inventory widget (BANK_INVENTORY_ITEM_CONTAINER) must be loaded in the client.
+     * Whether the bank inventory slot at the given index is locked. Unknown (not logged in, slot outside 0-27)
+     * reads as false; use {@link #getSlotLockState(int)} when the difference matters.
      *
      * @param slot the inventory slot index to check (0-based)
-     * @return true if the widget for this slot is non-null and its actions include “Unlock-slot”,
-     *         indicating the slot is currently locked; false if out of range, widget missing, or not locked
+     * @return true only when the slot's lock bit is set
      */
     public static boolean isLockedSlot(int slot) {
-        if (slot < 0 || slot >= 28) return false;
-        Widget container = Microbot.getClient().getWidget(BANK_INVENTORY_ITEM_CONTAINER);
-        if (container == null || container.getChildren() == null || slot >= container.getChildren().length)
-            return false;
-        return isWidgetLocked(container.getChild(slot));
+        return getSlotLockState(slot).orElse(false);
     }
 
     /**
-     * Scans the bank inventory widget for slots currently locked and returns their indices.
-     * <p>
-     * Iterates through each child widget of the bank inventory container, logs debug info
-     * about null widgets or their actions, and collects indices where isWidgetLocked(...)
-     * returns true. If the container or its children are unavailable, returns an empty list.
-     * <p>
-     * Preconditions:
-     * - The client must have the bank inventory UI loaded so that BANK_INVENTORY_ITEM_CONTAINER
-     *   is present with a non-null children array.
-     * <p>
-     * Postconditions:
-     * - Returns a list of slot indices (0-based) where the widget’s actions include “Unlock-slot”.
-     * - If no locked slots are found or UI is unavailable, returns an empty list.
-     * <p>
-     * Side Effects:
-     * - Emits debug logs for container presence, each slot’s actions, and whether locked slots were detected.
+     * Tri-state read of one bank inventory slot's lock from varbit BANK_SIDE_SLOT_OVERVIEW, a bitmask where
+     * bit N is inventory slot N (0-27). Reads through the player state cache (one client-thread read on a cache
+     * miss; a failed read returns 0), no widget access, and it
+     * does not depend on the bank being open or on BANK_SIDE_SLOT_SHOWOP.
      *
-     * @return List of indices of locked slots; empty if none or if the bank UI isn’t ready.
+     * @return true/false when known; empty when the slot is outside 0-27 or the player is not logged in.
+     *         Never treat empty as unlocked.
+     */
+    public static Optional<Boolean> getSlotLockState(int slot) {
+        if (slot < 0 || slot >= 28 || !Microbot.isLoggedIn()) return Optional.empty();
+        return Optional.of(((Microbot.getVarbitValue(VarbitID.BANK_SIDE_SLOT_OVERVIEW) >> slot) & 1) == 1);
+    }
+
+    /**
+     * All locked bank inventory slots (bits 0-27 of varbit BANK_SIDE_SLOT_OVERVIEW), ascending.
+     *
+     * @return the locked slot indices (possibly empty, meaning none are locked); empty Optional when not logged in
+     */
+    public static Optional<List<Integer>> getLockedSlots() {
+        if (!Microbot.isLoggedIn()) return Optional.empty();
+        int mask = Microbot.getVarbitValue(VarbitID.BANK_SIDE_SLOT_OVERVIEW);
+        List<Integer> found = new ArrayList<>();
+        for (int i = 0; i < 28; i++) {
+            if (((mask >> i) & 1) == 1) found.add(i);
+        }
+        return Optional.of(found);
+    }
+
+    /**
+     * Locked bank inventory slot indices. Collapses unknown to an empty list; callers that act on the
+     * result (toggle, load, save) should use {@link #getLockedSlots()} so unknown is not read as "no locks".
+     *
+     * @return indices of locked slots; empty if none, or if the state is unknown (see {@link #getLockedSlots()})
      */
     public static List<Integer> findLockedSlots() {
-        List<Integer> lockedSlots = new ArrayList<>();
-        Widget container = Microbot.getClient().getWidget(BANK_INVENTORY_ITEM_CONTAINER);
-        if (container == null || container.getChildren() == null) {
-            log.debug("Bank inventory container is null or has no children.");
-            return lockedSlots;
-        }
-        Widget[] items = container.getChildren();
-        for (int i = 0; i < items.length; i++) {
-            Widget w = items[i];
-            if (w == null) {
-                log.debug("Slot {}: null widget", i);
-                continue;
-            }
-            log.debug("Slot {}: actions = {}", i, Arrays.toString(w.getActions()));
-            if (isWidgetLocked(w)) {
-                log.debug("Found locked slot at {}", i);
-                lockedSlots.add(i);
-            }
-        }
-        if (lockedSlots.isEmpty()) {
-            log.debug("No locked slots detected.");
-        }
-        return lockedSlots;
+        return getLockedSlots().orElseGet(ArrayList::new);
     }
 
     /**
@@ -3641,8 +3611,8 @@ public class Rs2Bank {
      * <p>
      * Checks preconditions: the item must be non-null, the bank must be open,
      * the inventory must contain the item, and the bank’s lock UI options must be enabled.
-     * It reads the current OVERVIEW varbit before invoking the “Lock/Unlock slot” menu action,
-     * then waits until that varbit changes, indicating the lock state flipped.
+     * It reads the item's slot bit of the OVERVIEW varbit before invoking the “Lock/Unlock slot” menu action,
+     * then waits until that slot's bit flips.
      * <p>
      * Preconditions:
      * - rs2Item is not null.
@@ -3653,13 +3623,13 @@ public class Rs2Bank {
      * <p>
      * Postconditions:
      * - invokeMenu(10, rs2Item) is called to trigger the lock/unlock action.
-     * - Returns true if the OVERVIEW varbit changes within the timeout, indicating a successful toggle.
-     * - Returns false immediately if any precondition fails or if the varbit does not change within the timeout.
+     * - Returns true if the slot's lock bit flips within the timeout, indicating a successful toggle.
+     * - Returns false immediately if any precondition fails or if the bit does not flip within the timeout.
      *
      * @param rs2Item the inventory item model to lock or unlock
-     * @return true if the lock state changed (detected via varbit change); false otherwise
+     * @return true if the lock state changed (detected via the slot bit flipping); false otherwise
      */
-    private static boolean toggleItemLock(Rs2ItemModel rs2Item)
+    static boolean toggleItemLock(Rs2ItemModel rs2Item)
     {
         if (rs2Item == null || !isOpen() || !Rs2Inventory.hasItem(rs2Item.getId())) return false;
 
@@ -3669,10 +3639,14 @@ public class Rs2Bank {
             return false;
         }
 
-        container = BANK_INVENTORY_ITEM_CONTAINER;
-        final int currentLockState = Microbot.getVarbitValue(VarbitID.BANK_SIDE_SLOT_OVERVIEW);
-        invokeMenu(10, rs2Item);
-        return sleepUntilTrue(() -> Microbot.getVarbitValue(VarbitID.BANK_SIDE_SLOT_OVERVIEW) != currentLockState, 300, 2000);
+        final int slot = rs2Item.getSlot();
+        final Optional<Boolean> before = getSlotLockState(slot);
+        if (!before.isPresent()) return false; // a flip can only be confirmed from a known state
+        invokeMenu(10, rs2Item, BANK_INVENTORY_ITEM_CONTAINER); // explicit container: no write to the shared static
+        return sleepUntilTrue(() -> {
+            Optional<Boolean> now = getSlotLockState(slot);
+            return now.isPresent() && !now.equals(before);
+        }, 300, 2000);
     }
 
     /**
@@ -3698,31 +3672,36 @@ public class Rs2Bank {
     /**
      * Toggles the lock state of all currently locked bank inventory slots.
      * <p>
-     * Scans for slots flagged as locked via findLockedSlots(); if none are found, logs and returns false.
+     * Scans for slots flagged as locked via getLockedSlots(); if none are found or the state is unknown, logs and returns false.
      * Otherwise, for each locked slot, obtains the item in that slot and invokes toggleItemLock(item),
-     * logging success or failure. Returns true if at least one slot was toggled.
+     * logging success or failure. Afterwards the lock state is read again: returns true only when no locked
+     * slot still holds an item (locks on empty slots are ignored).
      * <p>
      * Preconditions:
-     * - The bank UI must be open and loaded so that findLockedSlots() can detect locked slots.
+     * - The bank UI must be open and loaded so that getLockedSlots() can detect locked slots.
      * - toggleItemLock(...) handles its own checks (bank open, varbits).
      * <p>
      * Postconditions:
-     * - Each slot returned by findLockedSlots() has had toggleItemLock called on its item model.
-     * - Returns true if there were locked slots and at least one toggleItemLock(...) returned true;
-     *   returns false if no locked slots were found or none were successfully toggled.
+     * - Each slot returned by getLockedSlots() has had toggleItemLock called on its item model.
+     * - Returns true if there were locked slots and no locked slot holding an item remains on the re-read afterwards;
+     *   returns false if no locked slots were found, the state is unknown, or an occupied slot is still locked.
      * <p>
      * Side Effects:
      * - Logs debug messages for absence of locked slots, missing items, successes, and failures.
      *
-     * @return true if one or more locked slots were toggled; false if no locked slots existed or none could be toggled
+     * @return true if every locked slot was unlocked; false if no locked slots existed or any is still locked
      */
     public static boolean toggleAllLocks() {
-        List<Integer> lockedSlots = findLockedSlots();
+        Optional<List<Integer>> snapshot = getLockedSlots();
+        if (!snapshot.isPresent()) {
+            log.debug("Lock state unknown, not toggling.");
+            return false;
+        }
+        List<Integer> lockedSlots = snapshot.get();
         if (lockedSlots.isEmpty()) {
             log.debug("No locked slots to toggle.");
             return false;
         }
-        boolean anyUnlocked = false;
         for (int slot : lockedSlots) {
             Rs2ItemModel item = Rs2Inventory.getItemInSlot(slot);
             if (item == null) {
@@ -3731,12 +3710,13 @@ public class Rs2Bank {
             }
             if (toggleItemLock(item)) {
                 log.debug("Unlocked item in slot {}", slot);
-                anyUnlocked = true;
             } else {
                 log.debug("Failed to unlock item in slot {}", slot);
             }
         }
-        return anyUnlocked;
+        // Partial success must not read as success: confirm nothing is left locked.
+        // A lock on an empty slot keeps no item, so it does not count as failure.
+        return getLockedSlots().map(s -> s.stream().allMatch(i -> Rs2Inventory.getItemInSlot(i) == null)).orElse(false);
     }
 
     /**
@@ -3747,8 +3727,8 @@ public class Rs2Bank {
      * toggleItemLock(...) to lock it. Returns true if at least one item was successfully locked.
      * <p>
      * Preconditions:
-     * - The bank interface must be open and the inventory widgets loaded so that
-     *   Rs2Inventory.getItemInSlot(slot) and isLockedSlot(slot) work correctly.
+     * - The bank interface must be open and the player logged in so that
+     *   Rs2Inventory.getItemInSlot(slot) and getSlotLockState(slot) work correctly.
      * - The slots array should correspond to actual inventory slots.
      * <p>
      * Postconditions:
@@ -3766,6 +3746,10 @@ public class Rs2Bank {
             log.debug("No slot indices provided for locking.");
             return false;
         }
+        if (!isOpen()) {
+            log.debug("Bank closed.");
+            return false;
+        }
         boolean anyLocked = false;
         for (int slot : slots) {
             if (slot < 0 || slot >= 28) {
@@ -3777,7 +3761,12 @@ public class Rs2Bank {
                 log.debug("No item found in slot {}", slot);
                 continue;
             }
-            if (isLockedSlot(slot)) {
+            Optional<Boolean> locked = getSlotLockState(slot);
+            if (!locked.isPresent()) {
+                log.debug("Lock state of slot {} unknown, skipping.", slot);
+                continue;
+            }
+            if (locked.get()) {
                 log.debug("Item '{}' in slot {} is already locked.", item.getName(), slot);
                 continue;
             }

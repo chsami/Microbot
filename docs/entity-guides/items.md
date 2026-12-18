@@ -381,3 +381,27 @@ Weight-reducing gear uses one id in the bank and inventory and another while wor
 An owning script can set `withMissingSupplyHandler` on its Inventory Setup loader to keep its scheduled loop alive while `TerminalLogoutPrompt` closes the bank and requests logout. Do not show a blocking shortage notification or cancel that loop until `LOGGED_OUT` is observed. The default loader policy stays unchanged when no handler is supplied; ordinary breaks and world hops do not arm terminal Auto Login suppression.
 
 The observed terminal state is `LOGIN_SCREEN`; loading, hopping, connection loss and login transitions are not successful logout. A terminal prompt requests Auto Login suppression once across its retries so an explicit script/Auto Login restart is not repeatedly re-blocked by the old prompt.
+
+## 28. A freshly dropped ensouled head has a different id and the cache calls it untradeable
+
+Every ensouled head has two item ids. The drop version (cache name `arceuus_corpse_<x>_initial`, e.g. 13447) is `Tradeable: No` and has no GE price, but the game turns it into the tradeable version (13448) when it is traded or sold. `Rs2EnsouledHead` holds both ids; use `Rs2EnsouledHead.isDropId(id)` and `tradeableIdOf(id)` wherever tradeability or price is decided. `Rs2ItemModel`, `Rs2TileItemModel`, the ground-item price/loot filters and `Rs2LootEngine.addUntradables` already do.
+
+**Why this matters:** Loot-untradeables (including AIO Fighter's option) picked up heads, value-based looting priced them at 0 and `sellInventory` skipped them.
+
+**Defensive check:** Run `Rs2EnsouledHeadDropVersionTest`.
+
+## 29. Bank slot lock state lives in varbit 5422, not in widget actions
+
+The locked inventory slots are a bitmask in varbit `BANK_SIDE_SLOT_OVERVIEW` (5422): bit N is inventory slot N (0-27). It reads the same with the bank closed. Do not read "Unlock-slot" off the bank side panel widgets: the game hides those actions when `BANK_SIDE_SLOT_SHOWOP` is off, so locked and unlocked look alike. Use `Rs2Bank.getSlotLockState` / `getLockedSlots`.
+
+**Defensive check:** Run `Rs2BankSlotLockTest`.
+
+## 30. Read Grand Exchange offers once, on the client thread, and treat an unreadable array as busy
+
+`Client.getGrandExchangeOffers()` must be read on the client thread (`Rs2GrandExchange` takes one snapshot per call) and returns `null` right after login or a world hop, and an individual entry can be `null`. A null array or a timed-out read means "unknown", so a slot is not free; only a non-null `EMPTY` (or null) entry in a readable array is free. `CANCELLED_SELL` is a sell state like `SELLING` and `SOLD`, and an offer price can exceed `int`, so use the `long` getters and `getVarpLongValue`. An abort that races a fill leaves the slot `BOUGHT`/`SOLD`, not `CANCELLED_*`; collect it instead of treating it as cancelled.
+
+**Why this matters:** Reading offers off the client thread, or treating a missing array as an empty slot, made scripts place offers into busy slots, and a filled-before-abort offer kept its slot full until collected.
+
+**Where this applies:** `Rs2GrandExchange.isSlotAvailable`, `getAvailableSlot`, `getActiveOfferSlots`, `cancelSpecificOffers`, and any code reading `getGrandExchangeOffers()`.
+
+**Defensive check:** Run `Rs2GrandExchangeOfferStateTest`.

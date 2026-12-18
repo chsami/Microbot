@@ -634,7 +634,7 @@ WorldPoint location = Rs2Player.getWorldLocation();
 return location != null && location.getY() >= 6400;
 ```
 
-**Where this applies:** `Rs2Player.isInCave`, `Rs2WalkerDoors.isInStrongholdOfSecurity` and any helper that reads `Rs2Player.getWorldLocation()` during a walk or transport handoff.
+**Where this applies:** `Rs2Player.isInCave`, `Rs2WalkerDoors.isInStrongholdOfSecurity`, `Rs2DepositBox.walkToAndUseDepositBox`, `Rs2DepositBox.walkToDepositBox`, `Rs2DepositBox.bankItemsAndWalkBackToOriginalPosition` and any helper that reads `Rs2Player.getWorldLocation()` during a walk, transport handoff, login or world hop.
 
 **Defensive check:** Mock `Rs2PlayerStateCache.getLocalPlayerPosition()` to return `null` and assert the predicate is `false`, as in `Rs2PlayerIsInCaveTest`.
 
@@ -724,15 +724,15 @@ landed = settleHomeTeleport(transport, awaitHomeTeleportLanding(
 
 **Defensive check:** `Rs2WalkerTransportsCombatTest.refusedHomeTeleportCastDoesNotWaitForTheLanding`, `abortedWaitIsNotReportedAsARefusedCast`, `onlyAnAnimationAfterTheClickCountsAsACastStart`, `onlyARefusedCastBlocksTheHomeTeleportForTheWalk`, `refusedHomeTeleportIsNotPlannedAgainFromAnyStartTileUntilTheNextWalk` and `everySpellbookHomeTeleportSharesTheHomeTeleportWait`.
 
-## 37. A can't-reach recovery walk that ends beside the object still clicks it
+## 37. A can't-reach recovery walk that cannot arrive still clicks the object
 
-The recovery walk asks the walker for a tile within 2 of the object's own tile. An object set into a wall (a cave mouth) has no tile around it that the walker accepts as an arrival, so `Rs2Walker.walkTo` returns `false` while the player already stands 2 tiles away, where the game accepts the click. When the walk returns `false`, check `CantReachTargetRecovery.withinRange(distanceToPlayer(), CANT_REACH_RECOVERY_DISTANCE)`. Inside the range, clear `Microbot.cantReachTarget` and send the click. Keep the attempt count: only the game answering can't-reach again raises it, so the paused-scripts box still shows after 3 to 5 refused clicks. Outside the range, or with an unknown distance, refuse the click as before.
+The recovery walk asks the walker for a tile within 2 of the object's own tile. An object set into a wall (a cave mouth) or standing on a sealed tile (a ladder) has no tile around it that the walker accepts as an arrival, so `Rs2Walker.walkTo` returns `false` and the player stops wherever the walker gave up, 2 or 4 tiles away. The game may still accept the click from there. When the walk returns `false`, clear `Microbot.cantReachTarget` and send the click from where the player stands. Keep the attempt count: only the game answering can't-reach again raises it, so the paused-scripts box still shows after 3 to 5 refused clicks. A walk that returns `false` because it was cancelled is not a walk that could not arrive: when `CantReachTargetRecovery.walkCancelled()` reports an interrupted thread (the script was stopped), a pause, or a logout, send nothing. When the object's distance is unknown, keep the flag so the next click walks again. `Rs2NpcModel.click` and `Rs2Npc.interact` follow the same rule.
 
-**Why this matters:** In 2.6.57, Gem Crab Killer never crawled through cave 57631 at (1279,3168) to the next crab. Three recovery walks stopped at (1277,3168) with `arrival_declined_unreachable` and `path-endpoint-short-of-target`, the cave was never clicked again, and the third attempt paused all scripts. The player then crawled through by hand from (1277,3169).
+**Why this matters:** In 2.6.57, Gem Crab Killer never crawled through cave 57631 at (1279,3168) to the next crab. Three recovery walks stopped at (1277,3168) with `arrival_declined_unreachable` and `path-endpoint-short-of-target`, the cave was never clicked again, and the third attempt paused all scripts. The player then crawled through by hand from (1277,3169). In 2.6.74, the walk to the Tempoross lobby ladder (object 41305 at 3135,2840) retargeted to the rim and stopped 4 tiles away three times, so the ladder was never clicked and all scripts paused.
 
-**Where this applies:** `Rs2TileObjectModel.click` (`recoverFromCantReach`).
+**Where this applies:** `Rs2TileObjectModel.click` (`recoverFromCantReach`), `Rs2NpcModel.click` and `Rs2Npc.interact`.
 
-**Defensive check:** `Rs2TileObjectModelClickRecoveryTest.clicksWhenTheRecoveryWalkEndsWithinRangeOfTheObject`, `doesNotClickWhenTheRecoveryWalkFailsAwayFromTheObject`, `pausesOnlyAfterTheGameKeepsRefusingClicksBesideTheObject` and `CantReachTargetRecoveryTest.onlyAKnownDistanceInsideTheRangeCountsAsBesideTheTarget`.
+**Defensive check:** `Rs2TileObjectModelClickRecoveryTest.clicksWhenTheRecoveryWalkEndsWithinRangeOfTheObject`, `clicksFromWhereThePlayerStandsWhenTheRecoveryWalkStopsFarFromTheObject`, `aCancelledRecoveryWalkSendsNoClick`, `anUnknownDistanceKeepsTheFlagForTheNextClick`, `pausesOnlyAfterTheGameKeepsRefusingClicksBesideTheObject` and `pausesOnlyAfterTheGameKeepsRefusingClicksFromFarAway`.
 
 ## 38. A `Tile` held off the client thread can lose its WorldView
 
@@ -743,3 +743,33 @@ The recovery walk asks the walker for a tile within 2 of the object's own tile. 
 **Where this applies:** `Rs2WorldPoint.pathTo` (returns `null`, so `distanceToPath` returns `Integer.MAX_VALUE`) and any helper that reads `Tile.getWorldLocation()` off the client thread after the tiles were collected.
 
 **Defensive check:** `Rs2WorldPointStaleCheckpointTileTest.pathToReturnsNullWhenACheckpointTileHasLostItsWorldView`.
+
+## 39. Put the minimap fallback target in the same space as the player before comparing them
+
+In an instance, `Rs2Player.getWorldLocation()` returns the template tile, but scripts often build targets from the instance origin, so the target is a real instance tile such as `(12282, 14709)`. The difference between the two is about +10300, +9000 tiles. A distance or direction measured across the two spaces always points the same way, whatever tile was intended. `Rs2WalkerMovement.walkMiniMapToward` converts a target that is in the loaded scene in real coordinates to its template tile (through its `LocalPoint` and `WorldPoint.fromLocalInstance`) when the player location is a template tile. It does this before measuring distance or picking a reachable tile.
+
+**Why this matters:** In 2.6.73, Auto Gauntlet's tornado dodge called `Rs2Walker.walkFastCanvas` with a real instance tile. When the scene click was suppressed, `dispatchCanvasWalk` fell back to `walkMiniMapToward(target, templatePlayer, 13)`, which logged `Minimap click target WorldPoint(x=12282, y=14709, plane=1) was outside clip; used reachable fallback WorldPoint(x=1981, y=5693, plane=1)`. The fallback was always a reachable tile up to 13 tiles toward the arena edge, so the player walked away from the dodge tile through the tornadoes.
+
+**Where this applies:** `Rs2WalkerMovement.walkMiniMapToward` and every caller of it (`Rs2Walker.dispatchCanvasWalk`, door and transport fallbacks), plus any helper that compares a script-supplied target with `Rs2Player.getWorldLocation()` in an instance.
+
+**Defensive check:** `Rs2WalkerInstanceMiniMapTowardTest.realInstanceTargetIsConvertedToTemplateSpaceOfPlayer`, `templateTargetIsLeftUnchanged` and `playerAlreadyInRealSpaceKeepsRealTarget`.
+
+## 40. Clear the can't-reach flag when the session ends
+
+`Microbot.cantReachTarget` is set by the "I can't reach that!" game message and is otherwise cleared only when a recovery succeeds or gives up. A flag set just before a logout, a world hop or a lost connection belongs to a target in the old session. `MicrobotPlugin.onGameStateChanged` calls `CantReachTargetRecovery.reset()` on `LOGIN_SCREEN`, `HOPPING` and `CONNECTION_LOST`, which clears the flag and the attempt count. A scene load inside the session (`LOADING`) keeps them.
+
+**Why this matters:** In 2.6.74, Tempoross took a logout break while a can't-reach flag was set inside a game. One second after the break handler logged back in, the first ladder click at the lobby (object 41305 at 3135,2840) started a can't-reach recovery walk instead of clicking. The walker could not arrive beside the ladder, so the click was never sent, and the third attempt paused all scripts.
+
+**Where this applies:** `MicrobotPlugin.onGameStateChanged` and any helper that reads `Microbot.cantReachTarget` before its first click.
+
+**Defensive check:** `MicrobotPluginCantReachLogoutTest`.
+
+## 41. A can't-reach belongs to the target the game refused
+
+`Microbot.cantReachTarget` is one global flag, but the "I can't reach that!" message answers one click. `Rs2TileObjectModel.click`, `Rs2NpcModel.click` and `Rs2Npc.interact` call `CantReachTargetRecovery.clicking` with the target (object id and world location, or NPC index) just before the menu click. `MicrobotPlugin.onMenuOptionClicked` passes every menu click to `CantReachTargetRecovery.menuClicked`: a click on an object, NPC, player or ground item takes the recorded target when the menu identifier (object id or NPC index) matches it, or no target otherwise, so a script click that never went out (scripts paused, missed menu swap) is not credited to a later manual click. `clicking` records nothing while scripts are paused. Walk and interface clicks change nothing. `onChatMessage` calls `CantReachTargetRecovery.cantReach`, which raises the flag for the last clicked target, or keeps the target of a flag that is already raised, so a door refused during a recovery walk does not replace the original target. Before recovering, each helper calls `CantReachTargetRecovery.appliesTo(target)`. A flag for another target, or for no known target, is dropped and the click is sent normally.
+
+**Why this matters:** A flag raised inside a Tempoross game survived the instance exit, which is only a scene load, and the next click on the lobby ladder (object 41305 at 3135,2840) started a recovery walk instead of clicking. The same happened after a logout break. The walk could not arrive, so after 3 attempts all scripts paused.
+
+**Where this applies:** every helper that reads `Microbot.cantReachTarget` before its click, and `MicrobotPlugin.onChatMessage` / `onMenuOptionClicked`.
+
+**Defensive check:** `CantReachTargetRecoveryTest.aCantReachBelongsToTheTargetClickedLast`, `walkAndInterfaceClicksKeepTheTargetButOtherWorldClicksReplaceIt`, `aSecondCantReachDuringARecoveryKeepsTheFirstTarget`, `aClickOnAnotherTargetDropsAScriptClickThatNeverWentOut`, `aClickWhilePausedRecordsNoTarget`, `Rs2TileObjectModelClickRecoveryTest.aCantReachForAnotherObjectDoesNotHijackTheClick`, `theClickRecordsItsObjectForTheNextCantReach` and `MicrobotPluginCantReachLogoutTest.cantReachMessageBelongsToTheLastClickedTarget`.

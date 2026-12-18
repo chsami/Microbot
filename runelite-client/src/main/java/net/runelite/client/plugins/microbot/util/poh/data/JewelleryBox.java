@@ -12,14 +12,14 @@ import java.util.stream.Collectors;
 @Getter
 public enum JewelleryBox implements PohTeleport {
     // Games Necklace teleports
-    BARBARIAN_ASSAULT(JewelleryLocationEnum.BARBARIAN_ASSAULT, JewelleryBoxType.BASIC, JewelleryBoxType.FANCY, JewelleryBoxType.ORNATE),
-    BURTHORPE_GAMES_ROOM(JewelleryLocationEnum.BURTHORPE_GAMES_ROOM, JewelleryBoxType.BASIC, JewelleryBoxType.FANCY, JewelleryBoxType.ORNATE),
+    BARBARIAN_ASSAULT(JewelleryLocationEnum.BARBARIAN_ASSAULT, "Barbarian Outpost", JewelleryBoxType.BASIC, JewelleryBoxType.FANCY, JewelleryBoxType.ORNATE),
+    BURTHORPE_GAMES_ROOM(JewelleryLocationEnum.BURTHORPE_GAMES_ROOM, "Burthorpe", JewelleryBoxType.BASIC, JewelleryBoxType.FANCY, JewelleryBoxType.ORNATE),
     TEARS_OF_GUTHIX(JewelleryLocationEnum.TEARS_OF_GUTHIX, JewelleryBoxType.BASIC, JewelleryBoxType.FANCY, JewelleryBoxType.ORNATE),
     CORPOREAL_BEAST(JewelleryLocationEnum.CORPOREAL_BEAST, JewelleryBoxType.BASIC, JewelleryBoxType.FANCY, JewelleryBoxType.ORNATE),
     WINTERTODT_CAMP(JewelleryLocationEnum.WINTERTODT_CAMP, JewelleryBoxType.BASIC, JewelleryBoxType.FANCY, JewelleryBoxType.ORNATE),
 
     // Ring of Dueling teleports
-    PVP_ARENA(JewelleryLocationEnum.PVP_ARENA, JewelleryBoxType.BASIC, JewelleryBoxType.FANCY, JewelleryBoxType.ORNATE),
+    PVP_ARENA(JewelleryLocationEnum.PVP_ARENA, "Emir's Arena", JewelleryBoxType.BASIC, JewelleryBoxType.FANCY, JewelleryBoxType.ORNATE),
     FEROX_ENCLAVE(JewelleryLocationEnum.FEROX_ENCLAVE, JewelleryBoxType.BASIC, JewelleryBoxType.FANCY, JewelleryBoxType.ORNATE),
     CASTLE_WARS(JewelleryLocationEnum.CASTLE_WARS, JewelleryBoxType.BASIC, JewelleryBoxType.FANCY, JewelleryBoxType.ORNATE),
     FORTIS_COLOSSEUM(JewelleryLocationEnum.FORTIS_COLOSSEUM, JewelleryBoxType.BASIC, JewelleryBoxType.FANCY, JewelleryBoxType.ORNATE),
@@ -27,7 +27,7 @@ public enum JewelleryBox implements PohTeleport {
     // Combat Bracelet teleports
     WARRIORS_GUILD(JewelleryLocationEnum.WARRIORS_GUILD, JewelleryBoxType.FANCY, JewelleryBoxType.ORNATE),
     CHAMPIONS_GUILD(JewelleryLocationEnum.CHAMPIONS_GUILD, JewelleryBoxType.FANCY, JewelleryBoxType.ORNATE),
-    EDGEVILLE_MONASTERY(JewelleryLocationEnum.EDGEVILLE_MONASTERY, JewelleryBoxType.FANCY, JewelleryBoxType.ORNATE),
+    EDGEVILLE_MONASTERY(JewelleryLocationEnum.EDGEVILLE_MONASTERY, "Monastery", JewelleryBoxType.FANCY, JewelleryBoxType.ORNATE),
     RANGING_GUILD(JewelleryLocationEnum.RANGING_GUILD, JewelleryBoxType.FANCY, JewelleryBoxType.ORNATE),
 
     // Skills Necklace teleports
@@ -51,11 +51,25 @@ public enum JewelleryBox implements PohTeleport {
     DONDAKAN(JewelleryLocationEnum.DONDAKAN, JewelleryBoxType.ORNATE);
 
     private final JewelleryLocationEnum location;
+    private final String boxLabel;
     private final List<JewelleryBoxType> availableInBoxTypes;
 
     JewelleryBox(JewelleryLocationEnum jewelleryLocationEnum, JewelleryBoxType... jewelleryBoxType) {
+        this(jewelleryLocationEnum, jewelleryLocationEnum.getDestination(), jewelleryBoxType);
+    }
+
+    JewelleryBox(JewelleryLocationEnum jewelleryLocationEnum, String boxLabel, JewelleryBoxType... jewelleryBoxType) {
         this.location = jewelleryLocationEnum;
+        this.boxLabel = boxLabel;
         this.availableInBoxTypes = Arrays.asList(jewelleryBoxType);
+    }
+
+    public static String boxLabelOf(JewelleryLocationEnum jewelleryLocationEnum) {
+        return Arrays.stream(values())
+                .filter(teleport -> teleport.location == jewelleryLocationEnum)
+                .map(JewelleryBox::getBoxLabel)
+                .findFirst()
+                .orElse(jewelleryLocationEnum.getDestination());
     }
 
     @Override

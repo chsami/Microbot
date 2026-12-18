@@ -1,5 +1,6 @@
 package net.runelite.client.plugins.microbot.util.grounditem;
 
+import net.runelite.client.plugins.microbot.util.item.Rs2EnsouledHead;
 import net.runelite.api.ItemID;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.plugins.grounditems.GroundItem;
@@ -45,7 +46,7 @@ public final class Rs2LootEngine {
         public Builder addByValue() {
             Predicate<GroundItem> byValue = gi -> {
                 final int qty = Math.max(1, gi.getQuantity());
-                final long price = gi.getGePrice();
+                final long price = Rs2EnsouledHead.isDropId(gi.getId()) ? Rs2EnsouledHead.dropGeValue(gi.getId(), qty) : gi.getGePrice();
                 return price > params.getMinValue() && (price / qty) < params.getMaxValue();
             };
             final Set<String> ignoredLower = toLowerTrimmedSet(params.getIgnoredNames());
@@ -69,7 +70,7 @@ public final class Rs2LootEngine {
         }
 
         public Builder addUntradables() {
-            Predicate<GroundItem> untradables = gi -> !gi.isTradeable() && gi.getId() != ItemID.COINS_995;
+            Predicate<GroundItem> untradables = gi -> !gi.isTradeable() && !Rs2EnsouledHead.isDropId(gi.getId()) && gi.getId() != ItemID.COINS_995;
             collect("untradables", untradables, null);
             return this;
         }

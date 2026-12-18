@@ -25,6 +25,7 @@ package net.runelite.client.plugins.microbot.util.player;/*
  */
 
 
+import net.runelite.client.plugins.microbot.util.item.Rs2EnsouledHead;
 import net.runelite.api.*;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.geometry.Cuboid;
@@ -188,14 +189,15 @@ public class Rs2Pvp {
         TreeMap<Long, Item> priceMap = new TreeMap<>(Comparator.comparingLong(Long::longValue));
         long wealth = 0;
         for (Item i : items) {
-            long value = (itemManager.getItemPrice(i.getId()) * i.getQuantity());
+            final int priceId = Rs2EnsouledHead.tradeableIdOf(i.getId());
+            long value = (itemManager.getItemPrice(priceId) * i.getQuantity());
 
             final ItemComposition itemComposition = itemManager.getItemComposition(i.getId());
-            if (!itemComposition.isTradeable() && value == 0) {
+            if (!itemComposition.isTradeable() && !Rs2EnsouledHead.isDropId(i.getId()) && value == 0) {
                 value = (long) itemComposition.getPrice() * i.getQuantity();
                 priceMap.put(value, i);
             } else {
-                value = itemManager.getItemPrice(i.getId()) * i.getQuantity();
+                value = itemManager.getItemPrice(priceId) * i.getQuantity();
                 if (i.getId() > 0 && value > 0) {
                     priceMap.put(value, i);
                 }

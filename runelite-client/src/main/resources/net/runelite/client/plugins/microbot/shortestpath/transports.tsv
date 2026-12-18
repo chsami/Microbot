@@ -1009,6 +1009,17 @@
 2151 5278 0	2123 5252 0	Climb-up;Goo covered vine;23703									
 2351 5215 0	3081 3421 0	Climb-up;Bone Chain;23732									
 2350 5216 0	3081 3421 0	Climb-up;Bone Chain;23732									
+2309 5239 0	3081 3421 0	Climb-up;Bone Chain;23732									
+1880 5232 0	1859 5243 0	Climb-up;Spikey chain;20782									
+1882 5232 0	1859 5243 0	Climb-up;Spikey chain;20782									
+1881 5233 0	1859 5243 0	Climb-up;Spikey chain;20782									
+2011 5191 0	2042 5245 0	Climb-up;Rope;19001									
+2016 5210 0	2042 5245 0	Climb-up;Rope;19001									
+2018 5210 0	2042 5245 0	Climb-up;Rope;19001									
+2017 5209 0	2042 5245 0	Climb-up;Rope;19001									
+2017 5211 0	2042 5245 0	Climb-up;Rope;19001									
+2031 5190 0	2042 5245 0	Climb-up;Rope;19001									
+2041 5208 0	2042 5245 0	Climb-up;Rope;19001									
 											
 # Barbarian Village											
 3096 3432 0	3096 3432 1	Climb-up;Ladder;17026									
@@ -1241,8 +1252,8 @@
 2899 3427 0	2898 3427 1	Climb-up;Staircase;16671									
 2900 3428 0	2898 3427 1	Climb-up;Staircase;16671									
 2900 3429 0	2898 3427 1	Climb-up;Staircase;16671									
-2900 3473 0	2901 3473 0	Open;Door;2861									
-2901 3473 0	2900 3473 0	Open;Door;2861									
+2900 3473 0	2901 3473 0	Open;Door;2861		2409		Witch's House=IN_PROGRESS
+2901 3473 0	2900 3473 0	Open;Door;2861				Witch's House=IN_PROGRESS
 2906 3468 0	2906 3472 1	Walk-up;Staircase;24672									
 2906 3472 1	2906 3468 0	Walk-down;Staircase;24673									
 2907 3468 0	2906 3472 1	Walk-up;Staircase;24672									
@@ -4592,6 +4603,14 @@
 2876 2952 0	2880 2952 0	Climb over;Broken cart;2216								2
 2876 2951 0	2880 2952 0	Climb over;Broken cart;2216								2
 2877 2950 0	2880 2952 0	Climb over;Broken cart;2216								2
+2782 3088 0	2782 3088 1	Climb-up;Ladder;16683								2	
+2782 3088 1	2782 3088 0	Climb-down;Ladder;16679								2	
+2783 3087 0	2783 3087 1	Climb-up;Ladder;16683								2	
+2783 3087 1	2783 3087 0	Climb-down;Ladder;16679								2	
+2782 3086 0	2782 3086 1	Climb-up;Ladder;16683								2	
+2782 3086 1	2782 3086 0	Climb-down;Ladder;16679								2	
+2781 3087 0	2781 3087 1	Climb-up;Ladder;16683								2	
+2781 3087 1	2781 3087 0	Climb-down;Ladder;16679								2	
 2777 3214 0	2834 2951 0	Pay-fare;Travel cart;2230			200 Coins			116>14		5
 2778 3214 0	2834 2951 0	Pay-fare;Travel cart;2230			200 Coins			116>14		5
 2776 3213 0	2834 2951 0	Pay-fare;Travel cart;2230			200 Coins			116>14		5
@@ -4937,17 +4956,17 @@
 # Port Phasmatys											
 3705 3503 1	3702 3503 0	Cross;Gangplank;17393									
 3702 3503 0	3705 3503 1	Cross;Gangplank;17392									
-3659 3509 0	3659 3507 0	Pay-toll(2-Ecto);Energy Barrier;16105				Ghosts Ahoy
-3659 3507 0	3659 3509 0	Pay-toll(2-Ecto);Energy Barrier;16105				Ghosts Ahoy
-3660 3509 0	3660 3507 0	Pay-toll(2-Ecto);Energy Barrier;16105				Ghosts Ahoy
-3660 3507 0	3660 3509 0	Pay-toll(2-Ecto);Energy Barrier;16105				Ghosts Ahoy
-3654 3485 0	3651 3485 0	Pay-toll(2-Ecto);Energy Barrier;16105				Ghosts Ahoy
-3651 3485 0	3654 3485 0	Pay-toll(2-Ecto);Energy Barrier;16105				Ghosts Ahoy
-3654 3486 0	3651 3486 0	Pay-toll(2-Ecto);Energy Barrier;16105				Ghosts Ahoy
-3651 3486 0	3654 3486 0	Pay-toll(2-Ecto);Energy Barrier;16105				Ghosts Ahoy
-3670 3454 0	3670 3452 0	Pay-toll(2-Ecto);Energy Barrier;16105				Ghosts Ahoy
-3670 3452 0	3670 3454 0	Pay-toll(2-Ecto);Energy Barrier;16105				Ghosts Ahoy
-3669 3454 0	3669 3452 0	Pay-toll(2-Ecto);Energy Barrier;16105				Ghosts Ahoy
+3659 3509 0	3659 3507 0	Pay-toll(2-Ecto);Energy Barrier;57722				Ghosts Ahoy
+3659 3507 0	3659 3509 0	Pay-toll(2-Ecto);Energy Barrier;57722				Ghosts Ahoy
+3660 3509 0	3660 3507 0	Pay-toll(2-Ecto);Energy Barrier;57722				Ghosts Ahoy
+3660 3507 0	3660 3509 0	Pay-toll(2-Ecto);Energy Barrier;57722				Ghosts Ahoy
+3654 3485 0	3651 3485 0	Pay-toll(2-Ecto);Energy Barrier;57722				Ghosts Ahoy
+3651 3485 0	3654 3485 0	Pay-toll(2-Ecto);Energy Barrier;57722				Ghosts Ahoy
+3654 3486 0	3651 3486 0	Pay-toll(2-Ecto);Energy Barrier;57722				Ghosts Ahoy
+3651 3486 0	3654 3486 0	Pay-toll(2-Ecto);Energy Barrier;57722				Ghosts Ahoy
+3670 3454 0	3670 3452 0	Pay-toll(2-Ecto);Energy Barrier;57722				Ghosts Ahoy
+3670 3452 0	3670 3454 0	Pay-toll(2-Ecto);Energy Barrier;57722				Ghosts Ahoy
+3669 3454 0	3669 3452 0	Pay-toll(2-Ecto);Energy Barrier;57722				Ghosts Ahoy
 											
 # Port Khazard											
 2674 3141 1	2674 3144 0	Cross;Gangplank;17403									
@@ -5316,11 +5335,11 @@
 1563 3557 2	1567 3557 1	Climb-down;Staircase;42196									
 1568 3545 0	1568 3545 1	Climb-up;Ladder;42207									
 1568 3545 1	1568 3545 0	Climb-down;Ladder;42208									
-3651 3486 0	3653 3486 0	Pay-toll(2-Ecto);Energy Barrier;16105								2	
-3651 3485 0	3653 3485 0	Pay-toll(2-Ecto);Energy Barrier;16105								2	
-3653 3486 0	3651 3486 0	Pay-toll(2-Ecto);Energy Barrier;16105								2	
-3653 3485 0	3651 3485 0	Pay-toll(2-Ecto);Energy Barrier;16105								2	
-3669 3452 0	3669 3454 0	Pay-toll(2-Ecto);Energy Barrier;16105								2	
+3651 3486 0	3653 3486 0	Pay-toll(2-Ecto);Energy Barrier;57722			2 Ecto-token					2	
+3651 3485 0	3653 3485 0	Pay-toll(2-Ecto);Energy Barrier;57722			2 Ecto-token					2	
+3653 3486 0	3651 3486 0	Pay-toll(2-Ecto);Energy Barrier;57722			2 Ecto-token					2	
+3653 3485 0	3651 3485 0	Pay-toll(2-Ecto);Energy Barrier;57722			2 Ecto-token					2	
+3669 3452 0	3669 3454 0	Pay-toll(2-Ecto);Energy Barrier;57722			2 Ecto-token					2	
 3709 3496 0	3712 3496 0	Cross;Gangplank;11209								2	
 3712 3496 0	3709 3496 0	Cross;Gangplank;11210								2	
 3714 3503 0	3714 3503 1	Climb-up;Ship's ladder;11308								2	
@@ -5997,7 +6016,11 @@
 3063 3000 0	3060 3000 1	Cross;Gangplank;60522								3	
 3308 3491 0	3308 3493 0	Climb-over;Broken fence;2618								6	
 3308 3493 0	3308 3491 0	Climb-over;Broken fence;2618								6	
-2893 3507 0	2893 9907 0	Climb-down;Ladder;17374								1	
+2902 3510 0	2901 3510 0	Open;Door;2624				Heroes' Quest				1
+2901 3510 0	2902 3510 0	Open;Door;2624				Heroes' Quest				1
+2902 3511 0	2901 3511 0	Open;Door;2625				Heroes' Quest				1
+2901 3511 0	2902 3511 0	Open;Door;2625				Heroes' Quest				1
+2893 3507 0	2893 9907 0	Climb-down;Ladder;17374				Heroes' Quest				1
 2893 9907 0	2893 3507 0	Climb-up;Ladder;17387								1	
 3026 3511 1	3025 3511 1	Open;Sturdy door;2339									
 3025 3511 1	3026 3511 1	Open;Sturdy door;2339									

@@ -155,6 +155,22 @@ public class Rs2DoorProbeTest {
     }
 
     @Test
+    public void unselectedTollBarrierStaysOwnedByObjectExecutor() {
+        WorldPoint inside = new WorldPoint(3660, 3507, 0);
+        WorldPoint outside = new WorldPoint(3660, 3509, 0);
+        Rs2TransportEdge barrier = new Rs2TransportEdge(inside, outside, Rs2TransportType.TRANSPORT,
+                Rs2TransportExecutor.OBJECT, Rs2TerminalTravelMode.UNSUPPORTED, null,
+                "Pay-toll(2-Ecto)", "Energy Barrier", 57722, 0, false, false, true, 0,
+                "", 0, Collections.emptyList());
+        assertTrue(Rs2DoorProbe.isDoorLikeCatalogTransport(barrier));
+        assertTrue(Rs2DoorProbe.isOwnedByObjectExecutor(barrier, List.of(
+                Rs2RouteStep.walk(inside, new WorldPoint(3661, 3507, 0)),
+                Rs2RouteStep.walk(new WorldPoint(3661, 3507, 0), new WorldPoint(3662, 3508, 0)))));
+        assertTrue(Rs2DoorProbe.isOwnedByObjectExecutor(barrier,
+                List.of(Rs2RouteStep.walk(inside, outside))));
+    }
+
+    @Test
     public void unselectedMovesYouTransportIsNotClaimedByDoorHandler() {
         Rs2TransportEdge stile = transport(Rs2TransportType.TRANSPORT, "Stile", "Stile", "Climb-over");
         assertTrue(Rs2DoorProbe.isOwnedByObjectExecutor(stile,

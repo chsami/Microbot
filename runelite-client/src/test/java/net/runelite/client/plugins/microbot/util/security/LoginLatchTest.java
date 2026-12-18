@@ -309,21 +309,19 @@ public class LoginLatchTest extends LoginManagerTestBase {
             });
             loginManager.when(LoginManager::lastRefusal).thenReturn(LoginManager.Refusal.LATCHED);
             AtomicReference<Integer> status = new AtomicReference<>();
-            String body = postLogin("{}", status);
-            assertEquals(Integer.valueOf(401), status.get());
-            assertTrue(body, body.contains("\"outcome\":\"SESSION_EXPIRED\""));
-
-            // submitted: the game's answer latches the requested account while the handler waits for the result
-            LoginLatch.clearAll();
-            loginManager.when(() -> LoginManager.login(any(), anyInt())).thenAnswer(call -> {
-                LoginLatch.set("user", LoginOutcome.SESSION_EXPIRED);
-                return true;
-            });
-            status.set(null);
-            body = postLogin("{\"timeout\":5}", status);
+            String body = postLogin("{\"wait\":false}", status);
             assertEquals(Integer.valueOf(401), status.get());
             assertTrue(body, body.contains("\"outcome\":\"SESSION_EXPIRED\""));
         }
+
+        // submitted: Jagex's 401 latches the requested account while loginUntilReady waits for the result
+        LoginLatch.clearAll();
+        onEnter = () -> LoginManager.onClientError(EXPIRED_401);
+        AtomicReference<Integer> status = new AtomicReference<>();
+        String body = postLogin("{\"timeout\":5}", status);
+        assertEquals(Integer.valueOf(401), status.get());
+        assertTrue(body, body.contains("\"outcome\":\"SESSION_EXPIRED\""));
+        assertTrue(enterPresses.get() > 0);
     }
 
     private static ConfigProfile profile(long id, String name) {
@@ -335,14 +333,12 @@ public class LoginLatchTest extends LoginManagerTestBase {
 
     /** Posts /login while the active profile is {@code requested} at the start and {@code later} after. */
     private int postLoginWhileTheProfileChanges(ConfigProfile requested, ConfigProfile later, AtomicReference<String> body) throws Exception {
-        when(Microbot.getConfigManager()).thenReturn(mock(ConfigManager.class));
-        try (MockedStatic<LoginManager> loginManager = mockStatic(LoginManager.class)) {
-            loginManager.when(LoginManager::getActiveProfile).thenReturn(requested, later);
-            loginManager.when(() -> LoginManager.login(any(), anyInt())).thenReturn(true);
-            AtomicReference<Integer> status = new AtomicReference<>();
-            body.set(postLogin("{\"timeout\":5}", status));
-            return status.get();
-        }
+        ConfigManager configManager = mock(ConfigManager.class);
+        when(configManager.getProfile()).thenReturn(requested, later);
+        when(Microbot.getConfigManager()).thenReturn(configManager);
+        AtomicReference<Integer> status = new AtomicReference<>();
+        body.set(postLogin("{\"timeout\":5}", status));
+        return status.get();
     }
 
     @Test public void loginEndpointWaitStopsWhenTheActiveProfileChanges() throws Exception {
@@ -354,14 +350,27 @@ public class LoginLatchTest extends LoginManagerTestBase {
         assertTrue(body.get(), body.get().contains("active profile changed"));
         // two profiles can share a name
         assertEquals(409, postLoginWhileTheProfileChanges(profile(1, "user"), profile(2, "user"), body));
+        assertEquals(0, enterPresses.get());
     }
 
     @Test public void loginEndpointAnswers200WhenTheLoginSwitchesTheProfile() throws Exception {
         // logging in can switch to the account's default profile
-        when(Microbot.isLoggedIn()).thenReturn(false, true);
-        AtomicReference<String> body = new AtomicReference<>();
+        ConfigManager configManager = mock(ConfigManager.class);
+        AtomicReference<ConfigProfile> active = new AtomicReference<>(profile(1, "user"));
+        when(configManager.getProfile()).thenAnswer(call -> active.get());
+        when(Microbot.getConfigManager()).thenReturn(configManager);
+        onEnter = () -> {
+            if (enterPresses.get() == 3) {
+                changeGameState(GameState.LOGGED_IN);
+                when(client.getLocalPlayer()).thenReturn(mock(net.runelite.api.Player.class));
+                active.set(profile(2, "other"));
+            }
+        };
+        AtomicReference<Integer> status = new AtomicReference<>();
 
-        assertEquals(200, postLoginWhileTheProfileChanges(profile(1, "user"), profile(2, "other"), body));
+        String body = postLogin("{\"timeout\":5}", status);
+
+        assertEquals(body, Integer.valueOf(200), status.get());
     }
 
     @Test public void loginEndpointSendsNothingWhenTheProfileChangesBeforeTheLoginStarts() throws Exception {
@@ -369,6 +378,14 @@ public class LoginLatchTest extends LoginManagerTestBase {
         ConfigProfile requested = profile(1, "user");
         ConfigProfile switchedTo = profile(2, "other");
         when(Microbot.getConfigManager()).thenReturn(configManager);
+        net.runelite.http.api.worlds.WorldResult worlds = mock(net.runelite.http.api.worlds.WorldResult.class);
+        net.runelite.http.api.worlds.World world301 = net.runelite.http.api.worlds.World.builder().id(301)
+            .types(java.util.EnumSet.noneOf(net.runelite.http.api.worlds.WorldType.class)).build();
+        when(worlds.findWorld(301)).thenReturn(world301);
+        when(worlds.getWorlds()).thenReturn(java.util.List.of(world301));
+        net.runelite.client.game.WorldService worldService = mock(net.runelite.client.game.WorldService.class);
+        when(worldService.getWorlds()).thenReturn(worlds);
+        when(Microbot.getWorldService()).thenReturn(worldService);
 
         for (String body : new String[] {"{\"world\":301}", "{\"world\":301,\"wait\":false}"}) {
             // the handler reads "user", then /profile switches to "other" before LoginManager claims the turn

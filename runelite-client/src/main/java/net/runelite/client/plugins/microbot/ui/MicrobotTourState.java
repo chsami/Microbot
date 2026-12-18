@@ -18,6 +18,7 @@ class MicrobotTourState
 	static final String CLOUD_BADGE = "cloud";
 	static final int MAX_AUTO_SHOWS = 3;
 	private static final String TOUR_SEEN_VERSION = "tour.seenVersion";
+	private static final String CLOUD_PANEL_COLLAPSED = "cloud.panel.collapsed";
 	private static final String TOUR_AUTO_SHOWN = "tour.autoShown.";
 
 	private final Path file;
@@ -135,6 +136,16 @@ class MicrobotTourState
 	void markCloudBadgeSeen()
 	{
 		markBadgeSeen(CLOUD_BADGE);
+	}
+
+	synchronized boolean isCloudPanelCollapsed()
+	{
+		return "true".equalsIgnoreCase(properties.getProperty(CLOUD_PANEL_COLLAPSED));
+	}
+
+	synchronized void setCloudPanelCollapsed(boolean collapsed)
+	{
+		properties.setProperty(CLOUD_PANEL_COLLAPSED, Boolean.toString(collapsed));
 	}
 
 	static boolean cloudBadgeVisible(boolean seen, boolean linked)

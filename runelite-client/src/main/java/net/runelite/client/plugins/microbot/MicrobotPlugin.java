@@ -51,6 +51,7 @@ import net.runelite.client.plugins.microbot.util.overlay.GembagOverlay;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.reflection.Rs2Reflection;
 import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
+import net.runelite.client.plugins.microbot.util.walker.recovery.CantReachTargetRecovery;
 import net.runelite.client.plugins.microbot.util.leaguetransport.Rs2LeaguesTransport;
 import net.runelite.client.plugins.microbot.util.leaguetransport.SeasonalTransportHandlers;
 import net.runelite.client.plugins.microbot.api.boat.Rs2BoatCache;
@@ -499,6 +500,7 @@ public class MicrobotPlugin extends Plugin
 		   LoginManager.markLoggedOut(gameStateChanged.getGameState(), executor);
 		   Microbot.setLastKnownRegions(null);
 		   Rs2LeaguesTransport.onLogout();
+		   CantReachTargetRecovery.reset();
 	   }
 	   if (gameStateChanged.getGameState() == GameState.LOGIN_SCREEN_AUTHENTICATOR)
 	   {
@@ -634,6 +636,7 @@ public class MicrobotPlugin extends Plugin
 		Microbot.getPouchScript().onMenuOptionClicked(event);
 		Rs2Gembag.onMenuOptionClicked(event);
 		Microbot.targetMenu = null;
+		CantReachTargetRecovery.menuClicked(event.getMenuAction(), event.getId());
 		if (microbotConfig.enableMenuEntryLogging()) log.info(event.getMenuEntry().toString());
 	}
 
@@ -645,7 +648,7 @@ public class MicrobotPlugin extends Plugin
 			String msg = event.getMessage();
 			if (msg != null && msg.equalsIgnoreCase("I can't reach that!"))
 			{
-				Microbot.cantReachTarget = true;
+				CantReachTargetRecovery.cantReach();
 			}
 		}
 		if (event.getType() == ChatMessageType.GAMEMESSAGE)
@@ -795,6 +798,11 @@ public class MicrobotPlugin extends Plugin
 			if (!event.getHitsplat().isOthers())
 			{
 				Rs2Player.updateCombatTime();
+			}
+			// Tick stamp only for hitsplats taken by the player, like IdleNotifierPlugin
+			if (event.getHitsplat().isMine())
+			{
+				Rs2Player.recordCombatTick(Microbot.getClient().getTickCount());
 			}
 		}
 

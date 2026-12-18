@@ -412,10 +412,6 @@ public final class Rs2PathApi
 			throw new IllegalArgumentException(
 				"an active route cannot use the synchronous-query shadow invocation");
 		}
-		if (reachedDistance < 0)
-		{
-			throw new IllegalArgumentException("reachedDistance must be non-negative");
-		}
 		if (request.getUseBankItems() != null)
 		{
 			throw new IllegalArgumentException(
@@ -468,7 +464,7 @@ public final class Rs2PathApi
 					config.setIgnoreTeleportAndItems(false);
 				}
 				Pathfinder selected = selectCaveRoute(
-					normal, walkingOnly, request.getTargets(), reachedDistance);
+					normal, walkingOnly, request.getTargets(), Math.max(0, reachedDistance));
 				setPathfinder(selected);
 				boolean walkingSelected = selected == walkingOnly;
 				Rs2RouteRequest selectedRequest = walkingSelected ? walkingRequest : normalRequest;
