@@ -15,6 +15,7 @@ import net.runelite.client.plugins.microbot.util.walker.Rs2WalkerSceneObjects;
 import net.runelite.client.plugins.microbot.util.keyboard.Rs2Keyboard;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.poh.data.HouseLocation;
+import net.runelite.client.plugins.microbot.util.poh.data.JewelleryBox;
 import net.runelite.client.plugins.microbot.util.poh.data.JewelleryBoxType;
 import net.runelite.client.plugins.microbot.util.poh.data.NexusPortal;
 import net.runelite.client.plugins.microbot.util.widget.Rs2Widget;
@@ -120,17 +121,19 @@ public class PohTeleports {
 
         if (mainWidget == null) return false;
 
-        Widget widget = Rs2Widget.findWidget(jewelleryLocationEnum.getDestination().toLowerCase(), Arrays.stream(mainWidget.getStaticChildren()).collect(Collectors.toList()));
+        String boxLabel = JewelleryBox.boxLabelOf(jewelleryLocationEnum);
+
+        Widget widget = Rs2Widget.findWidget(boxLabel.toLowerCase(), Arrays.stream(mainWidget.getStaticChildren()).collect(Collectors.toList()));
 
         if (widget == null) {
-            Microbot.log(jewelleryLocationEnum.getDestination() + " widget not found in jewellery box");
+            Microbot.log(boxLabel + " widget not found in jewellery box");
             return false;
         }
 
         boolean isTeleportDisabled = widget.getText().contains("<str>");
 
         if (isTeleportDisabled) {
-            Microbot.log(jewelleryLocationEnum.getDestination() + " teleport is not unlocked.");
+            Microbot.log(boxLabel + " teleport is not unlocked.");
             return false;
         }
 
