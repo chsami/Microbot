@@ -120,6 +120,23 @@ public class QuestScriptGroundPickupTest
 	}
 
 	@Test
+	public void droppedItemWithoutATileIsNotTreatedAsARespawningSpawn()
+	{
+		ItemRequirement vessels = new ItemRequirement("Karambwan Vessel", net.runelite.api.gameval.ItemID.TBWT_KARAMBWAN_VESSEL).quantity(2);
+		ItemStep pickupVessel = new ItemStep(mock(QuestHelper.class), "Pick up the vessel you dropped.", vessels);
+
+		assertNull(QuestScript.respawnPickup(false, pickupVessel, Collections.singletonList(vessels)));
+	}
+
+	@Test
+	public void itemSpawnWithATileWaitsForItsRespawn()
+	{
+		ItemStep pickupFishFood = new ItemStep(mock(QuestHelper.class), FISH_FOOD_SPAWN, "Pick up the fish food.", fishFood);
+
+		assertSame(fishFood, QuestScript.respawnPickup(false, pickupFishFood, Collections.singletonList(fishFood)));
+	}
+
+	@Test
 	public void unreachableBankStopsOnlyAfterThreeAttemptsSpanningTheMinimumTime()
 	{
 		QuestScript script = new QuestScript();

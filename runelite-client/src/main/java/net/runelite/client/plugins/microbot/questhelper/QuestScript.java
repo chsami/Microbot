@@ -685,8 +685,12 @@ public class QuestScript extends Script {
 			return attemptToAcquireRequirementItem(questStep, nonTradable);
 		}
 
-		return acquireMissingTradableItems(missing, stepGroundPickup(targetsEntity, stepPoint,
-				questStep.getRequirements(), missing, (itemRequirement, point) -> true));
+		return acquireMissingTradableItems(missing, respawnPickup(targetsEntity, questStep, missing));
+	}
+
+	static ItemRequirement respawnPickup(boolean targetsEntity, DetailedQuestStep step,List<ItemRequirement> missing) {
+		return stepGroundPickup(targetsEntity, stepWorldPoint(step), step.getRequirements(), missing,
+				(itemRequirement, point) -> true);
 	}
 
 	static WorldPoint groundPickupPoint(QuestStep step, WorldPoint playerLocation) {
