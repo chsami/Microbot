@@ -178,7 +178,8 @@ public class SplashScreen extends JFrame implements ActionListener {
 
         // Rounded window
         getRootPane().setBorder(BorderFactory.createLineBorder(ClientTheme.classicOr(new Color(35, 35, 35), ColorScheme.BORDER_COLOR)));
-        setBackground(new Color(0, 0, 0, 0)); // allow shaping
+        // The shape clips the corners. A translucent frame can flash clear between snow repaints.
+        setBackground(ColorScheme.DARKER_GRAY_COLOR);
         addComponentListener(new java.awt.event.ComponentAdapter() {
             @Override
             public void componentResized(java.awt.event.ComponentEvent e) {
@@ -407,9 +408,14 @@ public class SplashScreen extends JFrame implements ActionListener {
 
     @Override
     public void actionPerformed(ActionEvent e) {
-        action.setText(actionText);
-        subAction.setText(subActionText);
-        progress.setMaximum(1000);
+        String title = actionText;
+        String subtitle = java.util.Objects.toString(subActionText, "");
+        if (!action.getText().equals(title)) {
+            action.setText(title);
+        }
+        if (!subAction.getText().equals(subtitle)) {
+            subAction.setText(subtitle);
+        }
         progress.setValue((int) (overallProgress * 1000));
 
         String progressText = this.progressText;
