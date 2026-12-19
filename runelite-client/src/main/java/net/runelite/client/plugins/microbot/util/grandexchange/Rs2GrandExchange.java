@@ -111,6 +111,10 @@ public class Rs2GrandExchange {
      * @return
      */
     public static boolean isOfferScreenOpen() {
+        return isOfferDetailsOpen() || isOfferSetupOpen();
+    }
+
+    private static boolean isOfferDetailsOpen() {
         return Rs2Widget.isWidgetVisible(InterfaceID.GE_OFFERS, 15);
     }
 
@@ -196,7 +200,7 @@ public class Rs2GrandExchange {
                 }
 
                 viewOffer(offerSlot);
-                sleepUntil(Rs2GrandExchange::isOfferScreenOpen);
+                sleepUntil(Rs2GrandExchange::isOfferDetailsOpen);
                 success = collectOffer(request.isToBank());
                 break;
 
@@ -401,8 +405,8 @@ public class Rs2GrandExchange {
      */
     private static boolean collectOffer(boolean toBank) {
 
-        assert isOfferScreenOpen() : "Offer screen is not open, cannot collect offer.";
-        if (!isOfferScreenOpen()) {
+        assert isOfferDetailsOpen() : "Offer details screen is not open, cannot collect offer.";
+        if (!isOfferDetailsOpen()) {
             log.info("Grand Exchange offer screen is not open, cannot collect offer.");
             return false;
         }
@@ -825,10 +829,10 @@ public class Rs2GrandExchange {
             return false;
         }
 
-        Optional<GrandExchangeSlots> matchingSlot = Arrays.stream(GrandExchangeSlots.values())
+        Optional<GrandExchangeSlots> matchingSlot = Arrays.stream(occupiedSlotsWithWidget())
                 .filter(slot -> {
                     Widget parent = GrandExchangeWidget.getSlot(slot);
-                    if (parent == null || isSlotAvailable(slot)) {
+                    if (parent == null) {
                         return false;
                     }
 
@@ -872,11 +876,7 @@ public class Rs2GrandExchange {
             return false;
         }
 
-        Arrays.stream(GrandExchangeSlots.values())
-                .filter(slot -> {
-                    Widget parent = GrandExchangeWidget.getSlot(slot);
-                    return parent != null && !isSlotAvailable(slot);
-                })
+        Arrays.stream(occupiedSlotsWithWidget())
                 .forEach(slot -> {
                     Widget parent = GrandExchangeWidget.getSlot(slot);
                     NewMenuEntry menuEntry = new NewMenuEntry()
@@ -953,11 +953,13 @@ public class Rs2GrandExchange {
      * Reads the client's live offer state via {@link net.runelite.api.Client#getGrandExchangeOffers()},
      * so this is accurate regardless of whether the Grand Exchange interface is currently open.
      * F2P slots beyond index 2 are always reported as unavailable.
+     * <p>
+     * Right after login or a world hop the offers are not loaded yet and no slot is reported free; retry shortly instead of treating that as "no free slot".
      *
      * @param slot the {@link GrandExchangeSlots} slot to check
-     * @return {@code true} if the slot is empty and usable, or if the offers array is not yet
-     *         initialized; {@code false} if it holds an offer, is out of the player's accessible
-     *         slot range, or cannot be resolved
+     * @return {@code true} if the slot is empty and usable; {@code false} if it holds an offer, is
+     *         out of the player's accessible slot range, the offers array is not yet initialized,
+     *         or the client-thread read timed out
      */
     public static boolean isSlotAvailable(GrandExchangeSlots slot) {
         if (slot == null) {
@@ -967,16 +969,110 @@ public class Rs2GrandExchange {
             return false;
         }
 
-        GrandExchangeOffer[] offers = Microbot.getClient().getGrandExchangeOffers();
-        if (offers == null) {
-            return true;
-        }
-        if (slot.ordinal() >= offers.length) {
-            return false;
+        return readOffers().map(offers -> isEmptyIn(offers, slot)).orElse(false);
+    }
+
+    /** Plain copy of one offer's fields, taken on the client thread so no live offer object leaves it. */
+    private static final class OfferSnapshot {
+        final GrandExchangeOfferState state;
+        final int itemId;
+        final int quantitySold;
+        final int totalQuantity;
+        final long price;
+        final long spent;
+
+        OfferSnapshot(GrandExchangeOfferState state, int itemId, int quantitySold, int totalQuantity, long price, long spent) {
+            this.state = state;
+            this.itemId = itemId;
+            this.quantitySold = quantitySold;
+            this.totalQuantity = totalQuantity;
+            this.price = price;
+            this.spent = spent;
         }
 
-        GrandExchangeOffer offer = offers[slot.ordinal()];
-        return offer == null || offer.getState() == GrandExchangeOfferState.EMPTY;
+        boolean isEmptySlot() {
+            return itemId == 0;
+        }
+
+        boolean isSellState() {
+            return state == GrandExchangeOfferState.SELLING || state == GrandExchangeOfferState.SOLD
+                    || state == GrandExchangeOfferState.CANCELLED_SELL;
+        }
+
+        boolean isBuyState() {
+            return state == GrandExchangeOfferState.BUYING || state == GrandExchangeOfferState.BOUGHT
+                    || state == GrandExchangeOfferState.CANCELLED_BUY;
+        }
+
+        boolean isCompleted() {
+            return state == GrandExchangeOfferState.BOUGHT || state == GrandExchangeOfferState.SOLD
+                    || (isCancelledState(state) && quantitySold > 0);
+        }
+
+        GrandExchangeOfferDetails toDetails(GrandExchangeSlots slot) {
+            return new GrandExchangeOfferDetails(itemId, quantitySold, totalQuantity, price, spent, state, isSellState(), slot);
+        }
+    }
+
+    /**
+     * One client-thread read of every offer (null entry = no offer object); empty when the
+     * offers array is null or the read timed out.
+     */
+    private static Optional<OfferSnapshot[]> readOffers() {
+        Optional<OfferSnapshot[]> read = readOffersOnClientThread();
+        long now = System.currentTimeMillis();
+        if (!read.isPresent() && now - lastReadFailureLogMs > READ_FAILURE_LOG_INTERVAL_MS) {
+            lastReadFailureLogMs = now;
+            log.warn("Grand Exchange offers are not loaded yet; waiting before using any Grand Exchange slot");
+        }
+        return read;
+    }
+
+    private static long lastReadFailureLogMs;
+    private static final long READ_FAILURE_LOG_INTERVAL_MS = 30_000;
+
+    private static Optional<OfferSnapshot[]> readOffersOnClientThread() {
+        return Microbot.getClientThread().runOnClientThreadOptional(() -> {
+            GrandExchangeOffer[] offers = Microbot.getClient().getGrandExchangeOffers();
+            if (offers == null) {
+                return null;
+            }
+            OfferSnapshot[] snapshots = new OfferSnapshot[offers.length];
+            for (int i = 0; i < offers.length; i++) {
+                GrandExchangeOffer o = offers[i];
+                snapshots[i] = o == null ? null : new OfferSnapshot(o.getState(), o.getItemId(),
+                        o.getQuantitySold(), o.getTotalQuantity(), o.getPrice(), o.getSpent());
+            }
+            return snapshots;
+        });
+    }
+
+    /** The slot's snapshot, or null when it has no offer object or the read failed. */
+    private static OfferSnapshot readOffer(GrandExchangeSlots slot) {
+        return readOffers().map(o -> slot.ordinal() < o.length ? o[slot.ordinal()] : null).orElse(null);
+    }
+
+    private static boolean anyOfferInState(OfferSnapshot[] offers, GrandExchangeOfferState state) {
+        return Arrays.stream(offers).anyMatch(o -> o != null && o.state == state);
+    }
+
+    private static boolean isEmptyIn(OfferSnapshot[] offers, GrandExchangeSlots slot) {
+        return slot.ordinal() < offers.length
+                && (offers[slot.ordinal()] == null || offers[slot.ordinal()].state == GrandExchangeOfferState.EMPTY);
+    }
+
+    private static boolean isOccupiedIn(OfferSnapshot[] offers, GrandExchangeSlots slot) {
+        return slot.ordinal() < offers.length
+                && offers[slot.ordinal()] != null
+                && offers[slot.ordinal()].state != GrandExchangeOfferState.EMPTY;
+    }
+
+    /** Slots with a visible widget that are occupied in one snapshot; a failed read gives none. */
+    private static GrandExchangeSlots[] occupiedSlotsWithWidget() {
+        return readOffers().map(offers -> Arrays.stream(GrandExchangeSlots.values())
+                .filter(slot -> GrandExchangeWidget.getSlot(slot) != null && isOccupiedIn(offers, slot))
+                .toArray(GrandExchangeSlots[]::new))
+                .orElse(new GrandExchangeSlots[0]);
     }
 
     /**
@@ -985,12 +1081,7 @@ public class Rs2GrandExchange {
      * @return array of slots containing active offers
      */
     public static GrandExchangeSlots[] getActiveOfferSlots() {
-        return Arrays.stream(GrandExchangeSlots.values())
-                .filter(slot -> {
-                    Widget parent = GrandExchangeWidget.getSlot(slot);
-                    return parent != null && !isSlotAvailable(slot);
-                })
-                .toArray(GrandExchangeSlots[]::new);
+        return occupiedSlotsWithWidget();
     }
 
     /**
@@ -1006,29 +1097,21 @@ public class Rs2GrandExchange {
     }
 
     public static boolean hasBoughtOffer() {
-        return Arrays.stream(Microbot.getClient().getGrandExchangeOffers()).anyMatch(x -> x.getState() == GrandExchangeOfferState.BOUGHT);
+        return readOffers().map(o -> anyOfferInState(o, GrandExchangeOfferState.BOUGHT)).orElse(false);
     }
 
     public static boolean hasFinishedBuyingOffers() {
-        GrandExchangeOffer[] offers = Microbot.getClient().getGrandExchangeOffers();
-        boolean hasBought = Arrays.stream(offers)
-                .anyMatch(offer -> offer.getState() == GrandExchangeOfferState.BOUGHT);
-        boolean isBuying = Arrays.stream(offers)
-                .anyMatch(offer -> offer.getState() == GrandExchangeOfferState.BUYING);
-        return hasBought && !isBuying;
+        return readOffers().map(o -> anyOfferInState(o, GrandExchangeOfferState.BOUGHT)
+                && !anyOfferInState(o, GrandExchangeOfferState.BUYING)).orElse(false);
     }
 
     public static boolean hasSoldOffer() {
-        return Arrays.stream(Microbot.getClient().getGrandExchangeOffers()).anyMatch(x -> x.getState() == GrandExchangeOfferState.SOLD);
+        return readOffers().map(o -> anyOfferInState(o, GrandExchangeOfferState.SOLD)).orElse(false);
     }
 
     public static boolean hasFinishedSellingOffers() {
-        GrandExchangeOffer[] offers = Microbot.getClient().getGrandExchangeOffers();
-        boolean hasSold = Arrays.stream(offers)
-                .anyMatch(offer -> offer.getState() == GrandExchangeOfferState.SOLD);
-        boolean isSelling = Arrays.stream(offers)
-                .anyMatch(offer -> offer.getState() == GrandExchangeOfferState.SELLING);
-        return hasSold && !isSelling;
+        return readOffers().map(o -> anyOfferInState(o, GrandExchangeOfferState.SOLD)
+                && !anyOfferInState(o, GrandExchangeOfferState.SELLING)).orElse(false);
     }
 
 
@@ -1057,11 +1140,8 @@ public class Rs2GrandExchange {
             return false;
         }
 
-        // Get the GrandExchangeOffer for this slot from the client
-        GrandExchangeOffer offer = Microbot.getClient().getGrandExchangeOffers()[slot.ordinal()];
-
-        // Check if the offer exists and is in BOUGHT state
-        return offer != null && offer.getState() == GrandExchangeOfferState.BOUGHT;
+        OfferSnapshot offer = readOffer(slot);
+        return offer != null && offer.state == GrandExchangeOfferState.BOUGHT;
     }
 
     /**
@@ -1075,11 +1155,8 @@ public class Rs2GrandExchange {
             return false;
         }
 
-        // Get the GrandExchangeOffer for this slot from the client
-        GrandExchangeOffer offer = Microbot.getClient().getGrandExchangeOffers()[slot.ordinal()];
-
-        // Check if the offer exists and is in SOLD state
-        return offer != null && offer.getState() == GrandExchangeOfferState.SOLD;
+        OfferSnapshot offer = readOffer(slot);
+        return offer != null && offer.state == GrandExchangeOfferState.SOLD;
     }
 
     /**
@@ -1090,32 +1167,15 @@ public class Rs2GrandExchange {
      * @return The GrandExchangeSlots containing the item, or null if not found
      */
     public static GrandExchangeSlots findSlotForItem(int itemId, boolean isSelling) {
-        GrandExchangeOffer[] offers = Microbot.getClient().getGrandExchangeOffers();
-
-        for (int i = 0; i < offers.length; i++) {
-            GrandExchangeOffer offer = offers[i];
-
-            // Skip empty slots
-            if (offer == null || offer.getItemId() == 0) {
-                continue;
+        return readOffers().map(offers -> {
+            for (int i = 0; i < offers.length && i < GrandExchangeSlots.values().length; i++) {
+                OfferSnapshot offer = offers[i];
+                if (offer != null && !offer.isEmptySlot() && offer.isSellState() == isSelling && offer.itemId == itemId) {
+                    return GrandExchangeSlots.values()[i];
+                }
             }
-
-            // Check if this is a selling or buying offer based on state
-            boolean offerIsSelling = offer.getState() == GrandExchangeOfferState.SELLING ||
-                    offer.getState() == GrandExchangeOfferState.SOLD;
-
-            // Skip if the selling state doesn't match what we're looking for
-            if (offerIsSelling != isSelling) {
-                continue;
-            }
-
-            // Check if this offer contains our item
-            if (offer.getItemId() == itemId) {
-                return GrandExchangeSlots.values()[i];
-            }
-        }
-
-        return null;
+            return null;
+        }).orElse(null);
     }
 
     /**
@@ -1146,25 +1206,8 @@ public class Rs2GrandExchange {
             return null;
         }
 
-        GrandExchangeOffer offer = Microbot.getClient().getGrandExchangeOffers()[slot.ordinal()];
-        if (offer == null || offer.getItemId() == 0) {
-            return null;
-        }
-
-        // Determine if selling based on state
-        boolean isSelling = offer.getState() == GrandExchangeOfferState.SELLING ||
-                offer.getState() == GrandExchangeOfferState.SOLD;
-
-        return new GrandExchangeOfferDetails(
-                offer.getItemId(),
-                offer.getQuantitySold(),
-                offer.getTotalQuantity(),
-                offer.getPrice(),
-                offer.getSpent(),
-                offer.getState(),
-                isSelling,
-                slot
-        );
+        OfferSnapshot offer = readOffer(slot);
+        return offer == null || offer.isEmptySlot() ? null : offer.toDetails(slot);
     }
 
 
@@ -1183,20 +1226,20 @@ public class Rs2GrandExchange {
 
         Widget slotWidget = GrandExchangeWidget.getSlot(slot);
         if (slotWidget == null) {
-            log.info("Slot widget not found for slot: " + slot);
+            log.info("Slot widget not found for slot: " + (slot.ordinal() + 1));
             return false;
         }
         Widget itemNameWidget = slotWidget.getChild(19);
         if (itemNameWidget == null || itemNameWidget.getText() == null) {
-            log.error("has no item name widget for slot: " + slot);
+            log.warn("Could not read the item name in Grand Exchange slot {}; skipping collection for now", slot.ordinal() + 1);
             return false;
         }
         String currentItemName = itemNameWidget.getText();
-        log.info("Collecting offer for item: " + currentItemName + " in slot: " + slot);
+        log.info("Collecting offer for item: " + currentItemName + " in slot: " + (slot.ordinal() + 1));
 
         viewOffer(slotWidget);
-        if (!sleepUntil(Rs2GrandExchange::isOfferScreenOpen, 3000)) {
-            log.info("Failed to open offer screen for slot: " + slot);
+        if (!sleepUntil(Rs2GrandExchange::isOfferDetailsOpen, 3000)) {
+            log.info("Failed to open offer screen for slot: " + (slot.ordinal() + 1));
             return false;
         }
 
@@ -1751,15 +1794,18 @@ public class Rs2GrandExchange {
      * Retrieves all currently available Grand Exchange slots.
      * <p>
      * Limits the search to the maximum number of slots as defined by {@link #getMaxSlots()}.
+     * <p>
+     * Right after login or a world hop the offers are not loaded yet and this returns no slot; retry shortly instead of treating that as "no free slot".
      *
      * @return an array of available {@link GrandExchangeSlots}
      */
     public static GrandExchangeSlots[] getAvailableSlots() {
         int maxSlots = getMaxSlots();
 
-        return Arrays.stream(GrandExchangeSlots.values())
+        return readOffers().map(offers -> Arrays.stream(GrandExchangeSlots.values())
                 .limit(maxSlots)
-                .filter(Rs2GrandExchange::isSlotAvailable).toArray(GrandExchangeSlots[]::new);
+                .filter(slot -> isEmptyIn(offers, slot)).toArray(GrandExchangeSlots[]::new))
+                .orElse(new GrandExchangeSlots[0]);
     }
 
     /**
@@ -1785,22 +1831,9 @@ public class Rs2GrandExchange {
             return 0;
         }
 
-        GrandExchangeOffer offer = Microbot.getClient().getGrandExchangeOffers()[slot.ordinal()];
-        if (offer == null || offer.getItemId() == 0) {
-            return 0;
-        }
-
-        // For buy offers, quantitySold actually represents items purchased
-        // Only count for buying states (BUYING, BOUGHT, CANCELLED_BUY)
-        boolean isBuyOffer = offer.getState() == GrandExchangeOfferState.BUYING ||
-                offer.getState() == GrandExchangeOfferState.BOUGHT ||
-                offer.getState() == GrandExchangeOfferState.CANCELLED_BUY;
-
-        if (isBuyOffer) {
-            return offer.getQuantitySold(); // This is actually items bought for buy offers
-        }
-
-        return 0;
+        OfferSnapshot offer = readOffer(slot);
+        // For buy offers, quantitySold is the number of items purchased
+        return offer != null && !offer.isEmptySlot() && offer.isBuyState() ? offer.quantitySold : 0;
     }
 
     /**
@@ -1815,22 +1848,9 @@ public class Rs2GrandExchange {
             return 0;
         }
 
-        GrandExchangeOffer offer = Microbot.getClient().getGrandExchangeOffers()[slot.ordinal()];
-        if (offer == null || offer.getItemId() == 0) {
-            return 0;
-        }
-
-        // For sell offers, quantitySold represents items sold
-        // Only count for selling states (SELLING, SOLD, CANCELLED_SELL)
-        boolean isSellOffer = offer.getState() == GrandExchangeOfferState.SELLING ||
-                offer.getState() == GrandExchangeOfferState.SOLD ||
-                offer.getState() == GrandExchangeOfferState.CANCELLED_SELL;
-
-        if (isSellOffer) {
-            return offer.getQuantitySold();
-        }
-
-        return 0;
+        OfferSnapshot offer = readOffer(slot);
+        boolean isSellOffer = offer != null && offer.isSellState();
+        return isSellOffer && !offer.isEmptySlot() ? offer.quantitySold : 0;
     }
 
     /**
@@ -1851,7 +1871,7 @@ public class Rs2GrandExchange {
         // Get the offer details before collection
         GrandExchangeOfferDetails details = getOfferDetails(slot);
         if (details == null) {
-            log.error("No offer details found for slot: " + slot);
+            log.error("No offer details found for slot: " + (slot.ordinal() + 1));
             return 0;
         }
 
@@ -1859,9 +1879,9 @@ public class Rs2GrandExchange {
         // Collect the offer
         boolean collected = collectOffer(slot, toBank);
         if (!collected) {
-            log.info("is offerScreenOpen: " + isOfferScreenOpen() + ", hasBoughtOffer: " + hasBoughtOffer(slot) +
-                    ", itemId: " + itemId + ", slot: " + slot);
-            log.error("Failed to collect offer for slot: " + slot + ", item ID: " + itemId);
+            log.debug("is offerScreenOpen: " + isOfferScreenOpen() + ", hasBoughtOffer: " + hasBoughtOffer(slot) +
+                    ", itemId: " + itemId + ", slot: " + (slot.ordinal() + 1));
+            log.warn("Could not collect the Grand Exchange offer in slot {} (item id {}); collect it by hand from the Grand Exchange", slot.ordinal() + 1, itemId);
             return 0;
         }
         return details.getQuantitySold(); // Return the quantity sold from the offer details
@@ -1876,26 +1896,12 @@ public class Rs2GrandExchange {
     public static Map<GrandExchangeSlots, GrandExchangeOfferDetails> getCompletedOffers() {
         Map<GrandExchangeSlots, GrandExchangeOfferDetails> completedOffers = new HashMap<>();
 
-        GrandExchangeOffer[] offers = Microbot.getClient().getGrandExchangeOffers();
-        for (int i = 0; i < offers.length; i++) {
-            GrandExchangeOffer offer = offers[i];
-
-            if (offer == null || offer.getItemId() == 0) {
-                continue;
-            }
-
-            // Check if offer is completed (bought, sold, or cancelled with items)
-            boolean isCompleted = offer.getState() == GrandExchangeOfferState.BOUGHT ||
-                    offer.getState() == GrandExchangeOfferState.SOLD ||
-                    (offer.getState() == GrandExchangeOfferState.CANCELLED_BUY && offer.getQuantitySold() > 0) ||
-                    (offer.getState() == GrandExchangeOfferState.CANCELLED_SELL && offer.getQuantitySold() > 0);
-
-            if (isCompleted) {
+        OfferSnapshot[] offers = readOffers().orElse(new OfferSnapshot[0]);
+        for (int i = 0; i < offers.length && i < GrandExchangeSlots.values().length; i++) {
+            OfferSnapshot offer = offers[i];
+            if (offer != null && !offer.isEmptySlot() && offer.isCompleted()) {
                 GrandExchangeSlots slot = GrandExchangeSlots.values()[i];
-                GrandExchangeOfferDetails details = getOfferDetails(slot);
-                if (details != null) {
-                    completedOffers.put(slot, details);
-                }
+                completedOffers.put(slot, offer.toDetails(slot));
             }
         }
 
@@ -1914,15 +1920,8 @@ public class Rs2GrandExchange {
             return false;
         }
 
-        GrandExchangeOffer offer = Microbot.getClient().getGrandExchangeOffers()[slot.ordinal()];
-        if (offer == null || offer.getItemId() == 0) {
-            return false;
-        }
-
-        boolean isCancelled = offer.getState() == GrandExchangeOfferState.CANCELLED_BUY ||
-                offer.getState() == GrandExchangeOfferState.CANCELLED_SELL;
-
-        return isCancelled && offer.getQuantitySold() > 0;
+        OfferSnapshot offer = readOffer(slot);
+        return offer != null && !offer.isEmptySlot() && isCancelledState(offer.state) && offer.quantitySold > 0;
     }
 
     /**
@@ -1937,29 +1936,21 @@ public class Rs2GrandExchange {
             return null;
         }
 
-        GrandExchangeOffer offer = Microbot.getClient().getGrandExchangeOffers()[slot.ordinal()];
-        if (offer == null || offer.getItemId() == 0) {
+        OfferSnapshot offer = readOffer(slot);
+        if (offer == null || offer.isEmptySlot()) {
             return null;
         }
 
         Map<String, Object> details = new HashMap<>();
-        details.put("itemId", offer.getItemId());
-        details.put("totalQuantity", offer.getTotalQuantity());
-        details.put("quantitySold", offer.getQuantitySold());
-        details.put("price", offer.getPrice());
-        details.put("spent", offer.getSpent());
-        details.put("state", offer.getState());
+        details.put("itemId", offer.itemId);
+        details.put("totalQuantity", offer.totalQuantity);
+        details.put("quantitySold", offer.quantitySold);
+        details.put("price", offer.price);
+        details.put("spent", offer.spent);
+        details.put("state", offer.state);
         details.put("slot", slot);
-
-        // Calculate remaining quantity
-        int remainingQuantity = offer.getTotalQuantity() - offer.getQuantitySold();
-        details.put("remainingQuantity", remainingQuantity);
-
-        // Determine if it's a buy or sell offer based on state
-        boolean isBuyOffer = offer.getState() == GrandExchangeOfferState.BUYING ||
-                offer.getState() == GrandExchangeOfferState.BOUGHT ||
-                offer.getState() == GrandExchangeOfferState.CANCELLED_BUY;
-        details.put("isBuyOffer", isBuyOffer);
+        details.put("remainingQuantity", offer.totalQuantity - offer.quantitySold);
+        details.put("isBuyOffer", offer.isBuyState());
 
         return details;
     }
@@ -1967,6 +1958,11 @@ public class Rs2GrandExchange {
     /**
      * Enhanced slot management: Cancels only specific Grand Exchange slots instead of all offers.
      * Returns details of cancelled offers for potential restoration.
+     * <p>
+     * Only offers confirmed in a CANCELLED_* state are returned and collected (per slot); offers that complete
+     * or are not confirmed are logged and left in their slot, except that a finished (BOUGHT/SOLD) one is collected but not returned.
+     * This method no longer collects the player's other finished offers, so callers that relied on that
+     * should call {@link #collectAll} themselves.
      *
      * @param slotsToCancel List of specific slots to cancel
      * @param collectToBank Whether to collect items to bank after cancelling
@@ -1985,7 +1981,10 @@ public class Rs2GrandExchange {
                 Map<String, Object> details = getOfferDetailsForCancellation(slot);
                 if (details != null) {
                     Widget parent = GrandExchangeWidget.getSlot(slot);
-                    if (parent != null && !isSlotAvailable(slot)) {
+                    OfferSnapshot current = readOffer(slot);
+                    // An offer already cancelled before this call must not be re-dispatched and reported as freshly cancelled
+                    if (parent != null && current != null && current.state != GrandExchangeOfferState.EMPTY
+                            && !isCancelledState(current.state)) {
                         // Cancel this specific offer
                         NewMenuEntry menuEntry = new NewMenuEntry()
                                 .option("Abort offer")
@@ -2008,17 +2007,92 @@ public class Rs2GrandExchange {
                     }
                 }
             } catch (Exception e) {
-                log.error("Error cancelling offer in slot {}: {}", slot, e.getMessage());
+                log.error("Error cancelling offer in slot {}: {}", slot.ordinal() + 1, e.getMessage());
             }
         }
 
-        // Collect items after cancelling
-        if (!cancelledOfferDetails.isEmpty()) {
+        // Report and collect only offers confirmed cancelled: an offer that completed instead must not be restored as if cancelled
+        List<Map<String, Object>> dispatched = new ArrayList<>(cancelledOfferDetails);
+        cancelledOfferDetails.clear();
+        if (!dispatched.isEmpty()) {
             sleep(1000);
-            collectAll(collectToBank);
+            // Same capacity preparation collectAll did: returned items need inventory room when not collecting to the bank
+            if (!collectToBank && Rs2Inventory.isFull()) {
+                if (Rs2Bank.openBank()) {
+                    Rs2Bank.depositAll();
+                }
+                if (!isOpen()) {
+                    openExchange();
+                }
+                sleepUntil(Rs2GrandExchange::isOpen);
+            }
+            List<Map<String, Object>> unconfirmed = new ArrayList<>();
+            for (Map<String, Object> cancelled : dispatched) {
+                GrandExchangeSlots slot = (GrandExchangeSlots) cancelled.get("slot");
+                if (!sleepUntil(() -> readOffers().map(states -> slot.ordinal() < states.length
+                        && states[slot.ordinal()] != null && isCancelledState(states[slot.ordinal()].state)).orElse(false), 3000)) {
+                    unconfirmed.add(cancelled);
+                    if (isOfferScreenOpen()) {
+                        backToOverview();
+                    }
+                    continue;
+                }
+                refreshQuantities(cancelled, slot);
+                cancelledOfferDetails.add(cancelled);
+                collectCancelled(slot, collectToBank, "cancelled");
+            }
+            if (!unconfirmed.isEmpty()) {
+                // One last read: a slow server may have cancelled them after the wait timed out
+                Optional<OfferSnapshot[]> lateStates = readOffers();
+                for (Map<String, Object> cancelled : unconfirmed) {
+                    GrandExchangeSlots slot = (GrandExchangeSlots) cancelled.get("slot");
+                    boolean nowCancelled = lateStates.map(states -> slot.ordinal() < states.length
+                            && states[slot.ordinal()] != null && isCancelledState(states[slot.ordinal()].state)).orElse(false);
+                    if (nowCancelled) {
+                        refreshQuantities(cancelled, slot);
+                        cancelledOfferDetails.add(cancelled);
+                        collectCancelled(slot, collectToBank, "cancelled");
+                    } else if (lateStates.map(states -> slot.ordinal() < states.length
+                            && states[slot.ordinal()] != null && isFinishedState(states[slot.ordinal()].state)).orElse(false)) {
+                        log.info("Grand Exchange offer in slot {} finished before it could be cancelled; collecting the items instead", slot.ordinal() + 1);
+                        collectCancelled(slot, collectToBank, "finished");
+                    } else {
+                        log.warn("Grand Exchange offer in slot {} did not cancel in time and was left as it is; check that slot and abort or collect it by hand if needed", slot.ordinal() + 1);
+                    }
+                }
+            }
         }
 
         return cancelledOfferDetails;
+    }
+
+    // More items can fill between the details read and the abort landing; restore only what is still unfilled
+    private static void refreshQuantities(Map<String, Object> details, GrandExchangeSlots slot) {
+        OfferSnapshot offer = readOffer(slot);
+        if (offer == null || !isCancelledState(offer.state)) {
+            return;
+        }
+        details.put("quantitySold", offer.quantitySold);
+        details.put("spent", offer.spent);
+        details.put("state", offer.state);
+        details.put("remainingQuantity", offer.totalQuantity - offer.quantitySold);
+    }
+
+    private static void collectCancelled(GrandExchangeSlots slot, boolean collectToBank, String outcome) {
+        if (!collectOffer(slot, collectToBank)) {
+            log.warn("Could not collect the {} Grand Exchange offer in slot {}; its gp or items are still waiting there, collect them by hand from the Grand Exchange", outcome, slot.ordinal() + 1);
+            if (isOfferScreenOpen()) {
+                backToOverview();
+            }
+        }
+    }
+
+    private static boolean isFinishedState(GrandExchangeOfferState state) {
+        return state == GrandExchangeOfferState.BOUGHT || state == GrandExchangeOfferState.SOLD;
+    }
+
+    private static boolean isCancelledState(GrandExchangeOfferState state) {
+        return state == GrandExchangeOfferState.CANCELLED_BUY || state == GrandExchangeOfferState.CANCELLED_SELL;
     }
 
     /**
@@ -2036,7 +2110,7 @@ public class Rs2GrandExchange {
         try {
             int itemId = (Integer) offerDetails.get("itemId");
             int remainingQuantity = (Integer) offerDetails.get("remainingQuantity");
-            int price = (Integer) offerDetails.get("price");
+            int price = ((Number) offerDetails.get("price")).intValue(); // stored as long (GrandExchangeOffer#getPrice)
             boolean isBuyOffer = (Boolean) offerDetails.get("isBuyOffer");
 
             // Skip if no remaining quantity
@@ -2094,25 +2168,16 @@ public class Rs2GrandExchange {
      * @return List of slots sorted by offer progress (least progress first)
      */
     public static List<GrandExchangeSlots> getActiveOfferSlotsByProgress() {
-        GrandExchangeOffer[] offers = Microbot.getClient().getGrandExchangeOffers();
+        OfferSnapshot[] offers = readOffers().orElse(new OfferSnapshot[0]);
         List<Pair<GrandExchangeSlots, Double>> slotProgress = new ArrayList<>();
 
         for (int i = 0; i < offers.length && i < GrandExchangeSlots.values().length; i++) {
-            GrandExchangeOffer offer = offers[i];
-            GrandExchangeSlots slot = GrandExchangeSlots.values()[i];
-
-            // Skip empty slots
-            if (offer == null || offer.getItemId() == 0 || isSlotAvailable(slot)) {
+            OfferSnapshot offer = offers[i];
+            if (offer == null || offer.isEmptySlot() || offer.state == GrandExchangeOfferState.EMPTY) {
                 continue;
             }
-
-            // Calculate progress as percentage of completion
-            double progress = 0.0;
-            if (offer.getTotalQuantity() > 0) {
-                progress = (double) offer.getQuantitySold() / offer.getTotalQuantity();
-            }
-
-            slotProgress.add(Pair.of(slot, progress));
+            double progress = offer.totalQuantity > 0 ? (double) offer.quantitySold / offer.totalQuantity : 0.0;
+            slotProgress.add(Pair.of(GrandExchangeSlots.values()[i], progress));
         }
 
         // Sort by progress (ascending - least progress first)
@@ -2130,22 +2195,7 @@ public class Rs2GrandExchange {
      * @return
      */
     public static GrandExchangeOfferDetails hasBuyOffer(int itemId) {
-        for (GrandExchangeSlots GrandExchangeSlot : GrandExchangeSlots.values()) {
-            GrandExchangeOffer offer = Microbot.getClient().getGrandExchangeOffers()[GrandExchangeSlot.ordinal()];
-
-            if (offer == null || offer.getItemId() == 0) {
-                continue;
-            }
-
-            if (offer.getState() != GrandExchangeOfferState.BOUGHT && offer.getState() != GrandExchangeOfferState.BUYING) {
-                continue;
-            }
-
-            if (offer.getItemId() == itemId) {
-                return getOfferDetails(GrandExchangeSlot);
-            }
-        }
-        return null;
+        return findOfferDetails(itemId, GrandExchangeOfferState.BOUGHT, GrandExchangeOfferState.BUYING);
     }
 
     /**
@@ -2155,22 +2205,19 @@ public class Rs2GrandExchange {
      * @return
      */
     public static GrandExchangeOfferDetails hasSellOffer(int itemId) {
-        for (GrandExchangeSlots GrandExchangeSlot : GrandExchangeSlots.values()) {
-            GrandExchangeOffer offer = Microbot.getClient().getGrandExchangeOffers()[GrandExchangeSlot.ordinal()];
+        return findOfferDetails(itemId, GrandExchangeOfferState.SELLING, GrandExchangeOfferState.SOLD);
+    }
 
-            if (offer == null || offer.getItemId() == 0) {
-                continue;
+    private static GrandExchangeOfferDetails findOfferDetails(int itemId, GrandExchangeOfferState a, GrandExchangeOfferState b) {
+        return readOffers().map(offers -> {
+            for (int i = 0; i < offers.length && i < GrandExchangeSlots.values().length; i++) {
+                OfferSnapshot offer = offers[i];
+                if (offer != null && offer.itemId == itemId && (offer.state == a || offer.state == b)) {
+                    return offer.toDetails(GrandExchangeSlots.values()[i]);
+                }
             }
-
-            if (offer.getState() != GrandExchangeOfferState.SELLING && offer.getState() != GrandExchangeOfferState.SOLD) {
-                continue;
-            }
-
-            if (offer.getItemId() == itemId) {
-                return getOfferDetails(GrandExchangeSlot);
-            }
-        }
-        return null;
+            return null;
+        }).orElse(null);
     }
 
     /**

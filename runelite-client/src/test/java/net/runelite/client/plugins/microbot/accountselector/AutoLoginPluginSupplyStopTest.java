@@ -21,6 +21,8 @@ public class AutoLoginPluginSupplyStopTest {
         verify(plugin.accountSelectorScript).holdAutoLoginLoggedOut();
         verify(plugin.accountSelectorScript).suppressAutoLogin();
         verify(plugin.accountSelectorScript).renewAutoLoginSuppression();
+        plugin.onAutoLoginSuppressionRequest(AutoLoginSuppressionRequest.release());
+        verify(plugin.accountSelectorScript).resumeAutoLogin();
         GameStateChanged event = new GameStateChanged();
         event.setGameState(GameState.LOGIN_SCREEN);
         plugin.onGameStateChanged(event);

@@ -36,3 +36,6 @@
 2649 3469 0	2649 3470 0	true	Hemenster enclosure north gate - never opens
 2650 3469 0	2650 3470 0	true	Hemenster enclosure north gate - never opens
 2502 3250 0	2502 3251 0	true	Khazard Battlefield tower south door - locked from the inside
+2900 3473 0	2901 3473 0	true	Witch's House front door - quest and key gated transport only
+2902 3510 0	2901 3510 0	true	Heroes' Guild entrance door - Heroes' Quest gated transport only
+2902 3511 0	2901 3511 0	true	Heroes' Guild entrance door - Heroes' Quest gated transport only

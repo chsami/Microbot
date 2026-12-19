@@ -5,8 +5,11 @@ import java.util.Collections;
 import java.util.List;
 import net.runelite.api.ItemID;
 import net.runelite.api.coords.WorldPoint;
+import net.runelite.client.plugins.microbot.questhelper.questhelpers.QuestHelper;
 import net.runelite.client.plugins.microbot.questhelper.requirements.Requirement;
 import net.runelite.client.plugins.microbot.questhelper.requirements.item.ItemRequirement;
+import net.runelite.client.plugins.microbot.questhelper.steps.DetailedQuestStep;
+import net.runelite.client.plugins.microbot.questhelper.steps.ItemStep;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
@@ -14,10 +17,12 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.Mockito.mock;
 
 public class QuestScriptGroundPickupTest
 {
 	private static final WorldPoint FISH_FOOD_SPAWN = new WorldPoint(3108, 3356, 1);
+	private static final WorldPoint LUBUFU = new WorldPoint(2765, 3171, 0);
 
 	private final ItemRequirement fishFood = new ItemRequirement("Fish food", ItemID.FISH_FOOD);
 	private final ItemRequirement poison = new ItemRequirement("Poison", ItemID.POISON);
@@ -83,6 +88,52 @@ public class QuestScriptGroundPickupTest
 
 		assertSame(fishFood, QuestScript.stepGroundPickup(false, FISH_FOOD_SPAWN, stepRequirements,
 			Arrays.asList(poison, fishFood), (item, point) -> true));
+	}
+
+	@Test
+	public void pickupStepWithoutATileLooksForTheItemAroundThePlayer()
+	{
+		ItemRequirement vessels = new ItemRequirement("Karambwan Vessel", net.runelite.api.gameval.ItemID.TBWT_KARAMBWAN_VESSEL).quantity(2);
+		ItemStep pickupVessel = new ItemStep(mock(QuestHelper.class), "Pick up the vessel you dropped.", vessels);
+
+		WorldPoint pickupPoint = QuestScript.groundPickupPoint(pickupVessel, LUBUFU);
+
+		assertEquals(LUBUFU, pickupPoint);
+		assertSame(vessels, QuestScript.stepGroundPickup(false, pickupPoint, pickupVessel.getRequirements(),
+			Collections.singletonList(vessels), (item, point) -> point.equals(LUBUFU)));
+	}
+
+	@Test
+	public void pickupStepWithATileKeepsItsOwnTile()
+	{
+		ItemStep pickupFishFood = new ItemStep(mock(QuestHelper.class), FISH_FOOD_SPAWN, "Pick up the fish food.", fishFood);
+
+		assertEquals(FISH_FOOD_SPAWN, QuestScript.groundPickupPoint(pickupFishFood, LUBUFU));
+	}
+
+	@Test
+	public void otherStepsWithoutATileAreNotPickups()
+	{
+		DetailedQuestStep useItems = new DetailedQuestStep(mock(QuestHelper.class), "Use the fish food on the poison.", fishFood, poison);
+
+		assertNull(QuestScript.groundPickupPoint(useItems, LUBUFU));
+	}
+
+	@Test
+	public void droppedItemWithoutATileIsNotTreatedAsARespawningSpawn()
+	{
+		ItemRequirement vessels = new ItemRequirement("Karambwan Vessel", net.runelite.api.gameval.ItemID.TBWT_KARAMBWAN_VESSEL).quantity(2);
+		ItemStep pickupVessel = new ItemStep(mock(QuestHelper.class), "Pick up the vessel you dropped.", vessels);
+
+		assertNull(QuestScript.respawnPickup(false, pickupVessel, Collections.singletonList(vessels)));
+	}
+
+	@Test
+	public void itemSpawnWithATileWaitsForItsRespawn()
+	{
+		ItemStep pickupFishFood = new ItemStep(mock(QuestHelper.class), FISH_FOOD_SPAWN, "Pick up the fish food.", fishFood);
+
+		assertSame(fishFood, QuestScript.respawnPickup(false, pickupFishFood, Collections.singletonList(fishFood)));
 	}
 
 	@Test

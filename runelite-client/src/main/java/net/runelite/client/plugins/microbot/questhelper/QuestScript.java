@@ -77,6 +77,9 @@ public class QuestScript extends Script {
     public static double version = 0.6;
 
     private static final long MISSING_REQUIREMENT_NOTIFY_INTERVAL_MS = 10_000L;
+    static final int DEFINED_POINT_ITEM_USE_DISTANCE = 3;
+    static final String DEFINED_POINT_WALK_STATUS_PREFIX = "Quest helper: walking to the step location to use ";
+    static final String DEFINED_POINT_UNREACHABLE_STATUS_PREFIX = "Quest helper: can't find a route to where ";
     private static final Pattern KILL_WORD = Pattern.compile("\\bkill(?:s|ing|ed)?\\b", Pattern.CASE_INSENSITIVE);
     private static final Map<Integer, Long> lastMissingRequirementNotice = new HashMap<>();
 
@@ -157,6 +160,7 @@ public class QuestScript extends Script {
     static final String MANUAL_STEP_STATUS = "Quest helper: paused, this step is not automated. Do it yourself (see the step text in the Quest Helper panel) and I will continue.";
     static final String NPC_WAIT_STATUS = "Quest helper: waiting for the NPC for this step to appear. Move to where it spawns (see the step text in the Quest Helper panel) and I will continue.";
     private volatile Object manualStep;
+    private volatile Object definedPointWalkStep;
     private static final int UNHANDLED_OPTION_CLOSE_WAIT_MS = 1_800;
     private volatile Object unhandledOptionStep;
     private volatile int unhandledOptionDismissals = 0;
@@ -183,6 +187,7 @@ public class QuestScript extends Script {
 
                 QuestStep questStep = getQuestHelperPlugin().getSelectedQuest().getCurrentStep().getActiveStep();
                 clearManualStepStatus(questStep);
+                clearDefinedPointWalkStatus(questStep);
 
                 if (Rs2Dialogue.isInDialogue() && dialogueStartedStep == null)
                     dialogueStartedStep = questStep;
@@ -275,6 +280,9 @@ public class QuestScript extends Script {
                         } else {
                             if (isAwaitingOptionSelection(Rs2Dialogue.isOptionSelectionPending(), System.currentTimeMillis())) {
                                 Microbot.status = OPTION_SELECTION_WAIT_STATUS;
+                                return;
+                            }
+                            if (!Rs2Widget.isWidgetVisible(ComponentID.DIALOG_OPTION_OPTIONS)) {
                                 return;
                             }
                             if (Rs2Dialogue.acceptQuestStartDialogue()) {
@@ -556,6 +564,7 @@ public class QuestScript extends Script {
         dialogueRelocation.reset();
         clearRelocationWaitStatus();
         clearManualStepStatus(null);
+        clearDefinedPointWalkStatus(null);
         unhandledOptionStep = null;
         resetUnhandledOptionDismissals();
         clearBankUnreachable();
@@ -657,7 +666,7 @@ public class QuestScript extends Script {
 		}
 
 		boolean targetsEntity = questStep instanceof NpcStep || questStep instanceof ObjectStep || questStep instanceof DigStep;
-		WorldPoint stepPoint = stepWorldPoint(questStep);
+		WorldPoint stepPoint = groundPickupPoint(questStep, Rs2Player.getWorldLocation());
 		ItemRequirement groundPickup = stepGroundPickup(targetsEntity, stepPoint,
 				questStep.getRequirements(), missing, this::isOnGroundNear);
 
@@ -676,8 +685,17 @@ public class QuestScript extends Script {
 			return attemptToAcquireRequirementItem(questStep, nonTradable);
 		}
 
-		return acquireMissingTradableItems(missing, stepGroundPickup(targetsEntity, stepPoint,
-				questStep.getRequirements(), missing, (itemRequirement, point) -> true));
+		return acquireMissingTradableItems(missing, respawnPickup(targetsEntity, questStep, missing));
+	}
+
+	static ItemRequirement respawnPickup(boolean targetsEntity, DetailedQuestStep step,List<ItemRequirement> missing) {
+		return stepGroundPickup(targetsEntity, stepWorldPoint(step), step.getRequirements(), missing,
+				(itemRequirement, point) -> true);
+	}
+
+	static WorldPoint groundPickupPoint(QuestStep step, WorldPoint playerLocation) {
+		WorldPoint stepPoint = stepWorldPoint(step);
+		return stepPoint == null && step instanceof ItemStep ? playerLocation : stepPoint;
 	}
 
 	static ItemRequirement stepGroundPickup(boolean targetsEntity, WorldPoint stepPoint,
@@ -2415,6 +2433,22 @@ public class QuestScript extends Script {
 
 				if (itemRequirement.shouldHighlightInInventory(Microbot.getClient())
 						&& Rs2Inventory.contains(itemRequirement.getAllIds().stream().mapToInt(i -> i).toArray())) {
+					if (!Microbot.getClient().isInInstancedRegion()
+							&& isAwayFromDefinedPoint(Rs2Player.getWorldLocation(), definedPoint)) {
+						definedPointWalkStep = conditionalStep;
+						String unreachableStatus = definedPointUnreachableStatus(itemRequirement);
+						if (!unreachableStatus.equals(Microbot.status)) {
+							Microbot.status = definedPointWalkStatus(itemRequirement);
+						}
+						WalkerState walkState = Rs2Walker.walkWithState(definedPoint, DEFINED_POINT_ITEM_USE_DISTANCE - 1);
+						String status = definedPointStatusAfterWalk(walkState, itemRequirement);
+						if (!status.equals(Microbot.status) && unreachableStatus.equals(status)) {
+							Microbot.log(status, Level.WARN);
+						}
+						Microbot.status = status;
+						return true;
+					}
+					clearDefinedPointWalkStatus(null);
 					var itemId = itemRequirement.getAllIds().stream().filter(Rs2Inventory::contains).findFirst().orElse(-1);
 					Rs2Inventory.interact(itemId, chooseCorrectItemOption(conditionalStep, itemId));
 					sleep(100, 200);
@@ -2427,6 +2461,8 @@ public class QuestScript extends Script {
 				}
 			}
 		}
+
+		clearDefinedPointWalkStatus(null);
 
         if (!usingItems && definedPoint != null && !Rs2Walker.walkTo(definedPoint))
             return true;
@@ -2447,6 +2483,41 @@ public class QuestScript extends Script {
 		}
 
 		return usingItems;
+	}
+
+	static boolean isAwayFromDefinedPoint(WorldPoint playerLocation, WorldPoint definedPoint) {
+		return playerLocation != null && definedPoint != null
+				&& playerLocation.distanceTo(definedPoint) > DEFINED_POINT_ITEM_USE_DISTANCE;
+	}
+
+	static String definedPointWalkStatus(ItemRequirement itemRequirement) {
+		return DEFINED_POINT_WALK_STATUS_PREFIX + requirementLabel(itemRequirement);
+	}
+
+	static String definedPointUnreachableStatus(ItemRequirement itemRequirement) {
+		return DEFINED_POINT_UNREACHABLE_STATUS_PREFIX + requirementLabel(itemRequirement)
+				+ " must be used. Walk there yourself (see the step text in the Quest Helper panel or follow its arrow on the minimap) and I will continue.";
+	}
+
+	static String definedPointStatusAfterWalk(WalkerState walkState, ItemRequirement itemRequirement) {
+		return walkState == WalkerState.UNREACHABLE
+				? definedPointUnreachableStatus(itemRequirement)
+				: definedPointWalkStatus(itemRequirement);
+	}
+
+	void clearDefinedPointWalkStatus(QuestStep activeStep) {
+		if (activeStep != null && activeStep == definedPointWalkStep) {
+			return;
+		}
+		definedPointWalkStep = null;
+		if (isDefinedPointWalkStatus(Microbot.status)) {
+			Microbot.status = OPTION_CONTINUING_STATUS;
+		}
+	}
+
+	static boolean isDefinedPointWalkStatus(String status) {
+		return status != null
+				&& (status.startsWith(DEFINED_POINT_WALK_STATUS_PREFIX) || status.startsWith(DEFINED_POINT_UNREACHABLE_STATUS_PREFIX));
 	}
 
 	static boolean isUnautomatedStep(DetailedQuestStep step, WorldPoint definedPoint, boolean usingItems) {

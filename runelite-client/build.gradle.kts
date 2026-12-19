@@ -58,14 +58,6 @@ sourceSets.named("main") {
     java.srcDir("src/upstreamPlanner/src/main/java")
 }
 
-// The pinned upstream core loads the same reviewed collision archive from its original root path.
-// Keep one source artifact and copy it into both runtime resource namespaces during assembly.
-tasks.named<ProcessResources>("processResources") {
-    from("src/main/resources/net/runelite/client/plugins/microbot/shortestpath/collision-map.zip") {
-        into("")
-    }
-}
-
 tasks.withType<Checkstyle>().configureEach {
     exclude("shortestpath/**")
 }
@@ -465,7 +457,6 @@ dependencies {
         exclude("org.slf4j", "slf4j-api")
     }
     api(libs.jopt)
-    implementation(libs.fastutil)
     api(libs.guava) {
         exclude("com.google.code.findbugs", "jsr305")
         exclude("com.google.errorprone", "error_prone_annotations")

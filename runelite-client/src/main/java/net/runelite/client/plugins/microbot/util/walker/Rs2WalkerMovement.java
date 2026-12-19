@@ -398,7 +398,27 @@ final class Rs2WalkerMovement {
         return null;
     }
 
+    static WorldPoint alignTargetToPlayerSpace(WorldPoint target, WorldPoint playerLoc) {
+        if (target == null || playerLoc == null) {
+            return target;
+        }
+        return Microbot.getClientThread().runOnClientThreadOptional(() -> {
+            Client client = Microbot.getClient();
+            WorldView worldView = client.getTopLevelWorldView();
+            if (worldView == null || !worldView.isInstance()) {
+                return target;
+            }
+            LocalPoint targetLocal = LocalPoint.fromWorld(worldView, target);
+            if (targetLocal == null || LocalPoint.fromWorld(worldView, playerLoc) != null) {
+                return target;
+            }
+            WorldPoint templateTarget = WorldPoint.fromLocalInstance(client, targetLocal);
+            return templateTarget != null ? templateTarget : target;
+        }).orElse(target);
+    }
+
     static boolean walkMiniMapToward(WorldPoint target, WorldPoint playerLoc, int maxEuclidean) {
+        target = alignTargetToPlayerSpace(target, playerLoc);
         if (target == null || playerLoc == null || target.getPlane() != playerLoc.getPlane()) {
             return false;
         }
