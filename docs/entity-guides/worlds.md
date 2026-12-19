@@ -57,4 +57,6 @@ return Microbot.getClientThread().runOnClientThreadOptional(() -> {
 
 **Pattern to follow:** `MembershipRecorder` reads both values on each game tick once the local player exists and saves them again whenever they change, which also catches a bond redeemed during the session. Read the saved value through `MembershipRecorder.remainingDays`, which counts the days down from when they were saved.
 
-**Defensive check:** `MembershipRecorderTest` feeds a 0 reading before the real one and asserts that the later reading replaces it.
+**Live checks:** `Rs2Player.isMember()` counts credit days, the member flag, or being logged in on a `WorldType.MEMBERS` world, since only a member can be there. Reading credit days alone made Auto Cooking refuse karambwan and dropped every members bank from `BankLocation.hasRequirements` for members with 0 credit days. `Rs2Player.isInMemberWorld()` reads `client.getWorldType()` first and falls back to the world list, so a missing world list no longer reads as a free world.
+
+**Defensive check:** `Rs2PlayerMembershipTest` covers each of those readings. `MembershipRecorderTest` feeds a 0 reading before the real one and asserts that the later reading replaces it.

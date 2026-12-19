@@ -8,6 +8,7 @@ import net.runelite.api.coords.WorldArea;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.events.AnimationChanged;
 import net.runelite.api.events.VarbitChanged;
+import net.runelite.api.gameval.VarClientID;
 import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.api.gameval.VarbitID;
 import net.runelite.api.kit.KitType;
@@ -409,10 +410,22 @@ public class Rs2Player {
     /**
      * Checks if the player has an active membership.
      *
-     * @return {@code true} if the player is a member (has remaining membership days), {@code false} otherwise.
+     * @return {@code true} if the player has remaining membership days, the game flags the account as members,
+     *         or the player is logged in on a members world, {@code false} otherwise.
      */
     public static boolean isMember() {
-        return Microbot.getVarbitPlayerValue(VarPlayerID.ACCOUNT_CREDIT) > 0;
+        if (Microbot.getVarbitPlayerValue(VarPlayerID.ACCOUNT_CREDIT) > 0) {
+            return true;
+        }
+        return Microbot.getClientThread().runOnClientThreadOptional(() -> {
+            Client client = Microbot.getClient();
+            return client.getVarcIntValue(VarClientID.PLAYERMEMBER) == 1
+                    || client.getGameState() == GameState.LOGGED_IN && isMembersWorldType(client.getWorldType());
+        }).orElse(false);
+    }
+
+    private static boolean isMembersWorldType(EnumSet<net.runelite.api.WorldType> worldTypes) {
+        return worldTypes != null && worldTypes.contains(net.runelite.api.WorldType.MEMBERS);
     }
 
     /**
@@ -421,6 +434,9 @@ public class Rs2Player {
      * @return {@code true} if the player is in a members-only world, {@code false} otherwise.
      */
     public static boolean isInMemberWorld() {
+        if (Microbot.getClientThread().runOnClientThreadOptional(() -> isMembersWorldType(Microbot.getClient().getWorldType())).orElse(false)) {
+            return true;
+        }
         WorldResult worldResult = Microbot.getWorldService().getWorlds();
 
         if (worldResult != null) {
