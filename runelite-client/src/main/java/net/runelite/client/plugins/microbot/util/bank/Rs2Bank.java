@@ -3289,7 +3289,7 @@ public class Rs2Bank {
      */
     public static boolean openTab(int index) {
         final List<Widget> tabs = getTabs();
-        if (index < 0 || index > tabs.size()) return false;
+        if (index < 0 || index + 10 >= tabs.size()) return false;
         Rs2Widget.clickWidgetFast(tabs.get(index + 10), 10 + index);
         Rs2Random.wait(100, 200);
         return true;
@@ -3298,7 +3298,7 @@ public class Rs2Bank {
     //get tab widget
     public static Widget getTabWidget(int index) {
         List<Widget> tabs = getTabs();
-        if (index < 0 || index > tabs.size()) return null;
+        if (index < 0 || index + 10 >= tabs.size()) return null;
         return tabs.get(index + 10);
     }
 
