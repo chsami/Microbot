@@ -252,7 +252,7 @@ public class QuestManager
 
 	private void doStartUpQuest(QuestHelper questHelper, boolean shouldOpenSidebarIfConfig)
 	{
-		if (!(client.getGameState() == GameState.LOGGED_IN))
+		if (client.getGameState() != GameState.LOGGED_IN || client.getLocalPlayer() == null)
 		{
 			return;
 		}
