@@ -67,6 +67,14 @@ public class MicrobotStopPluginTest {
         verify(pluginManager).stopPlugin(plugin);
     }
 
+    @Test
+    public void stopPluginWithoutPluginManagerDoesNothing() throws Exception {
+        swapPluginManager(null);
+
+        assertFalse(Microbot.stopPlugin(new RegularTestPlugin()));
+        assertFalse(stopOnEdt(new RegularTestPlugin()));
+    }
+
     private static boolean stopOnEdt(Plugin plugin) throws Exception {
         AtomicBoolean result = new AtomicBoolean();
         SwingUtilities.invokeAndWait(() -> result.set(Microbot.stopPlugin(plugin)));
