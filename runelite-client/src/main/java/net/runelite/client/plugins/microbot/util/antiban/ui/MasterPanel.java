@@ -5,7 +5,10 @@ import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.util.antiban.AntibanPlugin;
 import net.runelite.client.plugins.microbot.util.antiban.Rs2Antiban;
 import net.runelite.client.plugins.microbot.util.antiban.Rs2AntibanSettings;
+import net.runelite.client.plugins.microbot.util.antiban.enums.Activity;
+import net.runelite.client.plugins.microbot.util.antiban.enums.ActivityIntensity;
 import net.runelite.client.plugins.microbot.util.antiban.enums.Category;
+import net.runelite.client.plugins.microbot.util.antiban.enums.PlayStyle;
 import net.runelite.client.ui.FontManager;
 import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.PluginPanel;
@@ -202,11 +205,16 @@ public class MasterPanel extends PluginPanel {
         if (!Microbot.isLoggedIn())
             return;
 
-        playStyleLabel.setText("Play Style: " + (Rs2Antiban.getPlayStyle() != null ? Rs2Antiban.getPlayStyle().getName() : "null"));
-        playStyleChangeLabel.setText("Play Style Change: " + (Rs2Antiban.getPlayStyle() != null ? Rs2Antiban.getPlayStyle().getTimeLeftUntilNextSwitch() : "null"));
-        profileLabel.setText("Category: " + (Rs2Antiban.getCategory() != null ? Rs2Antiban.getCategory().getName() : "null"));
-        activityLabel.setText("Activity: " + (Rs2Antiban.getActivity() != null ? Rs2Antiban.getActivity().getMethod() : "null"));
-        activityIntensityLabel.setText("Activity Intensity: " + (Rs2Antiban.getActivityIntensity() != null ? Rs2Antiban.getActivityIntensity().getName() : "null"));
+        PlayStyle playStyle = Rs2Antiban.getPlayStyle();
+        Category category = Rs2Antiban.getCategory();
+        Activity activity = Rs2Antiban.getActivity();
+        ActivityIntensity activityIntensity = Rs2Antiban.getActivityIntensity();
+
+        playStyleLabel.setText("Play Style: " + (playStyle != null ? playStyle.getName() : "null"));
+        playStyleChangeLabel.setText("Play Style Change: " + (playStyle != null ? playStyle.getTimeLeftUntilNextSwitch() : "null"));
+        profileLabel.setText("Category: " + (category != null ? category.getName() : "null"));
+        activityLabel.setText("Activity: " + (activity != null ? activity.getMethod() : "null"));
+        activityIntensityLabel.setText("Activity Intensity: " + (activityIntensity != null ? activityIntensity.getName() : "null"));
         busyLabel.setText(busyText);
     }
 
