@@ -3,6 +3,7 @@ package net.runelite.client.plugins.microbot.questhelper.managers;
 import javax.swing.SwingUtilities;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
+import net.runelite.api.Player;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.eventbus.EventBus;
 import net.runelite.client.plugins.microbot.questhelper.QuestHelperConfig;
@@ -39,6 +40,7 @@ public class QuestManagerStopThreadTest
 		manager.questBankManager = mock(QuestBankManager.class);
 		manager.config = mock(QuestHelperConfig.class);
 		when(manager.client.getGameState()).thenReturn(GameState.LOGGED_IN);
+		when(manager.client.getLocalPlayer()).thenReturn(mock(Player.class));
 		when(manager.client.isClientThread()).thenReturn(true);
 
 		panel = mock(QuestHelperPanel.class);

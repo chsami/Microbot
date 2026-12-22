@@ -267,10 +267,12 @@ public class Rs2TileItemModel implements TileItem, IEntity {
                 }
             }
 
-            if (index == -1) return false;
+            boolean widgetSelected = !pickup && Microbot.getClientThread().runOnClientThreadOptional(
+                    () -> Microbot.getClient().isWidgetSelected()).orElse(false);
 
-            if (!pickup && Microbot.getClientThread().runOnClientThreadOptional(
-                    () -> Microbot.getClient().isWidgetSelected()).orElse(false)) {
+            if (index == -1 && (!widgetSelected || action.isEmpty())) return false;
+
+            if (widgetSelected) {
                 menuAction = MenuAction.WIDGET_TARGET_ON_GROUND_ITEM;
             } else {
                 menuAction = groundItemMenuAction(index);
