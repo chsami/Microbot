@@ -12,12 +12,14 @@ import net.runelite.client.plugins.microbot.util.combat.Rs2Combat;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.ui.overlay.components.PanelComponent;
+import net.runelite.client.util.ColorUtil;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.MockedStatic;
 
 import java.time.Instant;
+import java.awt.Color;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -509,5 +511,26 @@ public class Rs2AntibanActionCooldownTest {
 		Rs2Antiban.renderAntibanOverlayComponents(panel);
 
 		assertFalse(panel.getChildren().isEmpty());
+	}
+
+	@Test
+	public void overlayRendersWhenSettingsAreResetMidRender() {
+		PlayStyle.CAUTIOUS.resetPlayStyle();
+		Rs2Antiban.setPlayStyle(PlayStyle.CAUTIOUS);
+		PanelComponent baseline = new PanelComponent();
+		Rs2Antiban.renderAntibanOverlayComponents(baseline);
+
+		PanelComponent panel = new PanelComponent();
+		try (MockedStatic<ColorUtil> colorUtil = mockStatic(ColorUtil.class)) {
+			colorUtil.when(() -> ColorUtil.fromHex(anyString())).thenAnswer(invocation -> {
+				Rs2Antiban.resetAntibanSettings(true);
+				return Color.ORANGE;
+			});
+
+			Rs2Antiban.renderAntibanOverlayComponents(panel);
+		}
+
+		assertNull(Rs2Antiban.getPlayStyle());
+		assertEquals(baseline.getChildren().size(), panel.getChildren().size());
 	}
 }
