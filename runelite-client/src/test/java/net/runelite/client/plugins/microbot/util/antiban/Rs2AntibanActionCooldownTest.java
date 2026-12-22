@@ -17,15 +17,22 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.MockedStatic;
+import org.mockito.Mockito;
 
 import java.time.Instant;
 import java.awt.Color;
+import java.time.Instant;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.times;
@@ -501,6 +508,40 @@ public class Rs2AntibanActionCooldownTest {
 		} finally {
 			Microbot.pauseAllScripts.set(false);
 		}
+	}
+
+	@Test
+	public void profileSwitchSurvivesResetRightAfterSetPlayStyle() {
+		Rs2AntibanSettings.usePlayStyle = true;
+		Rs2AntibanSettings.simulateAttentionSpan = true;
+		Rs2AntibanSettings.profileSwitching = true;
+		PlayStyle.CAUTIOUS.resetPlayStyle();
+		PlayStyle.CAUTIOUS.setStartTime(Instant.EPOCH);
+		AntibanPlugin plugin = new AntibanPlugin();
+		AtomicBoolean armed = new AtomicBoolean();
+		AtomicReference<PlayStyle> switchedTo = new AtomicReference<>();
+
+		try (MockedStatic<Rs2Player> player = mockStatic(Rs2Player.class);
+			 MockedStatic<Rs2Antiban> antiban = mockStatic(Rs2Antiban.class, Mockito.CALLS_REAL_METHODS)) {
+			antiban.when(() -> Rs2Antiban.setPlayStyle(any())).thenAnswer(invocation -> {
+				invocation.callRealMethod();
+				if (armed.get()) {
+					switchedTo.set(invocation.getArgument(0));
+					Rs2Antiban.resetAntibanSettings(true);
+				}
+				return null;
+			});
+			Rs2Antiban.setPlayStyle(PlayStyle.CAUTIOUS);
+			armed.set(true);
+
+			plugin.onGameTick(new GameTick());
+		} finally {
+			PlayStyle.CAUTIOUS.resetPlayStyle();
+		}
+
+		assertNotNull(switchedTo.get());
+		assertNotSame(PlayStyle.CAUTIOUS, switchedTo.get());
+		assertNull(Rs2Antiban.getPlayStyle());
 	}
 
 	@Test

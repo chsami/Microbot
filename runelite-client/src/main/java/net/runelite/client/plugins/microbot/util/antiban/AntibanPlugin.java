@@ -18,6 +18,7 @@ import lombok.extern.slf4j.Slf4j;
 import net.runelite.client.plugins.microbot.util.antiban.enums.Activity;
 import net.runelite.client.plugins.microbot.util.antiban.enums.ActivityIntensity;
 import net.runelite.client.plugins.microbot.util.antiban.enums.CombatSkills;
+import net.runelite.client.plugins.microbot.util.antiban.enums.PlayStyle;
 import net.runelite.client.plugins.microbot.util.antiban.ui.MasterPanel;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.ui.ClientToolbar;
@@ -280,12 +281,14 @@ public class AntibanPlugin extends Plugin {
         }
 
         if (Rs2AntibanSettings.usePlayStyle) {
-            if (Rs2Antiban.getPlayStyle() == null)
+            final PlayStyle current = Rs2Antiban.getPlayStyle();
+            if (current == null)
                 return;
             if (Rs2AntibanSettings.simulateAttentionSpan && Rs2AntibanSettings.profileSwitching &&
-                    Rs2Antiban.getPlayStyle().shouldSwitchProfileBasedOnAttention()) {
-                Rs2Antiban.setPlayStyle(Rs2Antiban.getPlayStyle().switchProfile());
-                Rs2Antiban.getPlayStyle().resetPlayStyle();
+                    current.shouldSwitchProfileBasedOnAttention()) {
+                final PlayStyle next = current.switchProfile();
+                Rs2Antiban.setPlayStyle(next);
+                next.resetPlayStyle();
             }
         }
     }
