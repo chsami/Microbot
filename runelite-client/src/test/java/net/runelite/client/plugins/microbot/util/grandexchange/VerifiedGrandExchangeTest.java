@@ -74,6 +74,23 @@ public class VerifiedGrandExchangeTest {
 	}
 
 	@Test
+	public void submittedOfferMayReplaceAFinishedOfferInTheSameSlot() {
+		// Seen live: a bulk collect was still clearing slot 1 when the new offer landed there.
+		Offer[] before = new Offer[8];
+		before[0] = new Offer(1, 892, "Rune arrow", GrandExchangeOfferState.CANCELLED_BUY, 109, 0, 504, 0);
+		Offer[] after = new Offer[8];
+		after[0] = new Offer(1, 892, "Rune arrow", GrandExchangeOfferState.BUYING, 111, 0, 495, 0);
+		assertSame(after[0], VerifiedGrandExchange.findSubmitted(before, after, 892, true, 495, 111));
+		// An identical finished order cannot be told apart from the new one: stay unknown.
+		before[0] = new Offer(1, 892, "Rune arrow", GrandExchangeOfferState.BOUGHT, 111, 495, 495, 0);
+		after[0] = new Offer(1, 892, "Rune arrow", GrandExchangeOfferState.BOUGHT, 111, 495, 495, 0);
+		assertNull(VerifiedGrandExchange.findSubmitted(before, after, 892, true, 495, 111));
+		// An active offer occupying the slot is never mistaken for the new one.
+		before[0] = new Offer(1, 892, "Rune arrow", GrandExchangeOfferState.BUYING, 111, 0, 495, 0);
+		assertNull(VerifiedGrandExchange.findSubmitted(before, after, 892, true, 495, 111));
+	}
+
+	@Test
 	public void reusedSlotIsNotTheSameOrder() {
 		Offer original = offer(2, GrandExchangeOfferState.BUYING, 150, 3, 10);
 		assertTrue(original.sameOrder(offer(2, GrandExchangeOfferState.CANCELLED_BUY, 150, 3, 10)));

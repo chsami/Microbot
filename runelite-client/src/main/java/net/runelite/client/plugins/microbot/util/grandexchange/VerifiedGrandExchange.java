@@ -246,7 +246,10 @@ public final class VerifiedGrandExchange {
         return confirmClicked.get() ? SubmitStage.CONFIRM_CLICKED : SubmitStage.NOT_CONFIRMED;
     }
 
-    /** Waits for a new offer in a slot that was empty before, matching the request exactly. */
+    /**
+     * Waits for a new offer matching the request exactly, in a slot that was empty before or that held a
+     * finished offer for a different order (bulk collection can still be clearing it when the new offer lands).
+     */
     public static Offer awaitSubmitted(Offer[] before, int itemId, boolean buy, int quantity, int price) {
         Offer[] found = new Offer[1];
         sleepUntil(() -> {
@@ -260,7 +263,8 @@ public final class VerifiedGrandExchange {
     public static Offer findSubmitted(Offer[] before, Offer[] after, int itemId, boolean buy, int quantity, int price) {
         for (int i = 0; i < SLOT_COUNT; i++) {
             Offer o = after[i];
-            if (before[i] == null && o != null && o.itemId == itemId && o.isBuy() == buy
+            boolean freed = before[i] == null || (!before[i].isActive() && !before[i].sameOrder(o));
+            if (freed && o != null && o.itemId == itemId && o.isBuy() == buy
                     && o.total == quantity && o.price == price) {
                 return o;
             }
