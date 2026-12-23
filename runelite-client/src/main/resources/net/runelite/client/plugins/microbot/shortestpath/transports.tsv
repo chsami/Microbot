@@ -4860,6 +4860,8 @@
 2012 9004 1	2523 2860 0	Climb;Vine ladder;31790								2	
 2483 2889 0	1971 9035 1	Enter;Cave;31766								2	
 1971 9035 1	2483 2889 0	Enter;Cave;31806								2	
+2543 2844 0	2471 2724 0	Travel;Rowboat;58637					18355=1		Y	3	
+2471 2724 0	2543 2844 0	Travel;Rowboat;58636					18355=1		Y	3	
 											
 # mining guild											
 3021 9739 0	3021 3339 0	Climb-up;Ladder;17385									
