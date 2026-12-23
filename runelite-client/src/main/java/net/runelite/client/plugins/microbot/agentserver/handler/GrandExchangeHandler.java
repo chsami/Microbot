@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /**
@@ -230,11 +231,12 @@ public class GrandExchangeHandler extends AgentHandler {
 		if (!requireOpenExchange(exchange)) {
 			return;
 		}
-		boolean clicked = VerifiedGrandExchange.abort(before);
+		Object expected = body.get("expectedOffer");
+		boolean clicked = VerifiedGrandExchange.abort(before, guard(expected));
 		Offer after = VerifiedGrandExchange.readOffer(before.slot);
 
 		Map<String, Object> result = offers();
-		String[] outcome = abortOutcome(before, after, clicked);
+		String[] outcome = abortOutcome(before, after, clicked, after == null ? null : expectedMismatch(after, expected));
 		result.put("success", outcome[1] == null);
 		result.put("outcome", outcome[0]);
 		if (outcome[1] != null) {
@@ -246,11 +248,18 @@ public class GrandExchangeHandler extends AgentHandler {
 		sendJson(exchange, outcome[1] == null ? 200 : 409, result);
 	}
 
-	/** {outcome, errorCode or null, error or null} from what was observed after the abort attempt. */
-	static String[] abortOutcome(Offer before, Offer after, boolean clicked) {
+	/**
+	 * {outcome, errorCode or null, error or null} from what was observed after the abort attempt.
+	 * {@code guardMismatch} is the expectedOffer mismatch of {@code after}, or null when it still matches.
+	 */
+	static String[] abortOutcome(Offer before, Offer after, boolean clicked, String guardMismatch) {
 		if (!before.sameOrder(after)) {
 			return new String[]{"unknown", "offer_changed",
 					"Slot " + before.slot + " no longer holds the offer; it was collected or replaced outside this request"};
+		}
+		if (!clicked && guardMismatch != null && after.isActive()) {
+			return new String[]{"not_cancelled", "offer_changed",
+					"The offer changed before the abort click (" + guardMismatch + "); nothing was clicked"};
 		}
 		if (after.isCancelled()) {
 			return new String[]{"cancelled", null, null};
@@ -288,7 +297,7 @@ public class GrandExchangeHandler extends AgentHandler {
 		if (before == null || !requireOpenExchange(exchange)) {
 			return;
 		}
-		CollectResult collected = VerifiedGrandExchange.collect(before, toBank, noted);
+		CollectResult collected = VerifiedGrandExchange.collect(before, toBank, noted, guard(body.get("expectedOffer")));
 		Offer after = VerifiedGrandExchange.readOffer(before.slot);
 
 		boolean success = collected.errorCode == null;
@@ -321,6 +330,7 @@ public class GrandExchangeHandler extends AgentHandler {
 		result.put("cleared", r.cleared);
 		result.put("remaining", r.remaining);
 		result.put("partial", r.partial);
+		result.put("unverified", r.unverified);
 		if (!toBank) {
 			result.put("received", r.received.entrySet().stream().map(e -> {
 				Map<String, Object> item = new LinkedHashMap<>();
@@ -415,6 +425,11 @@ public class GrandExchangeHandler extends AgentHandler {
 				throw new BadRequestException("Unknown expectedOffer field '" + key + "'; allowed: " + EXPECTED_FIELDS);
 			}
 		}
+	}
+
+	/** The expectedOffer guard as a predicate over a live offer; always true without one. */
+	static Predicate<Offer> guard(Object expected) {
+		return offer -> offer != null && expectedMismatch(offer, expected) == null;
 	}
 
 	/** Compares every field the caller supplied with the fresh observation; null when all agree. */

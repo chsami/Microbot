@@ -136,19 +136,65 @@ public class VerifiedGrandExchangeTest {
 	}
 
 	@Test
-	public void partialFillsAreVerifiedByInventoryButNotForTheBank() {
+	public void partlyFilledActiveOffersAreNeverReportedAsCollected() {
 		Offer partial = offer(1, GrandExchangeOfferState.BUYING, 50, 4, 10);
 		Offer[] before = slots(partial);
 		VerifiedGrandExchange.BulkResult toBank = VerifiedGrandExchange.evaluateBulk(
 				new VerifiedGrandExchange.BulkResult(), before, before, true, true, null);
 		assertEquals("unknown", toBank.outcome);
 		assertTrue(toBank.error.contains("slot collection"));
+		assertEquals(java.util.List.of(1), toBank.unverified);
 
+		// An inventory change is not attributable to the active offer, so it is not proof.
 		VerifiedGrandExchange.BulkResult inv = new VerifiedGrandExchange.BulkResult();
 		inv.received.put(2357, 4L);
-		assertEquals("collected", VerifiedGrandExchange.evaluateBulk(inv, before, before, false, true, null).outcome);
-		assertEquals("unknown", VerifiedGrandExchange.evaluateBulk(
-				new VerifiedGrandExchange.BulkResult(), before, before, false, true, null).outcome);
+		VerifiedGrandExchange.BulkResult r = VerifiedGrandExchange.evaluateBulk(inv, before, before, false, true, null);
+		assertEquals("unknown", r.outcome);
+		assertEquals("unverified", r.errorCode);
+		assertEquals(java.util.List.of(1), r.unverified);
+	}
+
+	@Test
+	public void clearingOneFinishedOfferDoesNotHideUnverifiedActiveProceeds() {
+		Offer bought = offer(1, GrandExchangeOfferState.BOUGHT, 52, 10, 10);
+		Offer partial = offer(2, GrandExchangeOfferState.SELLING, 57, 3, 10);
+		Offer[] before = slots(bought, partial);
+		for (boolean toBank : new boolean[]{true, false}) {
+			VerifiedGrandExchange.BulkResult r = new VerifiedGrandExchange.BulkResult();
+			if (!toBank) r.received.put(2357, 10L);
+			VerifiedGrandExchange.evaluateBulk(r, before, slots(null, partial), toBank, true, null);
+			assertEquals("unknown", r.outcome);
+			assertEquals("unverified", r.errorCode);
+			assertEquals(java.util.List.of(1), r.cleared);
+			assertEquals(java.util.List.of(2), r.unverified);
+		}
+	}
+
+	@Test
+	public void bankCollectionNeedsEvidence() {
+		Offer active = offer(1, GrandExchangeOfferState.BUYING, 50, 4, 10);
+		Offer bought = offer(2, GrandExchangeOfferState.BOUGHT, 50, 10, 10);
+		VerifiedGrandExchange.Collection box = new VerifiedGrandExchange.Collection(2, 2357, 4, -1, "Bank", 0);
+
+		// Box gone, but the player is logged out or the details screen closed: no evidence.
+		assertFalse(VerifiedGrandExchange.bankCollectionObserved(active, box,
+				new VerifiedGrandExchange.BankView(false, null, false, true, -1, 0)));
+		assertFalse(VerifiedGrandExchange.bankCollectionObserved(active, box,
+				new VerifiedGrandExchange.BankView(true, active, false, true, -1, 0)));
+		assertFalse(VerifiedGrandExchange.bankCollectionObserved(bought, box,
+				new VerifiedGrandExchange.BankView(false, null, false, true, -1, 0)));
+		// The slot changed under the open screen.
+		assertFalse(VerifiedGrandExchange.bankCollectionObserved(active, box,
+				new VerifiedGrandExchange.BankView(true, offer(1, GrandExchangeOfferState.BUYING, 51, 4, 10), true, true, -1, 0)));
+		// The box still holds the items.
+		assertFalse(VerifiedGrandExchange.bankCollectionObserved(active, box,
+				new VerifiedGrandExchange.BankView(true, active, true, false, 2357, 4)));
+		// Evidence: the box emptied on the same live details screen.
+		assertTrue(VerifiedGrandExchange.bankCollectionObserved(active, box,
+				new VerifiedGrandExchange.BankView(true, active, true, true, -1, 0)));
+		// Evidence: a finished offer left its slot while logged in.
+		assertTrue(VerifiedGrandExchange.bankCollectionObserved(bought, box,
+				new VerifiedGrandExchange.BankView(true, null, false, true, -1, 0)));
 	}
 
 	@Test

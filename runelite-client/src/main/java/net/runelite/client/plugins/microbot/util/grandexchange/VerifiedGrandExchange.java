@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Predicate;
+import net.runelite.api.GameState;
 import net.runelite.api.GrandExchangeOffer;
 import net.runelite.api.GrandExchangeOfferState;
 import net.runelite.api.Item;
@@ -104,6 +106,9 @@ public final class VerifiedGrandExchange {
     /** All eight slots, indexed 0-7 (null = empty); null when the offers are not loaded or the read timed out. */
     public static Offer[] readOffers() {
         return Microbot.getClientThread().runOnClientThreadOptional(() -> {
+            if (Microbot.getClient().getGameState() != GameState.LOGGED_IN) {
+                return null;
+            }
             GrandExchangeOffer[] offers = Microbot.getClient().getGrandExchangeOffers();
             if (offers == null) {
                 return null;
@@ -287,15 +292,16 @@ public final class VerifiedGrandExchange {
 
     /**
      * Clicks "Abort offer" once if the slot still holds the same active order, then waits up to five
-     * seconds for it to leave the active state. Never collects.
+     * seconds for it to leave the active state. Never collects. {@code guard} (the caller's expectedOffer)
+     * is rechecked against the live offer immediately before the click.
      *
      * @return whether the abort click was sent
      */
-    public static boolean abort(Offer before) {
+    public static boolean abort(Offer before, Predicate<Offer> guard) {
         if (!toOverview()) return false;
         Click click = Microbot.getClientThread().runOnClientThreadOptional(() -> {
             Offer now = readOfferOnClientThread(before.slot);
-            if (!before.sameOrder(now) || !now.isActive() || Rs2GrandExchange.isOfferScreenOpen()) return null;
+            if (!before.sameOrder(now) || !guard.test(now) || !now.isActive() || Rs2GrandExchange.isOfferScreenOpen()) return null;
             Widget widget = GrandExchangeWidget.getSlot(GrandExchangeSlots.values()[before.slot - 1]);
             return widget == null || widget.isHidden() ? null : new Click(widget, "Abort offer", 2, 2, -1);
         }).orElse(null);
@@ -359,51 +365,59 @@ public final class VerifiedGrandExchange {
     /**
      * Collects every currently collectable box of one offer, without cancelling it and without any
      * fallback to "Collect all". Form and inventory space are checked for every box before the first click.
+     * {@code guard} (the caller's expectedOffer) is rechecked against the live offer when the details screen
+     * is opened, when the boxes are planned, and immediately before every box is clicked.
+     * A bank collection counts only on evidence: the finished offer left its slot, or the box emptied while
+     * the player is logged in and this offer's details screen is still shown.
      */
-    public static CollectResult collect(Offer before, boolean toBank, Boolean noted) {
+    public static CollectResult collect(Offer before, boolean toBank, Boolean noted, Predicate<Offer> guard) {
+        Predicate<Offer> holds = now -> before.sameOrder(now) && guard.test(now);
         CollectResult result = new CollectResult();
         if (!toOverview()) return result.fail("ui_unavailable", "Could not return to the Grand Exchange overview");
         Click view = Microbot.getClientThread().runOnClientThreadOptional(() -> {
-            if (!before.sameOrder(readOfferOnClientThread(before.slot)) || Rs2GrandExchange.isOfferScreenOpen()) return null;
+            if (!holds.test(readOfferOnClientThread(before.slot)) || Rs2GrandExchange.isOfferScreenOpen()) return null;
             Widget widget = GrandExchangeWidget.getSlot(GrandExchangeSlots.values()[before.slot - 1]);
             return widget == null || widget.isHidden() ? null : new Click(widget, "View offer", 1, 2, -1);
         }).orElse(null);
-        if (view == null) return result.fail("offer_changed", "Slot " + before.slot + " no longer holds the same offer");
+        if (view == null) return result.fail("offer_changed", CHANGED.apply(before.slot));
         view.send();
         try {
             if (!sleepUntil(() -> Rs2Widget.isWidgetVisible(InterfaceID.GE_OFFERS, 15), 3000)) {
                 return result.fail("ui_unavailable", "The offer details screen did not open");
             }
             String[] error = new String[2];
-            List<Collection> plan = Microbot.getClientThread().runOnClientThreadOptional(() ->
-                    planOnClientThread(before, toBank, noted, error)).orElse(null);
+            List<Collection> plan = Microbot.getClientThread().runOnClientThreadOptional(() -> {
+                if (!holds.test(readOfferOnClientThread(before.slot))) {
+                    error[0] = "offer_changed";
+                    error[1] = CHANGED.apply(before.slot);
+                    return null;
+                }
+                return planOnClientThread(before, toBank, noted, error);
+            }).orElse(null);
             if (plan == null) {
                 return result.fail(error[0] == null ? "ui_unavailable" : error[0],
                         error[1] == null ? "Could not read the collection boxes" : error[1]);
             }
             for (Collection collection : plan) {
                 Click click = Microbot.getClientThread().runOnClientThreadOptional(() -> {
-                    if (!before.sameOrder(readOfferOnClientThread(before.slot))) return null;
+                    if (!holds.test(readOfferOnClientThread(before.slot))) return null;
                     Widget child = collectionWidget(collection.index);
                     if (child == null || child.getItemId() != collection.itemId || child.getItemQuantity() != collection.quantity
                             || actionIndex(child.getActions(), collection.action) != collection.actionIndex) return null;
                     return new Click(child, collection.action, collection.actionIndex + 1, child.getIndex(), child.getItemId());
                 }).orElse(null);
                 if (click == null) {
-                    return result.fail("offer_changed", "The collection box changed before it was clicked");
+                    return result.fail("offer_changed", "The offer or its collection box changed before it was clicked");
                 }
                 long held = toBank ? 0 : exactInventoryQuantity(collection.outputId);
                 if (held < 0) return result.fail("ui_unavailable", "Inventory unavailable");
                 result.collections.add(collection);
                 result.clicked = true;
                 click.send();
-                // Inventory: the received items are the proof. Bank: the box must be emptied; the client may
-                // keep a stale child object at the old index, so hidden/retyped/action-less counts as emptied.
+                // Inventory: the received items are the proof. Bank: see bankCollectionObserved.
                 collection.verified = sleepUntil(() -> Microbot.getClientThread().runOnClientThreadOptional(() -> {
                     if (!toBank) return exactInventoryQuantity(collection.outputId) >= held + collection.quantity;
-                    Widget child = collectionWidget(collection.index);
-                    return child == null || child.isHidden() || child.getType() == 0 || nonNull(child.getActions()).isEmpty()
-                            || child.getItemId() != collection.itemId || child.getItemQuantity() < collection.quantity;
+                    return bankCollectionObserved(before, collection, readBankView(before.slot, collection.index));
                 }).orElse(false), WAIT_MS);
                 if (!collection.verified) {
                     return result.fail("unverified", "Collection of " + collection.quantity + " x " + collection.itemId + " was not observed");
@@ -413,6 +427,54 @@ public final class VerifiedGrandExchange {
         } finally {
             toOverview();
         }
+    }
+
+    private static final java.util.function.IntFunction<String> CHANGED =
+            slot -> "Slot " + slot + " no longer holds the same offer, or it no longer matches expectedOffer";
+
+    /** What the client shows after a bank collection click. Read on the client thread. */
+    static final class BankView {
+        final boolean loggedIn;
+        final Offer offer;
+        /** The details screen and its collection container are visible. */
+        final boolean detailsShown;
+        /** The box at the collected index is absent, hidden, or no longer actionable. */
+        final boolean boxGone;
+        final int boxItemId;
+        final int boxQuantity;
+
+        BankView(boolean loggedIn, Offer offer, boolean detailsShown, boolean boxGone, int boxItemId, int boxQuantity) {
+            this.loggedIn = loggedIn;
+            this.offer = offer;
+            this.detailsShown = detailsShown;
+            this.boxGone = boxGone;
+            this.boxItemId = boxItemId;
+            this.boxQuantity = boxQuantity;
+        }
+    }
+
+    /**
+     * Whether a bank collection is proven by what the client shows. A missing or hidden box alone is not
+     * evidence (the screen may have closed or the player disconnected); it counts only while logged in,
+     * with the same offer still in the slot and its details screen still shown. A finished offer leaving
+     * its slot proves all its proceeds were collected.
+     */
+    static boolean bankCollectionObserved(Offer before, Collection collection, BankView view) {
+        if (view == null || !view.loggedIn) return false;
+        if (!before.isActive() && view.offer == null) return true;
+        if (!before.sameOrder(view.offer) || !view.detailsShown) return false;
+        return view.boxGone || view.boxItemId != collection.itemId || view.boxQuantity < collection.quantity;
+    }
+
+    /** Must be called on the client thread. */
+    private static BankView readBankView(int slot, int index) {
+        boolean loggedIn = Microbot.getClient().getGameState() == GameState.LOGGED_IN;
+        Offer offer = loggedIn ? readOfferOnClientThread(slot) : null;
+        boolean shown = loggedIn && Rs2GrandExchange.isOpen()
+                && Rs2Widget.isWidgetVisible(InterfaceID.GE_OFFERS, 15) && Rs2Widget.isWidgetVisible(InterfaceID.GE_OFFERS, 24);
+        Widget child = shown ? collectionWidget(index) : null;
+        boolean gone = child == null || child.isHidden() || child.getType() == 0 || nonNull(child.getActions()).isEmpty();
+        return new BankView(loggedIn, offer, shown, gone, child == null ? -1 : child.getItemId(), child == null ? 0 : child.getItemQuantity());
     }
 
     /** Result of a verified bulk collection. */
@@ -425,6 +487,8 @@ public final class VerifiedGrandExchange {
         public final List<Integer> remaining = new ArrayList<>();
         /** Slots of active offers with fills; their collection is not visible in offer state. */
         public final List<Integer> partial = new ArrayList<>();
+        /** Slots whose proceeds may or may not have been collected (the partly filled active offers). */
+        public final List<Integer> unverified = new ArrayList<>();
         /** Inventory change by actual item ID (inventory destination only). */
         public final Map<Integer, Long> received = new LinkedHashMap<>();
         public boolean clicked;
@@ -434,9 +498,10 @@ public final class VerifiedGrandExchange {
     }
 
     /**
-     * "Collect all" with verification. Finished offers must leave their slots; for the inventory the
-     * received items are measured. Collection from active, partly filled offers to the bank cannot be
-     * observed, so it is reported as unknown rather than assumed; use slot collection for those.
+     * "Collect all" with verification. Finished offers must leave their slots. Proceeds of active, partly
+     * filled offers cannot be attributed (an inventory change may come from any slot), so whenever such
+     * offers were present the result is unknown and lists them; use slot collection for those. The
+     * inventory change is reported, never used as proof.
      */
     public static BulkResult collectAll(boolean toBank) {
         BulkResult result = new BulkResult();
@@ -491,14 +556,11 @@ public final class VerifiedGrandExchange {
             return r;
         }
         r.clicked = clicked;
-        boolean anyFinished = false;
         for (Offer o : before) {
             if (o == null) continue;
             r.before.add(o);
             if (o.isActive()) {
                 if (o.done > 0) r.partial.add(o.slot);
-            } else {
-                anyFinished = true;
             }
         }
         if (!hasCollectable(before)) {
@@ -521,18 +583,21 @@ public final class VerifiedGrandExchange {
             if (o == null || o.isActive()) continue;
             (o.sameOrder(after[o.slot - 1]) ? r.remaining : r.cleared).add(o.slot);
         }
+        r.unverified.addAll(r.partial);
         if (!r.remaining.isEmpty()) {
             r.outcome = "unknown";
             r.errorCode = "unverified";
-            r.error = "Finished offers in slots " + r.remaining + " were not cleared; query GET /ge before retrying";
-        } else if (anyFinished || (!toBank && !r.received.isEmpty())) {
-            r.outcome = "collected";
-        } else {
+            r.error = "Finished offers in slots " + r.remaining + " were not cleared"
+                    + (r.partial.isEmpty() ? "" : "; proceeds of active offers in slots " + r.partial + " are unverified")
+                    + "; query GET /ge before retrying";
+        } else if (!r.partial.isEmpty()) {
             r.outcome = "unknown";
             r.errorCode = "unverified";
-            r.error = toBank
-                    ? "Only partly filled active offers (slots " + r.partial + ") had proceeds; bank collection from them cannot be observed. Use slot collection"
-                    : "Nothing arrived in the inventory from the partly filled offers in slots " + r.partial;
+            r.error = (r.cleared.isEmpty() ? "" : "Finished offers in slots " + r.cleared + " were collected; ")
+                    + "proceeds of partly filled active offers in slots " + r.partial
+                    + " cannot be verified by bulk collection. Check them with slot collection";
+        } else {
+            r.outcome = "collected";
         }
         return r;
     }
@@ -668,11 +733,13 @@ public final class VerifiedGrandExchange {
 
     /** Must be called on the client thread. */
     private static Offer readOfferOnClientThread(int slot) {
+        if (Microbot.getClient().getGameState() != GameState.LOGGED_IN) return null;
         GrandExchangeOffer[] offers = Microbot.getClient().getGrandExchangeOffers();
         if (offers == null || slot - 1 >= offers.length) return null;
         GrandExchangeOffer o = offers[slot - 1];
         if (o == null || o.getState() == GrandExchangeOfferState.EMPTY || o.getItemId() <= 0) return null;
-        return new Offer(slot, o.getItemId(), null, o.getState(), o.getPrice(), o.getQuantitySold(), o.getTotalQuantity(), o.getSpent());
+        String name = Microbot.getItemManager().getItemComposition(o.getItemId()).getName();
+        return new Offer(slot, o.getItemId(), name, o.getState(), o.getPrice(), o.getQuantitySold(), o.getTotalQuantity(), o.getSpent());
     }
 
     private static Widget collectionWidget(int index) {

@@ -253,7 +253,7 @@ public class GrandExchangeHandlerTest {
 		slots[2] = active;
 		Offer unrelated = offer(5, GrandExchangeOfferState.SELLING, 9, 0, 1);
 		slots[4] = unrelated;
-		verified.when(() -> VerifiedGrandExchange.abort(any())).thenAnswer(i -> {
+		verified.when(() -> VerifiedGrandExchange.abort(any(), any())).thenAnswer(i -> {
 			slots[2] = offer(3, GrandExchangeOfferState.CANCELLED_BUY, 150, 4, 10);
 			return true;
 		});
@@ -265,18 +265,18 @@ public class GrandExchangeHandlerTest {
 		Map<?, ?> body = json();
 		assertEquals("cancelled", body.get("outcome"));
 		assertEquals(4.0, ((Map<?, ?>) body.get("after")).get("done"));
-		verified.verify(() -> VerifiedGrandExchange.abort(active));
-		verified.verify(() -> VerifiedGrandExchange.abort(unrelated), never());
+		verified.verify(() -> VerifiedGrandExchange.abort(eq(active), any()));
+		verified.verify(() -> VerifiedGrandExchange.abort(eq(unrelated), any()), never());
 		grandExchange.verify(() -> Rs2GrandExchange.collectAll(anyBoolean()), never());
 		grandExchange.verify(() -> Rs2GrandExchange.abortOffer(any(), anyBoolean()), never());
-		verified.verify(() -> VerifiedGrandExchange.collect(any(), anyBoolean(), any()), never());
+		verified.verify(() -> VerifiedGrandExchange.collect(any(), anyBoolean(), any(), any()), never());
 	}
 
 	@Test
 	public void legacyAbortByNameAlsoStopsCollecting() throws IOException {
 		grandExchange.when(Rs2GrandExchange::isOpen).thenReturn(true);
 		slots[0] = offer(1, GrandExchangeOfferState.BUYING, 150, 0, 10);
-		verified.when(() -> VerifiedGrandExchange.abort(any())).thenAnswer(i -> {
+		verified.when(() -> VerifiedGrandExchange.abort(any(), any())).thenAnswer(i -> {
 			slots[0] = offer(1, GrandExchangeOfferState.CANCELLED_BUY, 150, 0, 10);
 			return true;
 		});
@@ -297,7 +297,7 @@ public class GrandExchangeHandlerTest {
 
 		verify(exchange).sendResponseHeaders(eq(409), anyLong());
 		assertEquals("ambiguous_offer", json().get("errorCode"));
-		verified.verify(() -> VerifiedGrandExchange.abort(any()), never());
+		verified.verify(() -> VerifiedGrandExchange.abort(any(), any()), never());
 	}
 
 	@Test
@@ -305,7 +305,7 @@ public class GrandExchangeHandlerTest {
 		handler().handleRequest(post("/ge/abort", "{\"slot\":4}"));
 
 		assertEquals("empty_slot", json().get("errorCode"));
-		verified.verify(() -> VerifiedGrandExchange.abort(any()), never());
+		verified.verify(() -> VerifiedGrandExchange.abort(any(), any()), never());
 	}
 
 	@Test(expected = AgentHandler.BadRequestException.class)
@@ -322,7 +322,7 @@ public class GrandExchangeHandlerTest {
 
 		verify(exchange).sendResponseHeaders(eq(200), anyLong());
 		assertEquals("already_terminal", json().get("outcome"));
-		verified.verify(() -> VerifiedGrandExchange.abort(any()), never());
+		verified.verify(() -> VerifiedGrandExchange.abort(any(), any()), never());
 	}
 
 	@Test
@@ -336,7 +336,7 @@ public class GrandExchangeHandlerTest {
 		Map<?, ?> body = json();
 		assertEquals("offer_changed", body.get("errorCode"));
 		assertTrue(String.valueOf(body.get("error")).contains("done expected 5"));
-		verified.verify(() -> VerifiedGrandExchange.abort(any()), never());
+		verified.verify(() -> VerifiedGrandExchange.abort(any(), any()), never());
 	}
 
 	@Test(expected = AgentHandler.BadRequestException.class)
@@ -355,11 +355,11 @@ public class GrandExchangeHandlerTest {
 	@Test
 	public void abortOutcomesFollowTheObservedState() {
 		Offer before = offer(1, GrandExchangeOfferState.BUYING, 150, 2, 10);
-		assertEquals("completed", GrandExchangeHandler.abortOutcome(before, offer(1, GrandExchangeOfferState.BOUGHT, 150, 10, 10), true)[0]);
-		assertArrayEquals(new String[]{"unknown", "unverified"}, Arrays.copyOf(GrandExchangeHandler.abortOutcome(before, before, true), 2));
-		assertEquals("not_cancelled", GrandExchangeHandler.abortOutcome(before, before, false)[0]);
-		assertEquals("offer_changed", GrandExchangeHandler.abortOutcome(before, null, true)[1]);
-		assertEquals("offer_changed", GrandExchangeHandler.abortOutcome(before, offer(1, GrandExchangeOfferState.BUYING, 151, 0, 10), true)[1]);
+		assertEquals("completed", GrandExchangeHandler.abortOutcome(before, offer(1, GrandExchangeOfferState.BOUGHT, 150, 10, 10), true, null)[0]);
+		assertArrayEquals(new String[]{"unknown", "unverified"}, Arrays.copyOf(GrandExchangeHandler.abortOutcome(before, before, true, null), 2));
+		assertEquals("not_cancelled", GrandExchangeHandler.abortOutcome(before, before, false, null)[0]);
+		assertEquals("offer_changed", GrandExchangeHandler.abortOutcome(before, null, true, null)[1]);
+		assertEquals("offer_changed", GrandExchangeHandler.abortOutcome(before, offer(1, GrandExchangeOfferState.BUYING, 151, 0, 10), true, null)[1]);
 	}
 
 	// ------------------------------------------------------------------ collect
@@ -427,7 +427,7 @@ public class GrandExchangeHandlerTest {
 	public void slotCollectPassesTheRequestedForm() throws IOException {
 		grandExchange.when(Rs2GrandExchange::isOpen).thenReturn(true);
 		slots[0] = offer(1, GrandExchangeOfferState.BUYING, 150, 4, 10);
-		verified.when(() -> VerifiedGrandExchange.collect(any(), anyBoolean(), any())).thenReturn(new CollectResult());
+		verified.when(() -> VerifiedGrandExchange.collect(any(), anyBoolean(), any(), any())).thenReturn(new CollectResult());
 		HttpExchange exchange = post("/ge/collect", "{\"slot\":1,\"toBank\":false,\"noted\":false}");
 
 		handler().handleRequest(exchange);
@@ -437,7 +437,7 @@ public class GrandExchangeHandlerTest {
 		assertEquals("collected", body.get("outcome"));
 		assertEquals("inventory", body.get("destination"));
 		assertEquals(4.0, ((Map<?, ?>) body.get("before")).get("done"));
-		verified.verify(() -> VerifiedGrandExchange.collect(slots[0], false, false));
+		verified.verify(() -> VerifiedGrandExchange.collect(eq(slots[0]), eq(false), eq(false), any()));
 		grandExchange.verify(() -> Rs2GrandExchange.collectAll(anyBoolean()), never());
 	}
 
@@ -448,7 +448,7 @@ public class GrandExchangeHandlerTest {
 		CollectResult failed = new CollectResult();
 		failed.errorCode = "form_unavailable";
 		failed.error = "no Collect-notes";
-		verified.when(() -> VerifiedGrandExchange.collect(any(), anyBoolean(), any())).thenReturn(failed);
+		verified.when(() -> VerifiedGrandExchange.collect(any(), anyBoolean(), any(), any())).thenReturn(failed);
 		HttpExchange exchange = post("/ge/collect", "{\"slot\":1,\"toBank\":false,\"noted\":true}");
 
 		handler().handleRequest(exchange);
@@ -462,14 +462,47 @@ public class GrandExchangeHandlerTest {
 	}
 
 	@Test
+	@SuppressWarnings("unchecked")
+	public void slotCollectHandsTheExpectedOfferGuardToTheCollector() throws IOException {
+		grandExchange.when(Rs2GrandExchange::isOpen).thenReturn(true);
+		slots[0] = offer(1, GrandExchangeOfferState.BUYING, 150, 4, 10);
+		ArgumentCaptor<java.util.function.Predicate<Offer>> guard = ArgumentCaptor.forClass(java.util.function.Predicate.class);
+		verified.when(() -> VerifiedGrandExchange.collect(any(), anyBoolean(), any(), guard.capture())).thenReturn(new CollectResult());
+
+		handler().handleRequest(post("/ge/collect", "{\"slot\":1,\"toBank\":false,\"expectedOffer\":{\"done\":4,\"spent\":600}}"));
+
+		assertTrue(guard.getValue().test(slots[0]));
+		// A fill after the request was read must stop the collection.
+		assertFalse(guard.getValue().test(offer(1, GrandExchangeOfferState.BUYING, 150, 5, 10)));
+		assertFalse(guard.getValue().test(null));
+	}
+
+	@Test
+	public void abortRefusedByTheGuardIsReportedAsOfferChanged() throws IOException {
+		grandExchange.when(Rs2GrandExchange::isOpen).thenReturn(true);
+		slots[0] = offer(1, GrandExchangeOfferState.BUYING, 150, 4, 10);
+		verified.when(() -> VerifiedGrandExchange.abort(any(), any())).thenAnswer(i -> {
+			slots[0] = offer(1, GrandExchangeOfferState.BUYING, 150, 5, 10);
+			return false;
+		});
+		HttpExchange exchange = post("/ge/abort", "{\"slot\":1,\"expectedOffer\":{\"done\":4}}");
+
+		handler().handleRequest(exchange);
+
+		verify(exchange).sendResponseHeaders(eq(409), anyLong());
+		assertEquals("not_cancelled", json().get("outcome"));
+		assertEquals("offer_changed", json().get("errorCode"));
+	}
+
+	@Test
 	public void slotCollectOmittedNotedUsesTheClientDefault() throws IOException {
 		grandExchange.when(Rs2GrandExchange::isOpen).thenReturn(true);
 		slots[0] = offer(1, GrandExchangeOfferState.BOUGHT, 150, 10, 10);
-		verified.when(() -> VerifiedGrandExchange.collect(any(), anyBoolean(), any())).thenReturn(new CollectResult());
+		verified.when(() -> VerifiedGrandExchange.collect(any(), anyBoolean(), any(), any())).thenReturn(new CollectResult());
 
 		handler().handleRequest(post("/ge/collect", "{\"slot\":1,\"toBank\":false}"));
 
-		verified.verify(() -> VerifiedGrandExchange.collect(eq(slots[0]), eq(false), isNull()));
+		verified.verify(() -> VerifiedGrandExchange.collect(eq(slots[0]), eq(false), isNull(), any()));
 	}
 
 	// ------------------------------------------------------------------ lock
