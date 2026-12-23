@@ -868,7 +868,7 @@ No endpoint walks. Writes open the Grand Exchange when a clerk is in reach and r
 
 | Endpoint | Body | Effect |
 |----------|------|--------|
-| `GET /ge` | - | Offers: `slot`, `item`, `itemId`, `state`, `price`, `done`, `total`, `spent`. `offers` is `null` when the client has not loaded them |
+| `GET /ge` | - | Offers: `slot`, `item`, `itemId`, `state`, `price`, `done`, `total`, `spent`. `offers` is omitted from the JSON when the client has not loaded them |
 | `POST /ge/open` | `{}` | Open the Grand Exchange and verify that it opened |
 | `POST /ge/buy` | `{"name" or "itemId", "quantity", "price"}` | Place a verified buy offer |
 | `POST /ge/sell` | `{"name" or "itemId", "quantity", "price"}` | Place a verified sell offer from the inventory (noted or unnoted) |
@@ -884,8 +884,9 @@ Before opening an offer the server reads the inventory and checks it covers the 
 
 - Buy needs `quantity * price` coins. Otherwise: `409`, `"errorCode": "insufficient_funds"`, with `itemId` (995), `required` and `available`.
 - Sell needs `quantity` of the item, noted and unnoted counted together. Otherwise: `409`, `"errorCode": "insufficient_items"`, with `itemId`, `required` and `available`.
+- Every slot in use: `409`, `"errorCode": "no_free_slot"`. Collect or abort an offer first.
 
-Before Confirm is clicked the setup screen must show the requested item, side, quantity and price. On a mismatch the setup is abandoned. After Confirm the server waits up to 5 s for a matching offer in a slot that was empty before. The response's `outcome` is:
+Before Confirm is clicked the setup screen must show the requested item, side, quantity and price. On a mismatch the setup is abandoned. After Confirm the server waits up to 5 s for a matching offer in a slot that was empty or held a different finished offer before. The response's `outcome` is:
 
 | `outcome` | HTTP | Meaning |
 |-----------|------|---------|
@@ -904,7 +905,7 @@ Before Confirm is clicked the setup screen must show the requested item, side, q
 | `not_cancelled` | 409 | Nothing was clicked (`ui_unavailable`) |
 | `unknown` | 409 | Clicked, still active (`unverified`), or the slot changed (`offer_changed`) |
 
-The response includes `before` and `after` offer objects. The offer stays in its slot until it is collected. Abort needs no free inventory space.
+The response includes `before` and `after` offer objects (`after` is omitted when the slot is empty). The offer stays in its slot until it is collected. Abort needs no free inventory space.
 
 **Migration:** `abort` used to collect every offer to the bank. It now only cancels. To keep the old result, call `POST /ge/abort` and then `POST /ge/collect` (`{"slot": N}` for just that offer, or `{}` for everything). `microbot-cli ge abort` changed the same way.
 
@@ -919,6 +920,8 @@ The response includes `before` and `after` offer objects. The offer stays in its
 | `{"slot": 3, "toBank": false, "noted": false}` | Collect slot 3 to the inventory as items |
 
 Bulk collection keeps its request forms and its `409` (`inventory_full`) when the inventory is full, and is now verified. It does not click when nothing is collectable (`"outcome": "nothing_to_collect"`). After the click, every finished offer (bought, sold or cancelled) must leave its slot within 5 s, or the response is `409` `unknown` (`unverified`) listing the `remaining` slots. Inventory collection also reports `received` (item ID and quantity change), but only as information, since a change can't be attributed to one slot. Partly filled active offers are listed in `partial` and `unverified`. Their collection is not visible in offer state, so whenever any were present the response is `409` `unknown` (`unverified`), even if every finished offer was cleared. The response also includes `before` and `cleared`. **Prefer slot collection**: it verifies each box and attributes proceeds to one offer.
+
+**Migration:** bulk collection now returns `409` `unknown` (CLI exit code 1) while any partly filled offer is active, because those proceeds can't be verified. Collect such offers with `{"slot": N}`.
 
 Slot collection opens the offer and collects each box it shows (items and coins), including from a partly filled offer that is still active. It does not cancel the rest of the offer. Without `noted` the client's usual choice is kept (one item unnoted, more noted). `noted` only applies to noteable items. Stackable or unnoteable items, such as coins and arrows, are always collected as they are. If the requested form is not offered, the server returns `409` `form_unavailable` and clicks nothing. Free inventory space is checked for every box before the first click (`insufficient_inventory_space`). A failed slot collection never falls back to collecting everything. `noted` with a bank destination or without `slot` returns `400`.
 

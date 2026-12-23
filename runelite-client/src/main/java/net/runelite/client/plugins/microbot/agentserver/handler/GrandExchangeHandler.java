@@ -139,6 +139,10 @@ public class GrandExchangeHandler extends AgentHandler {
 			sendFailure(exchange, "offers_unavailable", "Offers could not be read; nothing was done");
 			return;
 		}
+		if (Rs2GrandExchange.getAvailableSlotsCount() == 0) {
+			sendFailure(exchange, "no_free_slot", "Every Grand Exchange slot is in use; collect or abort an offer first");
+			return;
+		}
 
 		SubmitStage stage = VerifiedGrandExchange.submit(GrandExchangeRequest.builder()
 				.action(buying ? GrandExchangeAction.BUY : GrandExchangeAction.SELL)

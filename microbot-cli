@@ -695,7 +695,7 @@ case "$1" in
                 while [[ $# -gt 0 ]]; do
                     case "$1" in
                         --inventory) to_bank="false"; shift ;;
-                        --slot) slot="$2"; shift 2 ;;
+                        --slot) [[ "${2:-}" =~ ^[1-8]$ ]] || { echo '{"error":"--slot needs a slot number from 1 to 8"}'; exit 1; }; slot="$2"; shift 2 ;;
                         --noted) noted="true"; shift ;;
                         --unnoted) noted="false"; shift ;;
                         *) echo '{"error":"Usage: microbot-cli ge collect [--inventory] [--slot N] [--noted|--unnoted]"}'; exit 1 ;;

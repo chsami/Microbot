@@ -34,7 +34,10 @@ public class BankHandler extends AgentHandler {
 	protected void handleRequest(HttpExchange exchange) throws IOException {
 		boolean write = !"GET".equals(exchange.getRequestMethod());
 		if (write && !lock.tryLock()) {
-			sendJson(exchange, 409, errorResponse("Another bank or GE request is running"));
+			Map<String, Object> busy = errorResponse("Another Grand Exchange or bank request is still running");
+			busy.put("success", false);
+			busy.put("errorCode", "busy");
+			sendJson(exchange, 409, busy);
 			return;
 		}
 		try {

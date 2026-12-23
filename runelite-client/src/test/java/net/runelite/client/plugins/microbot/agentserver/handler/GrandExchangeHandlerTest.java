@@ -76,6 +76,7 @@ public class GrandExchangeHandlerTest {
 		verified.when(() -> VerifiedGrandExchange.readOffer(anyInt())).thenAnswer(i -> slots[(int) i.getArgument(0) - 1]);
 		verified.when(() -> VerifiedGrandExchange.resolveItem(any(), any(), any()))
 				.thenReturn(new ItemInfo(GOLD_BAR, "Gold bar"));
+		grandExchange.when(Rs2GrandExchange::getAvailableSlotsCount).thenReturn(8);
 		responseBody = new ByteArrayOutputStream();
 	}
 
@@ -88,6 +89,20 @@ public class GrandExchangeHandlerTest {
 	}
 
 	// ------------------------------------------------------------------ buy / sell
+
+	@Test
+	public void buyWithEveryGeSlotInUseIsRefused() throws IOException {
+		holding(VerifiedGrandExchange.COINS, 1500);
+		grandExchange.when(Rs2GrandExchange::isOpen).thenReturn(true);
+		grandExchange.when(Rs2GrandExchange::getAvailableSlotsCount).thenReturn(0);
+		HttpExchange exchange = post("/ge/buy", "{\"name\":\"Gold bar\",\"quantity\":10,\"price\":150}");
+
+		handler().handleRequest(exchange);
+
+		verify(exchange).sendResponseHeaders(eq(409), anyLong());
+		assertEquals("no_free_slot", json().get("errorCode"));
+		verified.verify(() -> VerifiedGrandExchange.submit(any()), never());
+	}
 
 	@Test
 	public void buyAwayFromTheExchangeIsRefusedWithoutWalking() throws IOException {
@@ -535,6 +550,8 @@ public class GrandExchangeHandlerTest {
 			HttpExchange bank = post("/bank/deposit", "{}");
 			new BankHandler(new Gson(), lock).handleRequest(bank);
 			verify(bank).sendResponseHeaders(eq(409), anyLong());
+			assertEquals("busy", json().get("errorCode"));
+			assertEquals(false, json().get("success"));
 		} finally {
 			release.countDown();
 			holder.join();
