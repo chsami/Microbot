@@ -393,10 +393,13 @@ public final class VerifiedGrandExchange {
                 result.collections.add(collection);
                 result.clicked = true;
                 click.send();
+                // Inventory: the received items are the proof. Bank: the box must be emptied; the client may
+                // keep a stale child object at the old index, so hidden/retyped/action-less counts as emptied.
                 collection.verified = sleepUntil(() -> Microbot.getClientThread().runOnClientThreadOptional(() -> {
+                    if (!toBank) return exactInventoryQuantity(collection.outputId) >= held + collection.quantity;
                     Widget child = collectionWidget(collection.index);
-                    boolean taken = child == null || child.getItemId() != collection.itemId || child.getItemQuantity() < collection.quantity;
-                    return taken && (toBank || exactInventoryQuantity(collection.outputId) >= held + collection.quantity);
+                    return child == null || child.isHidden() || child.getType() == 0 || nonNull(child.getActions()).isEmpty()
+                            || child.getItemId() != collection.itemId || child.getItemQuantity() < collection.quantity;
                 }).orElse(false), WAIT_MS);
                 if (!collection.verified) {
                     return result.fail("unverified", "Collection of " + collection.quantity + " x " + collection.itemId + " was not observed");
@@ -434,6 +437,11 @@ public final class VerifiedGrandExchange {
             boolean noteable = !item.isStackable() && item.getLinkedNoteId() > 0;
             String action = collectionAction(child.getActions(), toBank, noted, noteable, child.getItemQuantity());
             int index = actionIndex(child.getActions(), action);
+            if (index < 0 && action.startsWith("Collect-")) {
+                // A single item's box says "Collect-item"/"Collect-note" rather than the plural.
+                action = action.substring(0, action.length() - 1);
+                index = actionIndex(child.getActions(), action);
+            }
             if (index < 0) {
                 error[0] = "form_unavailable";
                 error[1] = "The client offers no '" + action + "' for " + child.getItemQuantity() + " x " + item.getName()
@@ -442,8 +450,8 @@ public final class VerifiedGrandExchange {
             }
             int outputId = -1;
             if (!toBank) {
-                outputId = "Collect-notes".equals(action) ? item.getLinkedNoteId()
-                        : "Collect-items".equals(action) ? item.getId() : child.getItemId();
+                outputId = action.startsWith("Collect-note") ? item.getLinkedNoteId()
+                        : action.startsWith("Collect-item") ? item.getId() : child.getItemId();
                 ItemComposition output = Microbot.getItemManager().getItemComposition(outputId);
                 int outputCanonical = output.getNote() != -1 ? output.getLinkedNoteId() : outputId;
                 long held = inventory.actual.getOrDefault(outputCanonical, Collections.emptyMap()).getOrDefault(outputId, 0L);
@@ -483,7 +491,9 @@ public final class VerifiedGrandExchange {
         if (!noteable) return "Collect";
         if (noted != null) return noted ? "Collect-notes" : "Collect-items";
         String preferred = quantity == 1 ? "Collect-items" : "Collect-notes";
-        return actionIndex(actions, preferred) >= 0 ? preferred : "Collect";
+        if (actionIndex(actions, preferred) >= 0) return preferred;
+        String singular = preferred.substring(0, preferred.length() - 1);
+        return actionIndex(actions, singular) >= 0 ? singular : "Collect";
     }
 
     public static int actionIndex(String[] actions, String desired) {

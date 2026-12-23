@@ -47,6 +47,13 @@ public class VerifiedGrandExchangeTest {
 	}
 
 	@Test
+	public void singleItemBoxUsesSingularOptionNames() {
+		// Observed on the live client for a single Gold bar: "Collect-item", "Collect-note", "Bank", "Examine".
+		String[] single = {"Collect-item", "Collect-note", "Bank", "Examine"};
+		assertEquals("Collect-item", VerifiedGrandExchange.collectionAction(single, false, null, true, 1));
+	}
+
+	@Test
 	public void actionIndexMatchesExactly() {
 		assertEquals(1, VerifiedGrandExchange.actionIndex(PLAIN, "Collect"));
 		assertEquals(-1, VerifiedGrandExchange.actionIndex(null, "Collect"));
