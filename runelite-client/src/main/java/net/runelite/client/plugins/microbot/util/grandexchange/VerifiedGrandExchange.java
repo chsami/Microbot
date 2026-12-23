@@ -434,7 +434,8 @@ public final class VerifiedGrandExchange {
 
     /** What the client shows after a bank collection click. Read on the client thread. */
     static final class BankView {
-        final boolean loggedIn;
+        /** Logged in and the offer array was readable, so a null {@code offer} really is an empty slot. */
+        final boolean offersReadable;
         final Offer offer;
         /** The details screen and its collection container are visible. */
         final boolean detailsShown;
@@ -443,8 +444,8 @@ public final class VerifiedGrandExchange {
         final int boxItemId;
         final int boxQuantity;
 
-        BankView(boolean loggedIn, Offer offer, boolean detailsShown, boolean boxGone, int boxItemId, int boxQuantity) {
-            this.loggedIn = loggedIn;
+        BankView(boolean offersReadable, Offer offer, boolean detailsShown, boolean boxGone, int boxItemId, int boxQuantity) {
+            this.offersReadable = offersReadable;
             this.offer = offer;
             this.detailsShown = detailsShown;
             this.boxGone = boxGone;
@@ -457,10 +458,11 @@ public final class VerifiedGrandExchange {
      * Whether a bank collection is proven by what the client shows. A missing or hidden box alone is not
      * evidence (the screen may have closed or the player disconnected); it counts only while logged in,
      * with the same offer still in the slot and its details screen still shown. A finished offer leaving
-     * its slot proves all its proceeds were collected.
+     * its slot proves all its proceeds were collected, but only when the offer array was actually read:
+     * an unreadable array is never taken for an empty slot.
      */
     static boolean bankCollectionObserved(Offer before, Collection collection, BankView view) {
-        if (view == null || !view.loggedIn) return false;
+        if (view == null || !view.offersReadable) return false;
         if (!before.isActive() && view.offer == null) return true;
         if (!before.sameOrder(view.offer) || !view.detailsShown) return false;
         return view.boxGone || view.boxItemId != collection.itemId || view.boxQuantity < collection.quantity;
@@ -469,12 +471,14 @@ public final class VerifiedGrandExchange {
     /** Must be called on the client thread. */
     private static BankView readBankView(int slot, int index) {
         boolean loggedIn = Microbot.getClient().getGameState() == GameState.LOGGED_IN;
-        Offer offer = loggedIn ? readOfferOnClientThread(slot) : null;
-        boolean shown = loggedIn && Rs2GrandExchange.isOpen()
+        GrandExchangeOffer[] offers = loggedIn ? Microbot.getClient().getGrandExchangeOffers() : null;
+        boolean readable = offers != null && slot - 1 < offers.length;
+        Offer offer = readable ? readOfferOnClientThread(slot) : null;
+        boolean shown = readable && Rs2GrandExchange.isOpen()
                 && Rs2Widget.isWidgetVisible(InterfaceID.GE_OFFERS, 15) && Rs2Widget.isWidgetVisible(InterfaceID.GE_OFFERS, 24);
         Widget child = shown ? collectionWidget(index) : null;
         boolean gone = child == null || child.isHidden() || child.getType() == 0 || nonNull(child.getActions()).isEmpty();
-        return new BankView(loggedIn, offer, shown, gone, child == null ? -1 : child.getItemId(), child == null ? 0 : child.getItemQuantity());
+        return new BankView(readable, offer, shown, gone, child == null ? -1 : child.getItemId(), child == null ? 0 : child.getItemQuantity());
     }
 
     /** Result of a verified bulk collection. */

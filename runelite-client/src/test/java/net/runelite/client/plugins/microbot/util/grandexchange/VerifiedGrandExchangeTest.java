@@ -192,7 +192,10 @@ public class VerifiedGrandExchangeTest {
 		// Evidence: the box emptied on the same live details screen.
 		assertTrue(VerifiedGrandExchange.bankCollectionObserved(active, box,
 				new VerifiedGrandExchange.BankView(true, active, true, true, -1, 0)));
-		// Evidence: a finished offer left its slot while logged in.
+		// Logged in but the offer array could not be read: not an empty slot.
+		assertFalse(VerifiedGrandExchange.bankCollectionObserved(bought, box,
+				new VerifiedGrandExchange.BankView(false, null, true, true, -1, 0)));
+		// Evidence: a finished offer left its slot in a readable offer array.
 		assertTrue(VerifiedGrandExchange.bankCollectionObserved(bought, box,
 				new VerifiedGrandExchange.BankView(true, null, false, true, -1, 0)));
 	}
