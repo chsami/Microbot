@@ -145,8 +145,10 @@ Grand Exchange:
   ge                                     Active offers (item, state, done/total, price)
   ge buy <name> <quantity> <price>       Place a buy offer (opens the GE; walk there first)
   ge sell <name> <quantity> <price>      Place a sell offer for an item in the inventory
-  ge collect [--inventory]               Collect finished offers (to the bank by default; needs a free slot)
-  ge abort <name>                        Abort the offer for an item and collect it (needs a free slot)
+  ge open                                Open the Grand Exchange (a clerk must be in reach)
+  ge collect [--inventory]               Collect all finished offers (to the bank by default; needs a free slot)
+  ge collect --slot N [--inventory [--noted|--unnoted]]  Collect one slot only (no bulk fallback)
+  ge abort <name> | --slot N             Cancel an offer without collecting; run "ge collect" afterwards
 
 Plugin Hub:
   plugins [--search <text>] [--installed] [--limit N]  List Plugin Hub entries with install state
@@ -684,14 +686,34 @@ case "$1" in
                 request 120 -X POST -H "Content-Type: application/json" \
                     -d "{\"name\":\"$(json_escape "$3")\",\"quantity\":$4,\"price\":$5}" "${BASE}/ge/$2"
                 ;;
+            open)
+                request 30 -X POST -H "Content-Type: application/json" -d '{}' "${BASE}/ge/open"
+                ;;
             collect)
-                to_bank="true"
-                [[ "${3:-}" == "--inventory" ]] && to_bank="false"
-                request 60 -X POST -H "Content-Type: application/json" -d "{\"toBank\":${to_bank}}" "${BASE}/ge/collect"
+                shift 2
+                to_bank="true" slot="" noted=""
+                while [[ $# -gt 0 ]]; do
+                    case "$1" in
+                        --inventory) to_bank="false"; shift ;;
+                        --slot) slot="$2"; shift 2 ;;
+                        --noted) noted="true"; shift ;;
+                        --unnoted) noted="false"; shift ;;
+                        *) echo '{"error":"Usage: microbot-cli ge collect [--inventory] [--slot N] [--noted|--unnoted]"}'; exit 1 ;;
+                    esac
+                done
+                body="{\"toBank\":${to_bank}"
+                [[ -n "$slot" ]] && body="${body},\"slot\":${slot}"
+                [[ -n "$noted" ]] && body="${body},\"noted\":${noted}"
+                request 60 -X POST -H "Content-Type: application/json" -d "${body}}" "${BASE}/ge/collect"
                 ;;
             abort)
-                [[ $# -lt 3 ]] && { echo '{"error":"Usage: microbot-cli ge abort <name>"}'; exit 1; }
-                request 60 -X POST -H "Content-Type: application/json" -d "{\"name\":\"$(json_escape "$3")\"}" "${BASE}/ge/abort"
+                [[ $# -lt 3 ]] && { echo '{"error":"Usage: microbot-cli ge abort <name> | --slot N"}'; exit 1; }
+                if [[ "$3" == "--slot" ]]; then
+                    [[ $# -lt 4 ]] && { echo '{"error":"Usage: microbot-cli ge abort --slot N"}'; exit 1; }
+                    request 60 -X POST -H "Content-Type: application/json" -d "{\"slot\":$4}" "${BASE}/ge/abort"
+                else
+                    request 60 -X POST -H "Content-Type: application/json" -d "{\"name\":\"$(json_escape "$3")\"}" "${BASE}/ge/abort"
+                fi
                 ;;
             *) usage ;;
         esac

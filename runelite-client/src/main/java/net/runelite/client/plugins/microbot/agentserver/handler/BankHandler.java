@@ -6,6 +6,7 @@ import net.runelite.client.plugins.microbot.util.bank.Rs2Bank;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2ItemModel;
 
 import java.io.IOException;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -13,8 +14,15 @@ import static net.runelite.client.plugins.microbot.util.Global.sleepUntil;
 
 public class BankHandler extends AgentHandler {
 
+	private final ReentrantLock lock;
+
 	public BankHandler(Gson gson) {
+		this(gson, new ReentrantLock());
+	}
+
+	public BankHandler(Gson gson, ReentrantLock lock) {
 		super(gson);
+		this.lock = lock;
 	}
 
 	@Override
@@ -24,6 +32,19 @@ public class BankHandler extends AgentHandler {
 
 	@Override
 	protected void handleRequest(HttpExchange exchange) throws IOException {
+		boolean write = !"GET".equals(exchange.getRequestMethod());
+		if (write && !lock.tryLock()) {
+			sendJson(exchange, 409, errorResponse("Another bank or GE request is running"));
+			return;
+		}
+		try {
+			dispatch(exchange);
+		} finally {
+			if (write) lock.unlock();
+		}
+	}
+
+	private void dispatch(HttpExchange exchange) throws IOException {
 		String sub = getSubPath(exchange, "/bank");
 
 		switch (sub) {

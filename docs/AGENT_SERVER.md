@@ -864,16 +864,69 @@ curl -X POST -H "Content-Type: application/json" \
 
 ### Grand Exchange
 
-No endpoint walks. `buy`, `sell`, `collect` and `abort` open the Grand Exchange when a clerk is in reach, and return `409` with "Not at the Grand Exchange" otherwise; walk there first with `POST /walk`. `collect` and `abort` also return `409` when the inventory is full, so nothing is deposited behind your back. Only one write runs at a time; a second one returns `409` while the first is running. Every write returns the current offers; a write that fails returns `409` with `"success": false` and an `error` when the handler refused it. Item names match exactly.
+No endpoint walks. Writes open the Grand Exchange when a clerk is in reach and return `409` with `"errorCode": "not_at_exchange"` otherwise; walk there first with `POST /walk`. GE and bank writes share one lock: only one runs at a time, and a second one returns `409` (`"errorCode": "busy"`) while the first is running. The lock does not cover the player or running scripts. Every write returns the current `open` and `offers`; a failed write returns `409` with `"success": false`, an `error`, and usually an `errorCode`. Invalid input returns `400` before anything is clicked. Slots are numbered 1-8 as in `GET /ge`; they are addresses, not order IDs, and get reused.
 
 | Endpoint | Body | Effect |
 |----------|------|--------|
-| `GET /ge` | - | Active offers: `slot`, `item`, `itemId`, `state`, `price`, `done`, `total`, `spent` |
-| `POST /ge/buy` | `{"name", "quantity", "price"}` | Place a buy offer (exact item name) |
-| `POST /ge/sell` | `{"name", "quantity", "price"}` | Place a sell offer for an item in the inventory. Withdraw it first with `POST /bank/withdraw` and `"noted": true` |
-| `POST /ge/collect` | `{"toBank": true}` | Collect every finished offer |
-| `POST /ge/abort` | `{"name"}` | Abort the offer for that item and collect it to the bank. Succeeds once the offer is gone (waits up to 5 seconds) |
+| `GET /ge` | - | Offers: `slot`, `item`, `itemId`, `state`, `price`, `done`, `total`, `spent`. `offers` is `null` when the client has not loaded them |
+| `POST /ge/open` | `{}` | Open the Grand Exchange and verify that it opened |
+| `POST /ge/buy` | `{"name" or "itemId", "quantity", "price"}` | Place a verified buy offer |
+| `POST /ge/sell` | `{"name" or "itemId", "quantity", "price"}` | Place a verified sell offer from the inventory (noted or unnoted) |
+| `POST /ge/abort` | `{"slot"}` or `{"name"}`, optional `expectedOffer` | Cancel one offer. **Does not collect** |
+| `POST /ge/collect` | `{"toBank"}`, or `{"slot", "toBank", "noted"}`, optional `expectedOffer` | Collect everything, or one slot |
 | `POST /ge/close` | `{}` | Close the Grand Exchange interface |
+
+#### Buy and sell
+
+`name` must match exactly (case-insensitive). `itemId` may be used instead, and a noted ID resolves to its unnoted item. If both are given they must name the same item. Untradeable, unknown and ambiguous items return `400`.
+
+Before opening an offer the server reads the inventory and checks it covers the offer. Only the inventory counts: bank holdings and coins or items in GE offers do not, and nothing is withdrawn, collected or resized for you.
+
+- Buy needs `quantity * price` coins. Otherwise: `409`, `"errorCode": "insufficient_funds"`, with `itemId` (995), `required` and `available`.
+- Sell needs `quantity` of the item, noted and unnoted counted together. Otherwise: `409`, `"errorCode": "insufficient_items"`, with `itemId`, `required` and `available`.
+
+Before Confirm is clicked the setup screen must show the requested item, side, quantity and price. On a mismatch the setup is abandoned. After Confirm the server waits up to 5 s for a matching offer in a slot that was empty before. The response's `outcome` is:
+
+| `outcome` | HTTP | Meaning |
+|-----------|------|---------|
+| `submitted` | 200 | The offer was observed; `offer` is its state, including any immediate fill |
+| `not_submitted` | 409 | `setup_failed`: Confirm was never clicked, so no offer was placed |
+| `unknown` | 409 | `unverified`: Confirm was clicked but no offer was observed. Check `GET /ge` before retrying |
+
+#### Abort (cancel only)
+
+`{"slot": 3}` targets a slot. `{"name": "Gold bar"}` still works but returns `409` `ambiguous_offer` when several offers share the name. Empty slots return `409` `empty_slot`. An offer that is already finished or cancelled is reported with `"outcome": "already_terminal"` and is not touched. Otherwise one abort click is sent and the offer's state is read back:
+
+| `outcome` | HTTP | Meaning |
+|-----------|------|---------|
+| `cancelled` | 200 | Offer is `CANCELLED_BUY`/`CANCELLED_SELL`. `after.done`/`after.spent` are what filled before the cancel |
+| `completed` | 200 | It filled before the cancel took effect |
+| `not_cancelled` | 409 | Nothing was clicked (`ui_unavailable`) |
+| `unknown` | 409 | Clicked, still active (`unverified`), or the slot changed (`offer_changed`) |
+
+The response includes `before` and `after` offer objects. The offer stays in its slot until it is collected. Abort needs no free inventory space.
+
+**Migration:** `abort` used to collect every offer to the bank. It now only cancels. To keep the old result, call `POST /ge/abort` and then `POST /ge/collect` (`{"slot": N}` for just that offer, or `{}` for everything). `microbot-cli ge abort` changed the same way.
+
+#### Collect
+
+| Body | Effect |
+|------|--------|
+| `{}` or `{"toBank": true}` | Collect all to the bank with the "Collect to bank" button |
+| `{"toBank": false}` | Collect all to the inventory |
+| `{"slot": 3, "toBank": true}` | Collect everything slot 3 holds to the bank |
+| `{"slot": 3, "toBank": false, "noted": true}` | Collect slot 3 to the inventory as notes |
+| `{"slot": 3, "toBank": false, "noted": false}` | Collect slot 3 to the inventory as items |
+
+Bulk collection is unchanged, including its `409` (`inventory_full`) when the inventory is full.
+
+Slot collection opens the offer and collects each box it shows (items and coins), including from a partly filled offer that is still active. It does not cancel the rest of the offer. Without `noted` the client's usual choice is kept (one item unnoted, more noted). `noted` only applies to noteable items. Stackable or unnoteable items, such as coins and arrows, are always collected as they are. If the requested form is not offered, the server returns `409` `form_unavailable` and clicks nothing. Free inventory space is checked for every box before the first click (`insufficient_inventory_space`). A failed slot collection never falls back to collecting everything. `noted` with a bank destination or without `slot` returns `400`.
+
+The response has `outcome` (`collected`, `not_collected` when nothing was clicked, or `unknown`), `destination`, `before`, `after` and `collected`. `collected` lists each box: `itemId`, `quantity`, `action`, `receivedId` for the inventory, and `verified`. `before.done` and `before.spent` record the offer's cumulative counters before collection could clear them. `spent` is raw coins exchanged, before any GE tax is accounted for. Other `errorCode`s: `nothing_to_collect`, `offer_changed`, `ui_unavailable`, `unverified`.
+
+#### expectedOffer
+
+`abort` and slot `collect` accept `"expectedOffer"`, an object with any of the `GET /ge` fields (`slot`, `item`, `itemId`, `state`, `price`, `done`, `total`, `spent`). Each field given must equal the fresh observation, or the request returns `409` `offer_changed` without acting. Unknown fields return `400`. Passing the object from `GET /ge` back unchanged guards against the slot having been reused or filled further.
 
 ### Plugin Hub
 

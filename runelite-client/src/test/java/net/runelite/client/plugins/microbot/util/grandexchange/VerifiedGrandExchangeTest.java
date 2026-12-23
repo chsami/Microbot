@@ -1,0 +1,90 @@
+package net.runelite.client.plugins.microbot.util.grandexchange;
+
+import net.runelite.api.GrandExchangeOfferState;
+import net.runelite.client.plugins.microbot.util.grandexchange.VerifiedGrandExchange.Inventory;
+import net.runelite.client.plugins.microbot.util.grandexchange.VerifiedGrandExchange.Offer;
+import org.junit.Test;
+
+import java.util.Map;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
+
+public class VerifiedGrandExchangeTest {
+
+	private static final String[] NOTEABLE = {"Collect-notes", "Collect-items", "Bank", "Examine"};
+	private static final String[] PLAIN = {null, "Collect", "Bank", "Examine"};
+
+	@Test
+	public void bankAlwaysUsesBank() {
+		assertEquals("Bank", VerifiedGrandExchange.collectionAction(NOTEABLE, true, null, true, 5));
+		assertEquals("Bank", VerifiedGrandExchange.collectionAction(PLAIN, true, null, false, 5));
+	}
+
+	@Test
+	public void explicitFormIsRequestedEvenForASingleItem() {
+		assertEquals("Collect-notes", VerifiedGrandExchange.collectionAction(NOTEABLE, false, true, true, 1));
+		assertEquals("Collect-items", VerifiedGrandExchange.collectionAction(NOTEABLE, false, false, true, 20));
+		// A singleton whose box lacks the requested form must fail, not silently collect the other form.
+		assertEquals(-1, VerifiedGrandExchange.actionIndex(PLAIN,
+				VerifiedGrandExchange.collectionAction(PLAIN, false, true, true, 1)));
+	}
+
+	@Test
+	public void stackableAndUnnoteableItemsStayAsTheyAre() {
+		assertEquals("Collect", VerifiedGrandExchange.collectionAction(PLAIN, false, true, false, 1000));
+		assertEquals("Collect", VerifiedGrandExchange.collectionAction(PLAIN, false, false, false, 1000));
+	}
+
+	@Test
+	public void omittedFormKeepsTheClientDefault() {
+		assertEquals("Collect-items", VerifiedGrandExchange.collectionAction(NOTEABLE, false, null, true, 1));
+		assertEquals("Collect-notes", VerifiedGrandExchange.collectionAction(NOTEABLE, false, null, true, 2));
+		assertEquals("Collect", VerifiedGrandExchange.collectionAction(PLAIN, false, null, true, 2));
+	}
+
+	@Test
+	public void actionIndexMatchesExactly() {
+		assertEquals(1, VerifiedGrandExchange.actionIndex(PLAIN, "Collect"));
+		assertEquals(-1, VerifiedGrandExchange.actionIndex(null, "Collect"));
+		assertEquals(-1, VerifiedGrandExchange.actionIndex(PLAIN, "collect"));
+	}
+
+	@Test
+	public void submittedOfferMustBeInAPreviouslyEmptySlot() {
+		Offer[] before = new Offer[8];
+		before[0] = offer(1, GrandExchangeOfferState.BUYING, 150, 0, 10);
+		Offer[] after = before.clone();
+		assertNull(VerifiedGrandExchange.findSubmitted(before, after, 2357, true, 10, 150));
+
+		after[3] = offer(4, GrandExchangeOfferState.BOUGHT, 150, 10, 10);
+		assertSame(after[3], VerifiedGrandExchange.findSubmitted(before, after, 2357, true, 10, 150));
+		assertNull(VerifiedGrandExchange.findSubmitted(before, after, 2357, false, 10, 150));
+		assertNull(VerifiedGrandExchange.findSubmitted(before, after, 2357, true, 10, 149));
+	}
+
+	@Test
+	public void reusedSlotIsNotTheSameOrder() {
+		Offer original = offer(2, GrandExchangeOfferState.BUYING, 150, 3, 10);
+		assertTrue(original.sameOrder(offer(2, GrandExchangeOfferState.CANCELLED_BUY, 150, 3, 10)));
+		assertFalse(original.sameOrder(offer(2, GrandExchangeOfferState.SELLING, 150, 0, 10)));
+		assertFalse(original.sameOrder(offer(2, GrandExchangeOfferState.BUYING, 150, 0, 11)));
+		assertFalse(original.sameOrder(null));
+	}
+
+	@Test
+	public void inventoryCountsNotedAndUnnotedTogether() {
+		Inventory inv = new Inventory(Map.of(2357, 10L), Map.of(2357, Map.of(2357, 2L, 2358, 8L)), 10);
+		assertEquals(10L, inv.count(2357));
+		assertEquals(2358, inv.offerId(2357));
+		assertEquals(0L, inv.count(995));
+		assertEquals(0, inv.offerId(995));
+	}
+
+	private static Offer offer(int slot, GrandExchangeOfferState state, long price, int done, int total) {
+		return new Offer(slot, 2357, "Gold bar", state, price, done, total, done * price);
+	}
+}

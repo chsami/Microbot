@@ -30,6 +30,15 @@ public class GrandExchangeRequest
 	 */
 	private final String itemName;
 
+	/** Optional canonical ID checked by strict callers before confirmation. */
+	private final int itemId;
+
+	/** Verify setup fields before confirmation; legacy plugin behavior is unchanged. */
+	private final boolean verifySetup;
+
+	/** Actual inventory ID to offer (may be the noted variant). Zero uses the name. */
+	private final int inventoryItemId;
+
 	/**
 	 * Whether to match the item name exactly.
 	 */
