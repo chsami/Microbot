@@ -67,20 +67,19 @@ jobs:
           target: /var/www/files/releases/microbot/stable/
           strip_components: 3
 
-      - name: Get Auth Token
-        id: auth
-        run: |
-          RESPONSE=$(curl -X POST \
-            -H "Content-Type: application/json" \
-            -d "{\"email\":\"${{ secrets.API_EMAIL }}\",\"password\":\"${{ secrets.API_PASSWORD }}\"}" \
-            https://microbot.cloud/api/auth/login)
-          TOKEN=$(echo $RESPONSE | jq -r '.token')
-          echo "token=$TOKEN" >> "$GITHUB_OUTPUT"
-
       - name: Update API Version
+        env:
+          RELEASE_KEY: ${{ secrets.RELEASE_KEY }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          curl -X PUT \
-            -H "Authorization: Bearer ${{ steps.auth.outputs.token }}" \
+          set -euo pipefail
+          if [ -z "$RELEASE_KEY" ]; then
+            echo "::error::Missing required secret: RELEASE_KEY"; exit 1; fi
+          curl -sS --fail-with-body \
+            --connect-timeout 10 --max-time 30 \
+            --retry 3 --retry-delay 2 --retry-all-errors \
+            -X PUT \
+            -H "X-Release-Key: $RELEASE_KEY" \
             -H "Content-Type: application/json" \
-            -d "{\"version\":\"${{ steps.version.outputs.version }}\"}" \
-            https://microbot.cloud/api/version/client
+            -d "{\"version\":\"$VERSION\"}" \
+            https://microbot.cloud/api/version/client/release
