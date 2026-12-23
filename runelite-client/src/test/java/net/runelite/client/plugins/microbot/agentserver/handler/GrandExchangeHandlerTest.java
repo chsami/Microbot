@@ -379,13 +379,38 @@ public class GrandExchangeHandlerTest {
 	@Test
 	public void bulkCollectStillDefaultsToTheBank() throws IOException {
 		grandExchange.when(Rs2GrandExchange::isOpen).thenReturn(true);
-		grandExchange.when(() -> Rs2GrandExchange.collectAll(anyBoolean())).thenReturn(true);
+		VerifiedGrandExchange.BulkResult done = new VerifiedGrandExchange.BulkResult();
+		done.outcome = "collected";
+		verified.when(() -> VerifiedGrandExchange.collectAll(anyBoolean())).thenReturn(done);
 
-		handler().handleRequest(post("/ge/collect", "{}"));
-		grandExchange.verify(() -> Rs2GrandExchange.collectAll(true));
+		HttpExchange exchange = post("/ge/collect", "{}");
+		handler().handleRequest(exchange);
+		verified.verify(() -> VerifiedGrandExchange.collectAll(true));
+		verify(exchange).sendResponseHeaders(eq(200), anyLong());
+		assertEquals("bank", json().get("destination"));
 
 		handler().handleRequest(post("/ge/collect", "{\"toBank\":false}"));
-		grandExchange.verify(() -> Rs2GrandExchange.collectAll(false));
+		verified.verify(() -> VerifiedGrandExchange.collectAll(false));
+	}
+
+	@Test
+	public void unverifiedBulkCollectIsReportedAsAFailure() throws IOException {
+		grandExchange.when(Rs2GrandExchange::isOpen).thenReturn(true);
+		VerifiedGrandExchange.BulkResult unverified = new VerifiedGrandExchange.BulkResult();
+		unverified.outcome = "unknown";
+		unverified.errorCode = "unverified";
+		unverified.error = "Finished offers in slots [1] were not cleared";
+		unverified.remaining.add(1);
+		verified.when(() -> VerifiedGrandExchange.collectAll(anyBoolean())).thenReturn(unverified);
+		HttpExchange exchange = post("/ge/collect", "{\"toBank\":false}");
+
+		handler().handleRequest(exchange);
+
+		verify(exchange).sendResponseHeaders(eq(409), anyLong());
+		Map<?, ?> body = json();
+		assertEquals(false, body.get("success"));
+		assertEquals("unknown", body.get("outcome"));
+		assertTrue(body.containsKey("received"));
 	}
 
 	@Test(expected = AgentHandler.BadRequestException.class)
@@ -433,6 +458,7 @@ public class GrandExchangeHandlerTest {
 		assertEquals("not_collected", body.get("outcome"));
 		assertEquals("form_unavailable", body.get("errorCode"));
 		grandExchange.verify(() -> Rs2GrandExchange.collectAll(anyBoolean()), never());
+		verified.verify(() -> VerifiedGrandExchange.collectAll(anyBoolean()), never());
 	}
 
 	@Test

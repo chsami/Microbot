@@ -108,6 +108,76 @@ public class VerifiedGrandExchangeTest {
 		assertEquals(0, inv.offerId(995));
 	}
 
+	@Test
+	public void bulkCollectIsVerifiedByFinishedOffersLeaving() {
+		Offer bought = offer(1, GrandExchangeOfferState.BOUGHT, 52, 10, 10);
+		Offer cancelled = offer(2, GrandExchangeOfferState.CANCELLED_SELL, 57, 3, 10);
+		Offer resting = offer(3, GrandExchangeOfferState.BUYING, 50, 0, 10);
+		Offer[] before = slots(bought, cancelled, resting);
+
+		VerifiedGrandExchange.BulkResult ok = VerifiedGrandExchange.evaluateBulk(
+				new VerifiedGrandExchange.BulkResult(), before, slots(null, null, resting), true, true, null);
+		assertEquals("collected", ok.outcome);
+		assertNull(ok.errorCode);
+		assertEquals(java.util.List.of(1, 2), ok.cleared);
+
+		VerifiedGrandExchange.BulkResult stuck = VerifiedGrandExchange.evaluateBulk(
+				new VerifiedGrandExchange.BulkResult(), before, slots(bought, null, resting), true, true, null);
+		assertEquals("unknown", stuck.outcome);
+		assertEquals(java.util.List.of(1), stuck.remaining);
+	}
+
+	@Test
+	public void bulkCollectWithNothingCollectableDoesNotClick() {
+		Offer[] before = slots(offer(1, GrandExchangeOfferState.BUYING, 50, 0, 10));
+		assertFalse(VerifiedGrandExchange.hasCollectable(before));
+		assertEquals("nothing_to_collect", VerifiedGrandExchange.evaluateBulk(
+				new VerifiedGrandExchange.BulkResult(), before, before, true, false, null).outcome);
+	}
+
+	@Test
+	public void partialFillsAreVerifiedByInventoryButNotForTheBank() {
+		Offer partial = offer(1, GrandExchangeOfferState.BUYING, 50, 4, 10);
+		Offer[] before = slots(partial);
+		VerifiedGrandExchange.BulkResult toBank = VerifiedGrandExchange.evaluateBulk(
+				new VerifiedGrandExchange.BulkResult(), before, before, true, true, null);
+		assertEquals("unknown", toBank.outcome);
+		assertTrue(toBank.error.contains("slot collection"));
+
+		VerifiedGrandExchange.BulkResult inv = new VerifiedGrandExchange.BulkResult();
+		inv.received.put(2357, 4L);
+		assertEquals("collected", VerifiedGrandExchange.evaluateBulk(inv, before, before, false, true, null).outcome);
+		assertEquals("unknown", VerifiedGrandExchange.evaluateBulk(
+				new VerifiedGrandExchange.BulkResult(), before, before, false, true, null).outcome);
+	}
+
+	@Test
+	public void failedClickIsNotCollected() {
+		Offer[] before = slots(offer(1, GrandExchangeOfferState.BOUGHT, 52, 10, 10));
+		VerifiedGrandExchange.BulkResult r = VerifiedGrandExchange.evaluateBulk(
+				new VerifiedGrandExchange.BulkResult(), before, null, true, false, "no button");
+		assertEquals("not_collected", r.outcome);
+		assertEquals("ui_unavailable", r.errorCode);
+	}
+
+	@Test
+	public void inventoryDeltaCountsActualIds() {
+		Inventory before = new Inventory(Map.of(995, 100L), Map.of(995, Map.of(995, 100L)), 27);
+		Inventory after = new Inventory(Map.of(995, 180L, 2357, 10L),
+				Map.of(995, Map.of(995, 180L), 2357, Map.of(2358, 10L)), 26);
+		Map<Integer, Long> delta = VerifiedGrandExchange.inventoryDelta(before, after);
+		assertEquals(Long.valueOf(80), delta.get(995));
+		assertEquals(Long.valueOf(10), delta.get(2358));
+	}
+
+	private static Offer[] slots(Offer... offers) {
+		Offer[] all = new Offer[8];
+		for (Offer o : offers) {
+			if (o != null) all[o.slot - 1] = o;
+		}
+		return all;
+	}
+
 	private static Offer offer(int slot, GrandExchangeOfferState state, long price, int done, int total) {
 		return new Offer(slot, 2357, "Gold bar", state, price, done, total, done * price);
 	}

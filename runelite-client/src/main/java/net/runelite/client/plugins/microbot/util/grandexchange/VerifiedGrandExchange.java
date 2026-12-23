@@ -415,6 +415,145 @@ public final class VerifiedGrandExchange {
         }
     }
 
+    /** Result of a verified bulk collection. */
+    public static final class BulkResult {
+        /** Offers observed before the click (all occupied slots). */
+        public List<Offer> before = new ArrayList<>();
+        /** Slots of finished offers that were cleared by the collection. */
+        public final List<Integer> cleared = new ArrayList<>();
+        /** Slots of finished offers still present after the wait. */
+        public final List<Integer> remaining = new ArrayList<>();
+        /** Slots of active offers with fills; their collection is not visible in offer state. */
+        public final List<Integer> partial = new ArrayList<>();
+        /** Inventory change by actual item ID (inventory destination only). */
+        public final Map<Integer, Long> received = new LinkedHashMap<>();
+        public boolean clicked;
+        public String outcome;
+        public String errorCode;
+        public String error;
+    }
+
+    /**
+     * "Collect all" with verification. Finished offers must leave their slots; for the inventory the
+     * received items are measured. Collection from active, partly filled offers to the bank cannot be
+     * observed, so it is reported as unknown rather than assumed; use slot collection for those.
+     */
+    public static BulkResult collectAll(boolean toBank) {
+        BulkResult result = new BulkResult();
+        Offer[] before = readOffers();
+        Inventory inventoryBefore = toBank ? null : readInventory();
+        if (before == null || (!toBank && inventoryBefore == null)) {
+            return evaluateBulk(result, null, null, toBank, false, "Offers or inventory could not be read; nothing was done");
+        }
+        if (!hasCollectable(before)) {
+            return evaluateBulk(result, before, before, toBank, false, null);
+        }
+        if (!toOverview()) {
+            return evaluateBulk(result, before, null, toBank, false, "Could not return to the Grand Exchange overview");
+        }
+        boolean clicked = Rs2GrandExchange.collectAll(toBank);
+        if (clicked) {
+            sleepUntil(() -> {
+                Offer[] now = readOffers();
+                return now != null && finishedStillPresent(before, now).isEmpty();
+            }, WAIT_MS);
+        }
+        Offer[] after = readOffers();
+        if (!toBank && clicked) {
+            // Give the inventory a moment to reflect items from partly filled offers too.
+            sleepUntil(() -> !inventoryDelta(inventoryBefore, readInventory()).isEmpty(), 1200);
+            result.received.putAll(inventoryDelta(inventoryBefore, readInventory()));
+        }
+        return evaluateBulk(result, before, after, toBank, clicked, clicked ? null : "The collect button could not be used");
+    }
+
+    static boolean hasCollectable(Offer[] offers) {
+        for (Offer o : offers) {
+            if (o != null && (!o.isActive() || o.done > 0)) return true;
+        }
+        return false;
+    }
+
+    static List<Offer> finishedStillPresent(Offer[] before, Offer[] now) {
+        List<Offer> present = new ArrayList<>();
+        for (Offer o : before) {
+            if (o != null && !o.isActive() && o.sameOrder(now[o.slot - 1])) present.add(o);
+        }
+        return present;
+    }
+
+    /** Pure decision from observations; {@code received} must already be filled for the inventory. */
+    static BulkResult evaluateBulk(BulkResult r, Offer[] before, Offer[] after, boolean toBank, boolean clicked, String failure) {
+        if (before == null) {
+            r.outcome = "not_collected";
+            r.errorCode = "ui_unavailable";
+            r.error = failure;
+            return r;
+        }
+        r.clicked = clicked;
+        boolean anyFinished = false;
+        for (Offer o : before) {
+            if (o == null) continue;
+            r.before.add(o);
+            if (o.isActive()) {
+                if (o.done > 0) r.partial.add(o.slot);
+            } else {
+                anyFinished = true;
+            }
+        }
+        if (!hasCollectable(before)) {
+            r.outcome = "nothing_to_collect";
+            return r;
+        }
+        if (!clicked) {
+            r.outcome = "not_collected";
+            r.errorCode = "ui_unavailable";
+            r.error = failure;
+            return r;
+        }
+        if (after == null) {
+            r.outcome = "unknown";
+            r.errorCode = "offers_unavailable";
+            r.error = "The collect button was clicked but the offers could not be read afterwards";
+            return r;
+        }
+        for (Offer o : before) {
+            if (o == null || o.isActive()) continue;
+            (o.sameOrder(after[o.slot - 1]) ? r.remaining : r.cleared).add(o.slot);
+        }
+        if (!r.remaining.isEmpty()) {
+            r.outcome = "unknown";
+            r.errorCode = "unverified";
+            r.error = "Finished offers in slots " + r.remaining + " were not cleared; query GET /ge before retrying";
+        } else if (anyFinished || (!toBank && !r.received.isEmpty())) {
+            r.outcome = "collected";
+        } else {
+            r.outcome = "unknown";
+            r.errorCode = "unverified";
+            r.error = toBank
+                    ? "Only partly filled active offers (slots " + r.partial + ") had proceeds; bank collection from them cannot be observed. Use slot collection"
+                    : "Nothing arrived in the inventory from the partly filled offers in slots " + r.partial;
+        }
+        return r;
+    }
+
+    static Map<Integer, Long> inventoryDelta(Inventory before, Inventory after) {
+        Map<Integer, Long> delta = new LinkedHashMap<>();
+        if (before == null || after == null) return delta;
+        Map<Integer, Long> was = new HashMap<>();
+        before.actual.values().forEach(m -> m.forEach((id, q) -> was.merge(id, q, Long::sum)));
+        Map<Integer, Long> now = new HashMap<>();
+        after.actual.values().forEach(m -> m.forEach((id, q) -> now.merge(id, q, Long::sum)));
+        now.forEach((id, q) -> {
+            long d = q - was.getOrDefault(id, 0L);
+            if (d != 0) delta.put(id, d);
+        });
+        was.forEach((id, q) -> {
+            if (!now.containsKey(id)) delta.put(id, -q);
+        });
+        return delta;
+    }
+
     /** Plans every collection for the viewed offer; rejects unsupported forms and missing space before any click. */
     private static List<Collection> planOnClientThread(Offer offer, boolean toBank, Boolean noted, String[] error) {
         if (!Rs2Widget.isWidgetVisible(InterfaceID.GE_OFFERS, 15)) return null;

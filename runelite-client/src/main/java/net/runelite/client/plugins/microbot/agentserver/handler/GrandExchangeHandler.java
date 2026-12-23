@@ -280,7 +280,7 @@ public class GrandExchangeHandler extends AgentHandler {
 				throw new BadRequestException("'expectedOffer' requires 'slot'");
 			}
 			if (requireFreeInventorySlot(exchange) && requireOpenExchange(exchange)) {
-				sendResult(exchange, Rs2GrandExchange.collectAll(toBank));
+				sendBulkResult(exchange, VerifiedGrandExchange.collectAll(toBank), toBank);
 			}
 			return;
 		}
@@ -304,6 +304,31 @@ public class GrandExchangeHandler extends AgentHandler {
 				.map(VerifiedGrandExchange.Collection::toMap).collect(Collectors.toList()));
 		result.put("before", before.toMap());
 		result.put("after", after == null ? null : after.toMap());
+		sendJson(exchange, success ? 200 : 409, result);
+	}
+
+	private void sendBulkResult(HttpExchange exchange, VerifiedGrandExchange.BulkResult r, boolean toBank) throws IOException {
+		boolean success = r.errorCode == null;
+		Map<String, Object> result = offers();
+		result.put("success", success);
+		result.put("outcome", r.outcome);
+		if (!success) {
+			result.put("errorCode", r.errorCode);
+			result.put("error", r.error);
+		}
+		result.put("destination", toBank ? "bank" : "inventory");
+		result.put("before", r.before.stream().map(Offer::toMap).collect(Collectors.toList()));
+		result.put("cleared", r.cleared);
+		result.put("remaining", r.remaining);
+		result.put("partial", r.partial);
+		if (!toBank) {
+			result.put("received", r.received.entrySet().stream().map(e -> {
+				Map<String, Object> item = new LinkedHashMap<>();
+				item.put("itemId", e.getKey());
+				item.put("quantity", e.getValue());
+				return item;
+			}).collect(Collectors.toList()));
+		}
 		sendJson(exchange, success ? 200 : 409, result);
 	}
 
