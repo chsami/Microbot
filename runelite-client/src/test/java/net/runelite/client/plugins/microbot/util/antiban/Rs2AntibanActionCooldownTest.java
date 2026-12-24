@@ -1,5 +1,6 @@
 package net.runelite.client.plugins.microbot.util.antiban;
 
+import net.runelite.api.AnimationID;
 import net.runelite.api.Skill;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.events.StatChanged;
@@ -15,6 +16,8 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.MockedStatic;
+
+import java.time.Instant;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -34,6 +37,7 @@ public class Rs2AntibanActionCooldownTest {
 		Rs2AntibanSettings.actionCooldownChance = 1.0;
 		Rs2Antiban.setTIMEOUT(0);
 		Rs2Antiban.cooldownPausedScripts = false;
+		AntibanPlugin.lastMiningAction = Instant.MIN;
 	}
 
 	@After
@@ -41,6 +45,7 @@ public class Rs2AntibanActionCooldownTest {
 		Rs2Antiban.resetAntibanSettings(true);
 		Rs2Antiban.setTIMEOUT(0);
 		Rs2Antiban.cooldownPausedScripts = false;
+		AntibanPlugin.lastMiningAction = Instant.MIN;
 	}
 
 	@Test
@@ -280,6 +285,134 @@ public class Rs2AntibanActionCooldownTest {
 			}
 			assertEquals(ticks, Rs2Antiban.getTIMEOUT());
 			assertTrue(Rs2AntibanSettings.actionCooldownActive);
+		} finally {
+			Microbot.pauseAllScripts.set(false);
+		}
+	}
+
+	@Test
+	public void universalCooldownLeavesScriptsRunningWhileMiningAndCountsDownAfterwards() {
+		Rs2AntibanSettings.universalAntiban = true;
+
+		try (MockedStatic<Microbot> microbot = mockStatic(Microbot.class);
+			 MockedStatic<Rs2Player> player = mockStatic(Rs2Player.class)) {
+			Microbot.pauseAllScripts.set(false);
+			microbot.when(Microbot::isLoggedIn).thenReturn(true);
+			player.when(Rs2Player::getAnimation).thenReturn(AnimationID.MINING_DRAGON_PICKAXE);
+			Rs2Antiban.setActivity(Activity.GENERAL_MINING);
+
+			Rs2Antiban.actionCooldown();
+			assertTrue(Rs2AntibanSettings.actionCooldownActive);
+			assertFalse(Microbot.pauseAllScripts.get());
+
+			int ticks = Rs2Antiban.getTIMEOUT();
+			assertTrue(ticks >= 1);
+			for (int i = 0; i < 500; i++) {
+				AntibanPlugin.performActionBreak();
+				assertFalse(Microbot.pauseAllScripts.get());
+			}
+			assertEquals(ticks, Rs2Antiban.getTIMEOUT());
+
+			player.when(Rs2Player::getAnimation).thenReturn(-1);
+			for (int i = 0; i < ticks; i++) {
+				AntibanPlugin.performActionBreak();
+				assertTrue(Microbot.pauseAllScripts.get());
+			}
+			assertEquals(0, Rs2Antiban.getTIMEOUT());
+
+			AntibanPlugin.performActionBreak();
+			assertFalse(Rs2AntibanSettings.actionCooldownActive);
+			assertFalse(Microbot.pauseAllScripts.get());
+		} finally {
+			Microbot.pauseAllScripts.set(false);
+		}
+	}
+
+	@Test
+	public void universalCooldownPausesAsSoonAsMiningAnimationStops() {
+		Rs2AntibanSettings.universalAntiban = true;
+
+		try (MockedStatic<Microbot> microbot = mockStatic(Microbot.class);
+			 MockedStatic<Rs2Player> player = mockStatic(Rs2Player.class)) {
+			Microbot.pauseAllScripts.set(false);
+			microbot.when(Microbot::isLoggedIn).thenReturn(true);
+			player.when(Rs2Player::getAnimation).thenReturn(AnimationID.MINING_DRAGON_PICKAXE);
+			Rs2Antiban.setActivity(Activity.GENERAL_MINING);
+
+			Rs2Antiban.actionCooldown();
+			int ticks = Rs2Antiban.getTIMEOUT();
+			assertFalse(Microbot.pauseAllScripts.get());
+
+			AntibanPlugin.lastMiningAction = Instant.now().plusSeconds(60);
+			player.when(Rs2Player::getAnimation).thenReturn(-1);
+			assertTrue(Rs2Antiban.isCategoryBusy());
+			AntibanPlugin.performActionBreak();
+			assertTrue(Microbot.pauseAllScripts.get());
+			assertEquals(ticks, Rs2Antiban.getTIMEOUT());
+
+			player.when(Rs2Player::getAnimation).thenReturn(AnimationID.MINING_DRAGON_PICKAXE);
+			AntibanPlugin.performActionBreak();
+			assertFalse(Microbot.pauseAllScripts.get());
+			assertEquals(ticks, Rs2Antiban.getTIMEOUT());
+		} finally {
+			Microbot.pauseAllScripts.set(false);
+		}
+	}
+
+	@Test
+	public void miningDoesNotReleaseCooldownPauseDuringMicroBreak() {
+		Rs2AntibanSettings.universalAntiban = true;
+
+		try (MockedStatic<Microbot> microbot = mockStatic(Microbot.class);
+			 MockedStatic<Rs2Player> player = mockStatic(Rs2Player.class)) {
+			Microbot.pauseAllScripts.set(false);
+			microbot.when(Microbot::isLoggedIn).thenReturn(true);
+			player.when(Rs2Player::getAnimation).thenReturn(-1);
+			Rs2Antiban.setActivity(Activity.GENERAL_MINING);
+
+			Rs2Antiban.actionCooldown();
+			assertTrue(Microbot.pauseAllScripts.get());
+
+			player.when(Rs2Player::getAnimation).thenReturn(AnimationID.MINING_DRAGON_PICKAXE);
+			Rs2AntibanSettings.microBreakActive = true;
+			AntibanPlugin.performActionBreak();
+			assertTrue(Microbot.pauseAllScripts.get());
+
+			Rs2AntibanSettings.microBreakActive = false;
+			AntibanPlugin.performActionBreak();
+			assertFalse(Microbot.pauseAllScripts.get());
+		} finally {
+			Microbot.pauseAllScripts.set(false);
+		}
+	}
+
+	@Test
+	public void externalPauseSurvivesPendingUniversalCooldownWhileMining() {
+		Rs2AntibanSettings.universalAntiban = true;
+
+		try (MockedStatic<Microbot> microbot = mockStatic(Microbot.class);
+			 MockedStatic<Rs2Player> player = mockStatic(Rs2Player.class)) {
+			Microbot.pauseAllScripts.set(false);
+			microbot.when(Microbot::isLoggedIn).thenReturn(true);
+			player.when(Rs2Player::getAnimation).thenReturn(AnimationID.MINING_DRAGON_PICKAXE);
+			Rs2Antiban.setActivity(Activity.GENERAL_MINING);
+
+			Rs2Antiban.actionCooldown();
+			assertFalse(Microbot.pauseAllScripts.get());
+
+			Microbot.pauseAllScripts.set(true);
+			for (int i = 0; i < 10; i++) {
+				AntibanPlugin.performActionBreak();
+				assertTrue(Microbot.pauseAllScripts.get());
+			}
+
+			player.when(Rs2Player::getAnimation).thenReturn(-1);
+			int ticks = Rs2Antiban.getTIMEOUT();
+			for (int i = 0; i <= ticks; i++) {
+				AntibanPlugin.performActionBreak();
+				assertTrue(Microbot.pauseAllScripts.get());
+			}
+			assertFalse(Rs2AntibanSettings.actionCooldownActive);
 		} finally {
 			Microbot.pauseAllScripts.set(false);
 		}

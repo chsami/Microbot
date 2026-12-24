@@ -89,7 +89,7 @@ public class AntibanPlugin extends Plugin {
     private static final int IDLE_TIMEOUT = 1;
     public static int ticksSinceLogin;
     private static Instant lastCookingAction = Instant.MIN;
-    private static Instant lastMiningAction = Instant.MIN;
+    static Instant lastMiningAction = Instant.MIN;
     private static int idleTicks = 0;
     private final Map<Skill, Integer> skillExp = new EnumMap<>(Skill.class);
     private boolean ready;
@@ -154,8 +154,13 @@ public class AntibanPlugin extends Plugin {
                     if (Rs2AntibanSettings.universalAntiban)
                         Rs2Antiban.pauseScriptsForCooldown();
                     Rs2Antiban.TIMEOUT--;
-                } else if (Rs2AntibanSettings.universalAntiban && !Rs2AntibanSettings.microBreakActive && Rs2Antiban.isCombatCategory()) {
-                    Rs2Antiban.releaseCooldownPause();
+                } else if (Rs2AntibanSettings.universalAntiban) {
+                    if (Rs2Antiban.isCooldownPauseDeferred()) {
+                        if (!Rs2AntibanSettings.microBreakActive)
+                            Rs2Antiban.releaseCooldownPause();
+                    } else if (Rs2Antiban.isMiningCategory()) {
+                        Rs2Antiban.pauseScriptsForCooldown();
+                    }
                 }
             } else {
                 Rs2AntibanSettings.actionCooldownActive = false;
