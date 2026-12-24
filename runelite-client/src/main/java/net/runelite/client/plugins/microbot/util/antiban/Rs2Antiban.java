@@ -236,6 +236,14 @@ public class Rs2Antiban {
         return current == Category.COMBAT_LOW || current == Category.COMBAT_MID || current == Category.COMBAT_HIGH;
     }
 
+    static boolean isMiningCategory() {
+        return category == Category.SKILLING_MINING;
+    }
+
+    static boolean isCooldownPauseDeferred() {
+        return isCategoryBusy() && (isCombatCategory() || (isMiningCategory() && isMining()));
+    }
+
     static void pauseScriptsForCooldown() {
         if (Microbot.pauseAllScripts.compareAndSet(false, true))
             cooldownPausedScripts = true;
@@ -349,7 +357,7 @@ public class Rs2Antiban {
         // The pause (universal antiban only) and the always-set active flag both happen only after
         // TIMEOUT is computed: if computing the interval ever throws, scripts must not be left
         // paused with no countdown to clear them.
-        if (Rs2AntibanSettings.universalAntiban && !(isCombatCategory() && isCategoryBusy()))
+        if (Rs2AntibanSettings.universalAntiban && !isCooldownPauseDeferred())
 			pauseScriptsForCooldown();
 
         Rs2AntibanSettings.actionCooldownActive = true;
