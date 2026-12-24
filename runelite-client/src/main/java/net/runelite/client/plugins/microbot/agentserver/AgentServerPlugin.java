@@ -52,7 +52,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 		description = "HTTP server for AI agent communication - exposes widget inspection, game interaction, and state endpoints",
 		tags = {"agent", "ai", "server", "automation"},
 		enabledByDefault = false,
-		version = "1.0.1"
+		version = "1.0.2"
 )
 @Slf4j
 public class AgentServerPlugin extends Plugin {
@@ -173,6 +173,7 @@ public class AgentServerPlugin extends Plugin {
 	}
 
 	private List<AgentHandler> buildHandlers(int maxResults) {
+		java.util.concurrent.locks.ReentrantLock actionLock = new java.util.concurrent.locks.ReentrantLock();
 		List<AgentHandler> handlers = new ArrayList<>(Arrays.asList(
 				new WidgetListHandler(gson, maxResults),
 				new WidgetSearchHandler(gson, maxResults),
@@ -183,7 +184,7 @@ public class AgentServerPlugin extends Plugin {
 				new NpcHandler(gson, maxResults),
 				new ObjectHandler(gson, maxResults),
 				new WalkHandler(gson),
-				new BankHandler(gson),
+				new BankHandler(gson, actionLock),
 				new DialogueHandler(gson),
 				new GroundItemHandler(gson, maxResults),
 				new SkillsHandler(gson, client),
@@ -205,7 +206,7 @@ public class AgentServerPlugin extends Plugin {
 				new VarChangesHandler(gson),
 				new TileHandler(gson),
 				new PluginHubHandler(gson, microbotPluginManager, maxResults),
-				new GrandExchangeHandler(gson)
+				new GrandExchangeHandler(gson, actionLock)
 		));
 		List<String> paths = new ArrayList<>();
 		for (AgentHandler handler : handlers) {
