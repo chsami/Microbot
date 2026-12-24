@@ -276,15 +276,21 @@ public class Rs2Settings
 	{
 		Rs2Tab.switchTo(InterfaceTab.SETTINGS);
 		Rs2Widget.clickWidget(116, 67);
-		sleepGaussian(800, 100);
-		var musicBtn = Rs2Widget.getWidget(ComponentID.SETTINGS_SIDE_MUSIC_SLIDER).getStaticChildren()[0];
-		var soundEffectBtn = Rs2Widget.getWidget(ComponentID.SETTINGS_SIDE_SOUND_EFFECT_SLIDER).getStaticChildren()[0];
-		var areaSoundBtn = Rs2Widget.getWidget(ComponentID.SETTINGS_SIDE_AREA_SOUND_SLIDER).getStaticChildren()[0];
-		if (musicBtn == null || soundEffectBtn == null || areaSoundBtn == null)
+		Widget[] sliderButtons = new Widget[3];
+		boolean found = sleepUntil(() -> {
+			sliderButtons[0] = getFirstStaticChild(ComponentID.SETTINGS_SIDE_MUSIC_SLIDER);
+			sliderButtons[1] = getFirstStaticChild(ComponentID.SETTINGS_SIDE_SOUND_EFFECT_SLIDER);
+			sliderButtons[2] = getFirstStaticChild(ComponentID.SETTINGS_SIDE_AREA_SOUND_SLIDER);
+			return sliderButtons[0] != null && sliderButtons[1] != null && sliderButtons[2] != null;
+		}, 3000);
+		if (!found)
 		{
 			log.info("Music settings buttons not found");
 			return;
 		}
+		var musicBtn = sliderButtons[0];
+		var soundEffectBtn = sliderButtons[1];
+		var areaSoundBtn = sliderButtons[2];
 
 		if (musicBtn.getActions() == null || soundEffectBtn.getActions() == null || areaSoundBtn.getActions() == null)
 		{
@@ -315,6 +321,16 @@ public class Rs2Settings
 			Rs2Widget.clickWidget(areaSoundBtn);
 			sleepGaussian(600, 150);
 		}
+	}
+
+	private static Widget getFirstStaticChild(int componentId)
+	{
+		return Microbot.getClientThread().runOnClientThreadOptional(() -> {
+			Widget slider = Microbot.getClient().getWidget(componentId);
+			if (slider == null) return null;
+			Widget[] children = slider.getStaticChildren();
+			return children == null || children.length == 0 ? null : children[0];
+		}).orElse(null);
 	}
 
 	public static boolean disableWorldSwitcherConfirmation(boolean closeInterface) {
