@@ -19,7 +19,6 @@ import org.junit.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
-import java.time.Instant;
 import java.awt.Color;
 import java.time.Instant;
 import java.util.concurrent.atomic.AtomicBoolean;
