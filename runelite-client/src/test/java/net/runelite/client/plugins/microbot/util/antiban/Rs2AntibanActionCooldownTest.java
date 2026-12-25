@@ -33,8 +33,10 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.when;
 
 public class Rs2AntibanActionCooldownTest {
 
@@ -572,5 +574,22 @@ public class Rs2AntibanActionCooldownTest {
 
 		assertNull(Rs2Antiban.getPlayStyle());
 		assertEquals(baseline.getChildren().size(), panel.getChildren().size());
+	}
+
+	@Test
+	public void setActivitySurvivesResetWhileItAppliesTheIntensity() {
+		ActivityIntensity intensity = mock(ActivityIntensity.class);
+		when(intensity.getPlayStyle()).thenReturn(PlayStyle.CAUTIOUS);
+		when(intensity.getFrequency()).thenAnswer(invocation -> {
+			Rs2Antiban.resetAntibanSettings(true);
+			return 0.5;
+		});
+		Activity activity = mock(Activity.class);
+		when(activity.getActivityIntensity()).thenReturn(intensity);
+
+		Rs2Antiban.setActivity(activity);
+
+		assertNull(Rs2Antiban.getPlayStyle());
+		assertEquals(0.5, PlayStyle.CAUTIOUS.getFrequency(), 0.0);
 	}
 }

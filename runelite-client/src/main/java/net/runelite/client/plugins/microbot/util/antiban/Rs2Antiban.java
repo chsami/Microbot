@@ -147,26 +147,26 @@ public class Rs2Antiban {
 
 
     public static void setActivity(@NotNull Activity activity) {
+        ActivityIntensity intensity = activity.getActivityIntensity();
         Rs2Antiban.activity = activity;
         Rs2Antiban.category = activity.getCategory();
-        Rs2Antiban.activityIntensity = activity.getActivityIntensity();
+        Rs2Antiban.activityIntensity = intensity;
 
+        PlayStyle style = playStyle;
         if (Rs2AntibanSettings.simulateAttentionSpan) {
-            Rs2Antiban.playStyle = PlayStyle.EXTREME_AGGRESSIVE;
+            style = PlayStyle.EXTREME_AGGRESSIVE;
             //Rs2Antiban.playStyle = activityIntensity.getPlayStyle();
-        } else {
-            if (Rs2Antiban.playStyle == null)
-                Rs2Antiban.playStyle = activityIntensity.getPlayStyle();
+        } else if (style == null) {
+            style = intensity.getPlayStyle();
         }
 
         if (Rs2AntibanSettings.randomIntervals) {
-            Rs2Antiban.playStyle = PlayStyle.RANDOM;
+            style = PlayStyle.RANDOM;
         }
-        playStyle.frequency = activityIntensity.getFrequency();
-        playStyle.amplitude = activityIntensity.getAmplitude();
-        Rs2Antiban.playStyle.resetPlayStyle();
-
-
+        Rs2Antiban.playStyle = style;
+        style.frequency = intensity.getFrequency();
+        style.amplitude = intensity.getAmplitude();
+        style.resetPlayStyle();
     }
 
     public static void setActivityIntensity(ActivityIntensity activityIntensity) {
