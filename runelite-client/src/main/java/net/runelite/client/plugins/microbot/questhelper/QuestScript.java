@@ -51,6 +51,7 @@ import net.runelite.client.plugins.microbot.api.tileitem.models.Rs2TileItemModel
 import java.awt.*;
 import java.awt.event.KeyEvent;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
@@ -96,6 +97,19 @@ public class QuestScript extends Script {
 
     boolean unreachableTarget = false;
     int unreachableTargetCheckDist = 1;
+    private static final int PICK_LOCK_FAILURE_LIMIT = 3;
+    private static final Pattern NOT_LOCKED = Pattern.compile("(?:\\bnot|n't) locked", Pattern.CASE_INSENSITIVE);
+    private static final String PICK_LOCK_TRYING_SUFFIX = " is locked, trying Pick-lock";
+    private static final String PICK_LOCK_FAILED_PREFIX = "Quest helper: failed to pick the lock on ";
+    private volatile int openedObjectId = -1;
+    private volatile String openedObjectName;
+    private volatile QuestStep openedObjectStep;
+    private volatile int lockedObjectId = -1;
+    private volatile String lockedObjectName;
+    private volatile QuestStep lockedObjectStep;
+    private volatile boolean pickingLock;
+    private volatile int pickLockFailures = 0;
+    private volatile String pickLockStopReason;
 
     private QuestHelperConfig config;
     private QuestHelperPlugin mQuestPlugin;
@@ -188,6 +202,7 @@ public class QuestScript extends Script {
                 QuestStep questStep = getQuestHelperPlugin().getSelectedQuest().getCurrentStep().getActiveStep();
                 clearManualStepStatus(questStep);
                 clearDefinedPointWalkStatus(questStep);
+                clearLockedObject(questStep);
 
                 if (Rs2Dialogue.isInDialogue() && dialogueStartedStep == null)
                     dialogueStartedStep = questStep;
@@ -546,6 +561,7 @@ public class QuestScript extends Script {
         if (thread != null) {
             thread.interrupt();
         }
+        resetLockState();
     }
 
     boolean isIterationCancelled() {
@@ -560,6 +576,7 @@ public class QuestScript extends Script {
             Rs2Walker.clearWalkingRoute("quest-helper:plugin-stop");
         }
         ScriptHeartbeatRegistry.remove(getClass().getName());
+        resetLockState();
         multiNpcTarget.release();
         dialogueRelocation.reset();
         clearRelocationWaitStatus();
@@ -1978,6 +1995,7 @@ public class QuestScript extends Script {
 	public void shutdown() {
 		super.shutdown();
 		multiNpcTarget.release();
+		resetLockState();
 		reset();
 	}
 
@@ -2217,10 +2235,17 @@ public class QuestScript extends Script {
                 return false;
             }
             Rs2Walker.clearWalkingRoute("quest-helper:object-step-interact");
+            if (stopForPickLockLevel())
+                return false;
 
-            if (itemId == -1)
+            if (itemId == -1) {
                 object.click(chooseCorrectObjectOption(step, object));
-            else {
+                String lockStatus = pickLockStatus();
+                if (lockStatus != null)
+                    Microbot.status = lockStatus;
+            } else {
+                openedObjectId = -1;
+                pickingLock = false;
                 Rs2Inventory.use(itemId);
                 object.click("");
             }
@@ -2229,6 +2254,8 @@ public class QuestScript extends Script {
             sleep(100);
             sleepUntil(() -> !Rs2Player.isMoving() && !Rs2Player.isAnimating());
             objectsHandeled.add(object.getHash());
+            if (stopForPickLockLevel())
+                return false;
         } else if (object != null) {
             WorldPoint objectLocation = currentStepObjectLocation(step, object);
             if (objectLocation != null)
@@ -2316,25 +2343,135 @@ public class QuestScript extends Script {
         if (objComp == null)
             return "";
 
-        String[] actions;
-        if (objComp.getImpostorIds() != null) {
-            actions = objComp.getImpostor().getActions();
-        } else {
-            actions = objComp.getActions();
+        ObjectComposition comp = objComp.getImpostorIds() != null ? objComp.getImpostor() : objComp;
+        return chooseObjectAction(step, object.getId(), comp.getName(), step.getText(), comp.getActions());
+    }
+
+    String chooseObjectAction(QuestStep step, int objectId, String objectName, List<String> stepText, String[] actions) {
+        boolean knownLocked = objectId == lockedObjectId;
+        String action = chooseObjectAction(stepText, actions, knownLocked);
+        boolean opening = "Open".equalsIgnoreCase(action);
+        openedObjectId = opening ? objectId : -1;
+        openedObjectName = opening ? objectName : null;
+        openedObjectStep = opening ? step : null;
+        pickingLock = knownLocked && isPickLockAction(action);
+        return action;
+    }
+
+    String pickLockStatus() {
+        if (!pickingLock)
+            return null;
+        int failures = pickLockFailures;
+        return failures >= PICK_LOCK_FAILURE_LIMIT
+                ? PICK_LOCK_FAILED_PREFIX + lockedObjectName + " " + failures + " times, still trying"
+                : "Quest helper: " + lockedObjectName + PICK_LOCK_TRYING_SUFFIX;
+    }
+
+    static boolean isPickLockStatus(String status) {
+        return status != null && status.startsWith("Quest helper: ")
+                && (status.startsWith(PICK_LOCK_FAILED_PREFIX) || status.endsWith(PICK_LOCK_TRYING_SUFFIX));
+    }
+
+    void clearLockedObject(QuestStep activeStep) {
+        if (lockedObjectId != -1 && activeStep != lockedObjectStep)
+            forgetLockedObject();
+    }
+
+    private void resetLockState() {
+        openedObjectId = -1;
+        openedObjectName = null;
+        openedObjectStep = null;
+        forgetLockedObject();
+    }
+
+    private void forgetLockedObject() {
+        lockedObjectId = -1;
+        lockedObjectName = null;
+        lockedObjectStep = null;
+        pickingLock = false;
+        pickLockFailures = 0;
+        pickLockStopReason = null;
+        if (isPickLockStatus(Microbot.status))
+            Microbot.status = OPTION_CONTINUING_STATUS;
+    }
+
+    boolean stopForPickLockLevel() {
+        String reason = pickLockStopReason;
+        if (reason == null)
+            return false;
+        forgetLockedObject();
+        stopQuesterWithReason(reason, Level.WARN);
+        return true;
+    }
+
+    static String chooseObjectAction(List<String> stepText, String[] actions, boolean canPickLock) {
+        if (actions == null)
+            return "";
+
+        if (stepText != null) {
+            for (var action : actions) {
+                if (action == null || action.isBlank()) continue;
+                Pattern pattern = Pattern.compile(Arrays.stream(action.toLowerCase().trim().split("[\\s-]+"))
+                        .map(Pattern::quote)
+                        .collect(Collectors.joining("[\\s-]*")));
+                if (stepText.stream().anyMatch(x -> x != null && pattern.matcher(x.toLowerCase()).find()))
+                    return action;
+            }
         }
 
-        for (var action : actions) {
-            if (action != null && step.getText().stream().anyMatch(x -> x.toLowerCase().contains(action.toLowerCase())))
-                return action;
+        String fallback = Arrays.stream(actions).filter(x -> x != null && !x.isEmpty()).findFirst().orElse("");
+        if (canPickLock && "Open".equalsIgnoreCase(fallback)) {
+            return Arrays.stream(actions)
+                    .filter(QuestScript::isPickLockAction)
+                    .findFirst().orElse(fallback);
         }
+        return fallback;
+    }
 
-        // Fallback: first non-empty action (the object's default left-click).
-        for (var action : actions) {
-            if (action != null && !action.isEmpty())
-                return action;
+    static boolean isPickLockAction(String action) {
+        return action != null && action.replaceAll("[\\s-]", "").equalsIgnoreCase("picklock");
+    }
+
+    static boolean isLockedMessage(String message) {
+        return message != null && message.toLowerCase().contains(" locked") && !isNotLockedMessage(message);
+    }
+
+    static boolean isNotLockedMessage(String message) {
+        return message != null && NOT_LOCKED.matcher(message).find();
+    }
+
+    static boolean isPickLockFailedMessage(String message) {
+        return message != null && message.toLowerCase().contains("fail to pick the lock");
+    }
+
+    static boolean isThievingLevelMessage(String message) {
+        return message != null && message.toLowerCase().contains("you need a thieving level");
+    }
+
+    static boolean isPickLockSuccessMessage(String message) {
+        if (message == null)
+            return false;
+        String text = message.toLowerCase();
+        return text.contains("manage to pick the lock") || text.startsWith("you pick the lock");
+    }
+
+    public void onGameMessage(String message) {
+        if (isLockedMessage(message) && openedObjectId != -1) {
+            if (lockedObjectId != openedObjectId)
+                pickLockFailures = 0;
+            lockedObjectId = openedObjectId;
+            lockedObjectName = openedObjectName;
+            lockedObjectStep = openedObjectStep;
+        } else if (!pickingLock) {
+            return;
+        } else if (isThievingLevelMessage(message)) {
+            pickLockStopReason = "Quest helper: you need a higher Thieving level to pick the lock on " + lockedObjectName
+                    + ". Train Thieving or open it manually, then restart.";
+        } else if (isPickLockFailedMessage(message)) {
+            pickLockFailures++;
+        } else if (isPickLockSuccessMessage(message) || isNotLockedMessage(message)) {
+            forgetLockedObject();
         }
-
-        return "";
     }
 
     private String chooseCorrectNPCOption(QuestStep step, Rs2NpcModel npc) {

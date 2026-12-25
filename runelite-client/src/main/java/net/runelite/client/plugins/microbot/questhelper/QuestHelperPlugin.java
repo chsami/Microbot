@@ -82,7 +82,7 @@ import java.util.stream.Collectors;
 	name = "Quest Helper",
 	description = "Helps you with questing",
 	tags = { "quest", "helper", "overlay" },
-	version = "1.0.7"
+	version = "1.0.8"
 )
 @Slf4j
 public class QuestHelperPlugin extends Plugin
@@ -542,6 +542,10 @@ public class QuestHelperPlugin extends Plugin
 	{
 		if (chatMessage.getMessage().equals("The crate is full of bananas.")) {
 			fullCrate = true;
+		}
+		if (questScript != null && (chatMessage.getType() == ChatMessageType.GAMEMESSAGE || chatMessage.getType() == ChatMessageType.SPAM))
+		{
+			questScript.onGameMessage(chatMessage.getMessage());
 		}
 		if (config.showFan() && chatMessage.getType() == ChatMessageType.GAMEMESSAGE)
 		{
