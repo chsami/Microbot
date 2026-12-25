@@ -2,19 +2,40 @@ package net.runelite.client.plugins.microbot.questhelper;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.function.Supplier;
+import net.runelite.api.Client;
+import net.runelite.api.CollisionData;
+import net.runelite.api.CollisionDataFlag;
 import net.runelite.api.NPC;
+import net.runelite.api.Player;
+import net.runelite.api.Point;
+import net.runelite.api.Scene;
+import net.runelite.api.Tile;
+import net.runelite.api.WorldView;
+import net.runelite.api.coords.WorldArea;
 import net.runelite.api.coords.WorldPoint;
+import net.runelite.client.callback.ClientThread;
+import net.runelite.client.plugins.microbot.Microbot;
+import net.runelite.client.plugins.microbot.api.npc.models.Rs2NpcModel;
 import net.runelite.client.plugins.microbot.questhelper.questhelpers.QuestHelper;
 import net.runelite.client.plugins.microbot.questhelper.steps.DetailedQuestStep;
 import net.runelite.client.plugins.microbot.questhelper.steps.NpcStep;
 import net.runelite.client.plugins.microbot.questhelper.steps.ObjectStep;
+import net.runelite.client.plugins.microbot.util.combat.Rs2Combat;
+import net.runelite.client.plugins.microbot.util.player.Rs2Player;
+import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 import org.junit.Test;
+import org.mockito.MockedStatic;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 public class QuestScriptSafeSpotTest
 {
@@ -183,6 +204,118 @@ public class QuestScriptSafeSpotTest
 
 		assertNull(step.getDefinedPoint());
 		assertNull(QuestScript.stepWorldPoint(step));
+	}
+
+	@Test
+	public void largeNpcIsInSightWhenOnlyItsNearTileIsVisible()
+	{
+		WorldView worldView = openWorldView(6400, 6400);
+		worldView.getCollisionMaps()[0].getFlags()[20][20] = CollisionDataFlag.BLOCK_LINE_OF_SIGHT_FULL;
+		WorldPoint player = new WorldPoint(6424, 6420, 0);
+
+		assertTrue(QuestScript.isInAttackRange(new WorldArea(6419, 6420, 3, 3, 0), player, RANGED_RANGE, worldView));
+		assertFalse(QuestScript.isInAttackRange(new WorldArea(6419, 6420, 1, 1, 0), player, RANGED_RANGE, worldView));
+		assertFalse(QuestScript.isInAttackRange(new WorldArea(6419, 6420, 3, 3, 0), player, 2, worldView));
+		assertFalse(QuestScript.isInAttackRange(null, player, RANGED_RANGE, worldView));
+	}
+
+	@Test
+	public void attacksFromTheSafeSpotInsideAnInstance()
+	{
+		NpcStep killDemon = killBlackDemonStep();
+		WorldView worldView = openWorldView(6400, 6400);
+		Player player = mock(Player.class);
+		when(player.getWorldView()).thenReturn(worldView);
+		when(player.getWorldLocation()).thenReturn(new WorldPoint(6424, 6420, 0));
+		Client client = mock(Client.class);
+		when(client.getLocalPlayer()).thenReturn(player);
+		when(client.getTopLevelWorldView()).thenReturn(worldView);
+		ClientThread clientThread = mock(ClientThread.class);
+		when(clientThread.invoke(any(Supplier.class))).thenAnswer(x -> ((Supplier<?>) x.getArgument(0)).get());
+		Rs2NpcModel demon = mock(Rs2NpcModel.class);
+		when(demon.getWorldArea()).thenReturn(new WorldArea(6418, 6420, 3, 3, 0));
+		when(demon.click("Attack")).thenReturn(true);
+
+		try (MockedStatic<Microbot> microbot = mockStatic(Microbot.class);
+			 MockedStatic<Rs2Player> rs2Player = mockStatic(Rs2Player.class);
+			 MockedStatic<Rs2Combat> combat = mockStatic(Rs2Combat.class);
+			 MockedStatic<Rs2Walker> walker = mockStatic(Rs2Walker.class))
+		{
+			microbot.when(Microbot::getClient).thenReturn(client);
+			microbot.when(Microbot::getClientThread).thenReturn(clientThread);
+			rs2Player.when(Rs2Player::getWorldLocation).thenReturn(SAFE_SPOT);
+
+			assertTrue(new QuestScript().fightFromSafeSpot(killDemon, demon, BLACK_DEMON_NAME, SAFE_SPOT, RANGED_RANGE));
+		}
+
+		verify(demon).click("Attack");
+	}
+
+	@Test
+	public void unreachableSafeSpotIsUsedAgainOnceThePlayerStandsOnIt()
+	{
+		QuestScript script = new QuestScript();
+		NpcStep killDemon = killBlackDemonStep();
+		script.safeSpotUnreachableStep = killDemon;
+
+		assertFalse(script.canUseSafeSpot(killDemon, SAFE_SPOT, GLOUGH_TILE));
+		assertTrue(script.canUseSafeSpot(killDemon, SAFE_SPOT, SAFE_SPOT));
+		assertTrue(script.canUseSafeSpot(killDemon, SAFE_SPOT, GLOUGH_TILE));
+	}
+
+	@Test
+	public void stoppingTheScriptForgetsTheUnreachableSafeSpot()
+	{
+		QuestScript script = new QuestScript();
+		NpcStep killDemon = killBlackDemonStep();
+		script.safeSpotUnreachableStep = killDemon;
+		script.safeSpotProgress.walkStalled(killDemon, 10);
+		script.safeSpotProgress.walkStalled(killDemon, 10);
+		script.safeSpotProgress.walkStalled(killDemon, 10);
+
+		script.stopLoop();
+
+		assertTrue(script.canUseSafeSpot(killDemon, SAFE_SPOT, GLOUGH_TILE));
+		assertFalse(script.safeSpotProgress.walkStalled(killDemon, 10));
+	}
+
+	@Test
+	public void turningTheScriptOffForgetsTheUnreachableSafeSpot()
+	{
+		QuestScript script = new QuestScript();
+		NpcStep killDemon = killBlackDemonStep();
+		script.safeSpotUnreachableStep = killDemon;
+
+		script.cancelInFlightIteration();
+
+		assertTrue(script.canUseSafeSpot(killDemon, SAFE_SPOT, GLOUGH_TILE));
+	}
+
+	private static WorldView openWorldView(int baseX, int baseY)
+	{
+		Tile[][][] tiles = new Tile[1][104][104];
+		for (int x = 0; x < 104; x++)
+		{
+			for (int y = 0; y < 104; y++)
+			{
+				Point location = new Point(x, y);
+				tiles[0][x][y] = mock(Tile.class, invocation ->
+					invocation.getMethod().getName().equals("getSceneLocation") ? location : 0);
+			}
+		}
+		Scene scene = mock(Scene.class);
+		when(scene.getTiles()).thenReturn(tiles);
+		CollisionData collision = mock(CollisionData.class);
+		when(collision.getFlags()).thenReturn(new int[104][104]);
+		WorldView worldView = mock(WorldView.class);
+		when(worldView.isTopLevel()).thenReturn(true);
+		when(worldView.getBaseX()).thenReturn(baseX);
+		when(worldView.getBaseY()).thenReturn(baseY);
+		when(worldView.getSizeX()).thenReturn(104);
+		when(worldView.getSizeY()).thenReturn(104);
+		when(worldView.getScene()).thenReturn(scene);
+		when(worldView.getCollisionMaps()).thenReturn(new CollisionData[]{collision});
+		return worldView;
 	}
 
 	private static NpcStep killBlackDemonStep()

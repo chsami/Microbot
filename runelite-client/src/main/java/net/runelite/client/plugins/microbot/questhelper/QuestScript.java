@@ -46,6 +46,7 @@ import net.runelite.client.plugins.microbot.util.widget.Rs2Widget;
 import net.runelite.client.plugins.microbot.api.npc.models.Rs2NpcModel;
 import net.runelite.client.plugins.microbot.api.tileobject.Rs2TileObjectQueryable;
 import net.runelite.client.plugins.microbot.api.tileobject.models.Rs2TileObjectModel;
+import net.runelite.client.plugins.microbot.api.player.models.Rs2PlayerModel;
 import net.runelite.client.plugins.microbot.api.tileitem.models.Rs2TileItemModel;
 
 import java.awt.*;
@@ -162,9 +163,9 @@ public class QuestScript extends Script {
     static final String MANUAL_STEP_STATUS = "Quest helper: paused, this step is not automated. Do it yourself (see the step text in the Quest Helper panel) and I will continue.";
     static final String NPC_WAIT_STATUS = "Quest helper: waiting for the NPC for this step to appear. Move to where it spawns (see the step text in the Quest Helper panel) and I will continue.";
     private volatile Object manualStep;
-    private QuestStep meleeSafeSpotNoticeStep;
-    private QuestStep safeSpotUnreachableStep;
-    private final SafeSpotProgress safeSpotProgress = new SafeSpotProgress();
+    private volatile QuestStep meleeSafeSpotNoticeStep;
+    volatile QuestStep safeSpotUnreachableStep;
+    final SafeSpotProgress safeSpotProgress = new SafeSpotProgress();
     private volatile Object definedPointWalkStep;
     private static final int UNHANDLED_OPTION_CLOSE_WAIT_MS = 1_800;
     private volatile Object unhandledOptionStep;
@@ -547,6 +548,7 @@ public class QuestScript extends Script {
     }
 
     public void cancelInFlightIteration() {
+        resetSafeSpotState();
         Thread thread = iterationThread.get();
         if (thread != null) {
             thread.interrupt();
@@ -574,6 +576,7 @@ public class QuestScript extends Script {
         resetUnhandledOptionDismissals();
         clearBankUnreachable();
         entranaBankOpenFailures = 0;
+        resetSafeSpotState();
         reset();
     }
 
@@ -2048,7 +2051,7 @@ public class QuestScript extends Script {
             int attackRange = Rs2Combat.getAttackRange();
             WorldPoint playerLocation = Rs2Player.getWorldLocation();
             WorldPoint safeSpot = safeSpotToFightFrom(step, npcName, attackRange, playerLocation);
-            if (safeSpot != null && safeSpotUnreachableStep != step && safeSpotFightStarted(npc)) {
+            if (safeSpot != null && canUseSafeSpot(step, safeSpot, playerLocation) && safeSpotFightStarted(npc)) {
                 if (!safeSpotProgress.walkStalled(step, playerLocation.distanceTo2D(safeSpot))) {
                     return fightFromSafeSpot(step, npc, npcName, safeSpot, attackRange);
                 }
@@ -2160,13 +2163,35 @@ public class QuestScript extends Script {
     }
 
     private boolean usesSafeSpot(QuestStep step) {
-        if (!(step instanceof NpcStep) || ((NpcStep) step).getSafeSpots().isEmpty() || safeSpotUnreachableStep == step) {
+        if (!(step instanceof NpcStep) || ((NpcStep) step).getSafeSpots().isEmpty()) {
             return false;
         }
         Rs2NpcModel npc = ((NpcStep) step).getNpcs().stream().findFirst().map(Rs2NpcModel::new).orElse(null);
-        return npc != null
-                && safeSpotToFightFrom(step, npc.getName(), Rs2Combat.getAttackRange(), Rs2Player.getWorldLocation()) != null
-                && safeSpotFightStarted(npc);
+        if (npc == null) {
+            return false;
+        }
+        WorldPoint playerLocation = Rs2Player.getWorldLocation();
+        WorldPoint safeSpot = safeSpotToFightFrom(step, npc.getName(), Rs2Combat.getAttackRange(), playerLocation);
+        return safeSpot != null && canUseSafeSpot(step, safeSpot, playerLocation) && safeSpotFightStarted(npc);
+    }
+
+    boolean canUseSafeSpot(QuestStep step, WorldPoint safeSpot, WorldPoint playerLocation) {
+        if (safeSpotUnreachableStep == step && safeSpot.equals(playerLocation)) {
+            safeSpotUnreachableStep = null;
+        }
+        return safeSpotUnreachableStep != step;
+    }
+
+    private void resetSafeSpotState() {
+        safeSpotUnreachableStep = null;
+        meleeSafeSpotNoticeStep = null;
+        safeSpotProgress.track(null);
+    }
+
+    static boolean isInAttackRange(WorldArea npcArea, WorldPoint playerSceneLocation, int attackRange, WorldView worldView) {
+        return npcArea != null && playerSceneLocation != null && worldView != null
+                && npcArea.distanceTo2D(playerSceneLocation) <= attackRange
+                && npcArea.hasLineOfSightTo(worldView, playerSceneLocation);
     }
 
     private static boolean safeSpotFightStarted(Rs2NpcModel npc) {
@@ -2267,7 +2292,7 @@ public class QuestScript extends Script {
                 .orElse(null);
     }
 
-    private boolean fightFromSafeSpot(QuestStep step, Rs2NpcModel npc, String npcName, WorldPoint safeSpot, int attackRange) {
+    boolean fightFromSafeSpot(QuestStep step, Rs2NpcModel npc, String npcName, WorldPoint safeSpot, int attackRange) {
         WorldPoint playerLocation = Rs2Player.getWorldLocation();
         if (!safeSpot.equals(playerLocation)) {
             setStatusIfChanged(safeSpotWalkStatus(npcName));
@@ -2285,8 +2310,8 @@ public class QuestScript extends Script {
             setStatusIfChanged(safeSpotFightStatus(npcName));
             return true;
         }
-        WorldArea npcArea = npc.getWorldArea();
-        if (npcArea == null || npcArea.distanceTo2D(playerLocation) > attackRange || !npc.hasLineOfSight()) {
+        if (!isInAttackRange(npc.getWorldArea(), new Rs2PlayerModel().getWorldLocation(), attackRange,
+                Microbot.getClient().getTopLevelWorldView())) {
             boolean notComing = safeSpotProgress.notComing(step, System.currentTimeMillis());
             setStatusIfChanged(notComing ? safeSpotNotComingStatus(npcName) : safeSpotWaitStatus(npcName));
             return true;
