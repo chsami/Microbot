@@ -98,6 +98,7 @@ public class QuestScript extends Script {
     boolean unreachableTarget = false;
     int unreachableTargetCheckDist = 1;
     private static final int PICK_LOCK_FAILURE_LIMIT = 3;
+    private static final Pattern NOT_LOCKED = Pattern.compile("(?:\\bnot|n't) locked", Pattern.CASE_INSENSITIVE);
     private static final String PICK_LOCK_TRYING_SUFFIX = " is locked, trying Pick-lock";
     private static final String PICK_LOCK_FAILED_PREFIX = "Quest helper: failed to pick the lock on ";
     private volatile int openedObjectId = -1;
@@ -560,6 +561,7 @@ public class QuestScript extends Script {
         if (thread != null) {
             thread.interrupt();
         }
+        resetLockState();
     }
 
     boolean isIterationCancelled() {
@@ -574,6 +576,7 @@ public class QuestScript extends Script {
             Rs2Walker.clearWalkingRoute("quest-helper:plugin-stop");
         }
         ScriptHeartbeatRegistry.remove(getClass().getName());
+        resetLockState();
         multiNpcTarget.release();
         dialogueRelocation.reset();
         clearRelocationWaitStatus();
@@ -1992,12 +1995,7 @@ public class QuestScript extends Script {
 	public void shutdown() {
 		super.shutdown();
 		multiNpcTarget.release();
-		openedObjectId = -1;
-		lockedObjectId = -1;
-		lockedObjectStep = null;
-		pickingLock = false;
-		pickLockFailures = 0;
-		pickLockStopReason = null;
+		resetLockState();
 		reset();
 	}
 
@@ -2379,6 +2377,13 @@ public class QuestScript extends Script {
             forgetLockedObject();
     }
 
+    private void resetLockState() {
+        openedObjectId = -1;
+        openedObjectName = null;
+        openedObjectStep = null;
+        forgetLockedObject();
+    }
+
     private void forgetLockedObject() {
         lockedObjectId = -1;
         lockedObjectName = null;
@@ -2428,7 +2433,11 @@ public class QuestScript extends Script {
     }
 
     static boolean isLockedMessage(String message) {
-        return message != null && message.toLowerCase().contains(" locked");
+        return message != null && message.toLowerCase().contains(" locked") && !isNotLockedMessage(message);
+    }
+
+    static boolean isNotLockedMessage(String message) {
+        return message != null && NOT_LOCKED.matcher(message).find();
     }
 
     static boolean isPickLockFailedMessage(String message) {
@@ -2460,7 +2469,7 @@ public class QuestScript extends Script {
                     + ". Train Thieving or open it manually, then restart.";
         } else if (isPickLockFailedMessage(message)) {
             pickLockFailures++;
-        } else if (isPickLockSuccessMessage(message)) {
+        } else if (isPickLockSuccessMessage(message) || isNotLockedMessage(message)) {
             forgetLockedObject();
         }
     }

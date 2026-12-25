@@ -102,6 +102,8 @@ public class QuestScriptObjectActionTest
 		assertTrue(QuestScript.isLockedMessage("The door is locked."));
 		assertFalse(QuestScript.isLockedMessage("You pick the lock on the trapdoor."));
 		assertFalse(QuestScript.isLockedMessage("The trapdoor is unlocked."));
+		assertFalse(QuestScript.isLockedMessage("The door is not locked."));
+		assertFalse(QuestScript.isLockedMessage("This door isn't locked."));
 		assertFalse(QuestScript.isLockedMessage(null));
 	}
 
@@ -225,6 +227,45 @@ public class QuestScriptObjectActionTest
 
 		assertFalse(script.stopForPickLockLevel());
 		assertNull(script.pickLockStatus());
+	}
+
+	@Test
+	public void notLockedMessageGoesBackToOpen()
+	{
+		QuestScript script = lockedTrapdoor();
+		assertEquals("Pick-lock", choose(script, TRAPDOOR_ID));
+
+		script.onGameMessage("The trapdoor is not locked.");
+
+		assertNull(script.pickLockStatus());
+		assertEquals("Open", choose(script, TRAPDOOR_ID));
+	}
+
+	@Test
+	public void stoppingTheScriptForgetsTheLock()
+	{
+		QuestScript script = lockedTrapdoor();
+		choose(script, TRAPDOOR_ID);
+		script.onGameMessage("You need a Thieving level of 32 to pick this lock.");
+
+		script.stopLoop();
+
+		assertFalse(script.stopForPickLockLevel());
+		assertEquals("Open", choose(script, TRAPDOOR_ID));
+	}
+
+	@Test
+	public void turningTheScriptOffForgetsTheLock()
+	{
+		QuestScript script = lockedTrapdoor();
+		choose(script, TRAPDOOR_ID);
+		script.onGameMessage("You need a Thieving level of 32 to pick this lock.");
+
+		script.cancelInFlightIteration();
+		script.onGameMessage("This trapdoor seems totally locked.");
+
+		assertFalse(script.stopForPickLockLevel());
+		assertEquals("Open", choose(script, TRAPDOOR_ID));
 	}
 
 	private QuestScript lockedTrapdoor()
