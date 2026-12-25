@@ -543,7 +543,7 @@ public class QuestHelperPlugin extends Plugin
 		if (chatMessage.getMessage().equals("The crate is full of bananas.")) {
 			fullCrate = true;
 		}
-		if (questScript != null && chatMessage.getType() == ChatMessageType.GAMEMESSAGE)
+		if (questScript != null && (chatMessage.getType() == ChatMessageType.GAMEMESSAGE || chatMessage.getType() == ChatMessageType.SPAM))
 		{
 			questScript.onGameMessage(chatMessage.getMessage());
 		}
