@@ -96,6 +96,9 @@ public class DetailedQuestStep extends QuestStep
 	private final List<QuestTile> markedTiles = new ArrayList<>();
 
 	@Getter
+	private final List<WorldPoint> safeSpots = new ArrayList<>();
+
+	@Getter
 	protected final List<Requirement> requirements = new ArrayList<>();
 
 	@Getter
@@ -466,6 +469,7 @@ public class DetailedQuestStep extends QuestStep
 		for (WorldPoint worldPoint : worldPoints)
 		{
 			markedTiles.add(new QuestTile(worldPoint, SpriteID.SideIcons.COMBAT));
+			safeSpots.add(worldPoint);
 		}
 	}
 
