@@ -22,3 +22,4 @@ Settings UI (group 134) changes often — tab indices, `param0` values, and widg
 - `param0` indices shift whenever Jagex adds/removes settings — re-verify, don't cache.
 - Don't diagnose via log output; concurrent threads pollute it. Verify state via `varbit` and `widgets describe`.
 - When a setting flips from Toggle → dropdown (or vice versa), old action names stop working silently.
+- Right after a settings tab click, slider widgets (e.g. the side-panel audio sliders) can be null or have zero static children. Read them on the client thread inside a `sleepUntil` and check null and length before indexing `[0]`, as `turnOffMusic` does.
