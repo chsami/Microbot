@@ -6044,3 +6044,152 @@
 # Olaf's Quest - Brine Rat Cavern
 2748 3732 0	2696 10120 0	Dig;Mud;0		952=1			3534>59		Y	3	Brine Rat Cavern
 2690 10124 0	2729 3734 0	Exit;Cave;23158							Y	3	Brine Rat Cavern exit
+
+# Doors and obstacles closed on foot by the 2026-12-23 collision map (from Skretzo/shortest-path ede6ea3a)
+# Ardougne Sewers
+2655 9714 0	2656 9714 0	Pick-lock;Gate;11722	31 Thieving							1
+2656 9714 0	2655 9714 0	Open;Gate;11722								1
+2665 9664 0	2665 9663 0	Open;Door;10325				Ratcatchers				1
+2665 9663 0	2665 9664 0	Open;Door;10325				Ratcatchers				1
+# Chaos Druid Tower
+2565 3356 0	2564 3356 0	Pick-lock;Door;11723	46 Thieving							1
+2564 3356 0	2565 3356 0	Open;Door;11723								1
+# Lever and urn-riddle doors
+3406 9248 0	3405 9248 0	Open;Door;43961					13841>45			1
+3405 9248 0	3406 9248 0	Open;Door;43961					13841>45			1
+3390 9248 0	3389 9248 0	Open;Door;43962					13841>47			1
+3389 9248 0	3390 9248 0	Open;Door;43962					13841>47			1
+# Burgh de Rott
+3538 3262 0	3538 3260 0	Climb-over;Broken fence;18411					1990>39			6
+3538 3260 0	3538 3262 0	Climb-over;Broken fence;18411					1990>39			6
+3582 3264 0	3582 3262 0	Climb-over;Broken fence;18411					1990>39			6
+3582 3262 0	3582 3264 0	Climb-over;Broken fence;18411					1990>39			6
+# Zanaris
+2469 4438 0	2470 4438 0	Open;Magic door;12045		1601=1						1
+2470 4438 0	2469 4438 0	Open;Magic door;12045								1
+2469 4437 0	2470 4437 0	Open;Magic door;12047		1601=1						1
+2470 4437 0	2469 4437 0	Open;Magic door;12047								1
+2466 4434 0	2466 4433 0	Open;Magic door;12045		1601=1						1
+2466 4433 0	2466 4434 0	Open;Magic door;12045								1
+2465 4434 0	2465 4433 0	Open;Magic door;12047		1601=1						1
+2465 4433 0	2465 4434 0	Open;Magic door;12047								1
+# Shaman Caves
+2809 9332 0	2809 9331 0	Search;Ancient Gate;2913	50 Thieving	1523=1						1
+2810 9332 0	2810 9331 0	Search;Ancient Gate;2912	50 Thieving	1523=1						1
+2809 9331 0	2809 9332 0	Open;Ancient Gate;2913								1
+2810 9331 0	2810 9332 0	Open;Ancient Gate;2912								1
+# The Strength gate (2922/2923) below the boulders
+2809 9314 0	2809 9313 0	Open;Ancient Gate;2923	50 Strength							1
+2810 9314 0	2810 9313 0	Open;Ancient Gate;2922	50 Strength							1
+2809 9313 0	2809 9314 0	Open;Ancient Gate;2923								1
+2810 9313 0	2810 9314 0	Open;Ancient Gate;2922								1
+# Ardeaglais cathedral doors
+2541 2215 0	2542 2215 0	Open;Cathedral door;62368					15767=1			1
+2542 2215 0	2541 2215 0	Open;Cathedral door;62368					15767=1			1
+2541 2216 0	2542 2216 0	Open;Cathedral door;62369					15767=1			1
+2542 2216 0	2541 2216 0	Open;Cathedral door;62369					15767=1			1
+# Iceberg
+2761 3970 0	2763 3970 0	Pass-through;Prow;63631					16957=1			3
+2763 3970 0	2761 3970 0	Pass-through;Prow;63631					16957=1			3
+2770 3987 0	2770 3992 0	Cross;Prow;63860					16978=1			6
+2770 3992 0	2770 3987 0	Cross-bridge;Prow;63863					16978=1			6
+2767 4016 0	2767 4018 0	Climb-over;Dead Fremennik;63848					16952>46			3
+2767 4018 0	2767 4016 0	Climb-over;Dead Fremennik;63848					16952>46			3
+2808 4018 0	2808 4020 0	Crawl-under;Blockage;63849					16952>46			3
+2808 4020 0	2808 4018 0	Crawl-under;Blockage;63849					16952>46			3
+# Blacksmith (Jovkai key)
+2580 7812 0	2580 7811 0	Open;Jovkai door;61821		33780=1						1
+2580 7812 0	2580 7811 0	Open;Jovkai door;61821					15569=1			1
+2580 7811 0	2580 7812 0	Open;Jovkai door;61821		33780=1						1
+2580 7811 0	2580 7812 0	Open;Jovkai door;61821					15569=1			1
+# Pub front door (Myrmel key)
+2599 7826 0	2599 7825 0	Open;Myrmel door;61825		33783=1						1
+2599 7826 0	2599 7825 0	Open;Myrmel door;61825					15571=1			1
+2599 7825 0	2599 7826 0	Open;Myrmel door;61825		33783=1						1
+2599 7825 0	2599 7826 0	Open;Myrmel door;61825					15571=1			1
+# Bank front door (Myrmel key)
+2580 7835 0	2580 7836 0	Open;Myrmel door;61829		33783=1						1
+2580 7835 0	2580 7836 0	Open;Myrmel door;61829					15575=1			1
+2580 7836 0	2580 7835 0	Open;Myrmel door;61829		33783=1						1
+2580 7836 0	2580 7835 0	Open;Myrmel door;61829					15575=1			1
+# Fancy house 1 front door (Shadum key)
+2614 7814 0	2613 7814 0	Open;Shadum door;61832		33784=1						1
+2614 7814 0	2613 7814 0	Open;Shadum door;61832					15578=1			1
+2613 7814 0	2614 7814 0	Open;Shadum door;61832		33784=1						1
+2613 7814 0	2614 7814 0	Open;Shadum door;61832					15578=1			1
+# Vitur manor (Vitur key)
+2612 7853 0	2611 7853 0	Open;Vitur door;61834		33785=1						1
+2612 7853 0	2611 7853 0	Open;Vitur door;61834					15580=1			1
+2611 7853 0	2612 7853 0	Open;Vitur door;61834		33785=1						1
+2611 7853 0	2612 7853 0	Open;Vitur door;61834					15580=1			1
+2612 7852 0	2611 7852 0	Open;Vitur door;61835		33785=1						1
+2612 7852 0	2611 7852 0	Open;Vitur door;61835					15580=1			1
+2611 7852 0	2612 7852 0	Open;Vitur door;61835		33785=1						1
+2611 7852 0	2612 7852 0	Open;Vitur door;61835					15580=1			1
+# Food shop front door (Vitur key)
+2598 7843 0	2598 7842 0	Open;Vitur door;61838		33785=1						1
+2598 7843 0	2598 7842 0	Open;Vitur door;61838					15583=1			1
+2598 7842 0	2598 7843 0	Open;Vitur door;61838		33785=1						1
+2598 7842 0	2598 7843 0	Open;Vitur door;61838					15583=1			1
+# Clothes shop chained door (bolt cutters)
+2590 7818 0	2590 7819 0	Open;Chained door;61840		33787=1						1
+2590 7818 0	2590 7819 0	Open;Door;61840					15586=1			1
+2590 7819 0	2590 7818 0	Open;Chained door;61840		33787=1						1
+2590 7819 0	2590 7818 0	Open;Door;61840					15586=1			1
+# Fancy house 3 front door (crank wheel)
+2587 7857 0	2587 7856 0	Open;Door;61844					15588=1			1
+2587 7856 0	2587 7857 0	Open;Door;61844					15588=1			1
+# Bank interior gate (crank wheel)
+2580 7832 0	2580 7831 0	Open;Gate;61854					15576=1			1
+2580 7831 0	2580 7832 0	Open;Gate;61854					15576=1			1
+# Basic house 1
+2593 7806 0	2593 7807 0	Open;Jovkai door;61822					15570=1			1
+2593 7806 0	2593 7807 0	Open;Jovkai door;61822				The Blood Moon Rises				1
+2593 7807 0	2593 7806 0	Open;Jovkai door;61822					15570=1			1
+2593 7807 0	2593 7806 0	Open;Jovkai door;61822				The Blood Moon Rises				1
+# Pub back door
+2594 7834 0	2594 7835 0	Open;Door;61826					15572=1			1
+2594 7835 0	2594 7834 0	Open;Door;61826					15572=1			1
+# Myrmel manor front door
+2615 7838 0	2614 7838 0	Open;Myrmel door;61827					15573=1			1
+2615 7838 0	2614 7838 0	Open;Myrmel door;61827				The Blood Moon Rises				1
+2614 7838 0	2615 7838 0	Open;Myrmel door;61827					15573=1			1
+2614 7838 0	2615 7838 0	Open;Myrmel door;61827				The Blood Moon Rises				1
+# Myrmel manor back door
+2630 7841 0	2630 7842 0	Open;Door;61828					15574=1			1
+2630 7842 0	2630 7841 0	Open;Door;61828					15574=1			1
+# Shadum manor
+2602 7858 0	2602 7857 0	Open;Shadum door;61830					15577=1			1
+2602 7858 0	2602 7857 0	Open;Shadum door;61830				The Blood Moon Rises				1
+2602 7857 0	2602 7858 0	Open;Shadum door;61830					15577=1			1
+2602 7857 0	2602 7858 0	Open;Shadum door;61830				The Blood Moon Rises				1
+2603 7858 0	2603 7857 0	Open;Shadum door;61831					15577=1			1
+2603 7858 0	2603 7857 0	Open;Shadum door;61831				The Blood Moon Rises				1
+2603 7857 0	2603 7858 0	Open;Shadum door;61831					15577=1			1
+2603 7857 0	2603 7858 0	Open;Shadum door;61831				The Blood Moon Rises				1
+# Fancy house 1 back door
+2619 7816 0	2619 7817 0	Open;Door;61833					15579=1			1
+2619 7817 0	2619 7816 0	Open;Door;61833					15579=1			1
+# Fancy house 2 front door
+2603 7817 0	2604 7817 0	Open;Vitur door;61836					15581=1			1
+2603 7817 0	2604 7817 0	Open;Vitur door;61836				The Blood Moon Rises				1
+2604 7817 0	2603 7817 0	Open;Vitur door;61836					15581=1			1
+2604 7817 0	2603 7817 0	Open;Vitur door;61836				The Blood Moon Rises				1
+# Fancy house 2 back door
+2601 7815 0	2601 7814 0	Open;Door;61837					15582=1			1
+2601 7814 0	2601 7815 0	Open;Door;61837					15582=1			1
+# Food shop back door
+2600 7847 0	2601 7847 0	Open;Door;61839					15584=1			1
+2601 7847 0	2600 7847 0	Open;Door;61839					15584=1			1
+# Clothes shop back door
+2591 7812 0	2591 7811 0	Open;Door;61843					15587=1			1
+2591 7811 0	2591 7812 0	Open;Door;61843					15587=1			1
+# Fancy house 3 back door
+2585 7860 0	2584 7860 0	Open;Door;61845					15589=1			1
+2584 7860 0	2585 7860 0	Open;Door;61845					15589=1			1
+# Chapel back door 1
+2589 7850 0	2589 7851 0	Open;Door;61846					15590=1			1
+2589 7851 0	2589 7850 0	Open;Door;61846					15590=1			1
+# Chapel back door 2
+2581 7842 0	2581 7841 0	Open;Door;61847					15591=1			1
+2581 7841 0	2581 7842 0	Open;Door;61847					15591=1			1

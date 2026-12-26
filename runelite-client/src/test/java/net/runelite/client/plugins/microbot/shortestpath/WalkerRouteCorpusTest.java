@@ -1175,4 +1175,32 @@ public class WalkerRouteCorpusTest {
         assertTrue("a Heroes' Quest finisher must enter through the guild entrance door",
                 selectsTransport(pathfinder, WalkerRouteCorpusTest::isHeroesGuildEntrance));
     }
+
+    // ---- Doors the collision map keeps shut -------------------------------------------------------
+
+    /**
+     * The 2026-12-23 map closed doors that need a skill, quest or key, so each one only opens through
+     * its transport row. Importing a map without those rows would cut off the rooms behind them.
+     */
+    @Test
+    public void doorsClosedByTheCollisionMapAreCrossedByTheirTransport() {
+        assertCrossesOnlyByTransport("Ardougne Sewers gate",
+                new WorldPoint(2655, 9714, 0), new WorldPoint(2656, 9714, 0), 11722);
+        assertCrossesOnlyByTransport("Chaos Druid Tower door",
+                new WorldPoint(2565, 3356, 0), new WorldPoint(2564, 3356, 0), 11723);
+        assertCrossesOnlyByTransport("Zanaris magic door",
+                new WorldPoint(2466, 4434, 0), new WorldPoint(2466, 4433, 0), 12045);
+        assertCrossesOnlyByTransport("Burgh de Rott broken fence",
+                new WorldPoint(3538, 3260, 0), new WorldPoint(3538, 3262, 0), 18411);
+    }
+
+    private static void assertCrossesOnlyByTransport(String name, WorldPoint from, WorldPoint to, int objectId) {
+        for (WorldPoint start : new WorldPoint[]{from, to}) {
+            WorldPoint end = start.equals(from) ? to : from;
+            Pathfinder open = runPathfinder(configWith(t -> t.getObjectId() == objectId), start, end);
+            assertTrue(name + " must be crossable from " + start, arrives(open.getPath(), end, 0));
+            assertTrue(name + " must be crossed by its transport from " + start,
+                    selectsTransport(open, t -> t.getObjectId() == objectId));
+        }
+    }
 }
