@@ -9,6 +9,22 @@ the Agent Server has no `walker shadow` endpoint. Read those mentions as history
 
 ---
 
+## Collision map 2026-12-23 → upstream `ede6ea3a`
+
+- Imported upstream's `collision-map.zip` as of `7c7e410c` (2,726 → 2,751 regions). Only the map and the rows
+  below moved; the vendored planner pin and the rest of the transport data are still at `ff8e961b32`.
+- Upstream's zip now has four bits per tile (it adds wall flags) and `sea/` and `sailing/` entries. Both
+  planners here read two bits per tile and region entries only, so never copy the zip in directly. Run
+  `scripts/import-collision-map.py <upstream collision-map.zip>`, which converts it.
+- Upstream closed doors that need a key, skill or quest and models them as transports. The 134 rows that cross
+  a newly closed edge were added to `transports.tsv` and `agility_shortcuts.tsv`. Upstream marks the Iceberg
+  and Edgeville Dungeon pipe landings as estimates.
+- Not imported: the two Elder Guard rows into King Awowogei's palace on Ape Atoll. They are NPC dialogue,
+  not an object click, and need a live check first. Until then the walker stops outside the palace.
+- When updating the map again, look for newly closed edges and bring their upstream rows along.
+
+---
+
 ## Re-baseline 2026-08-05 → upstream `ff8e961b32`
 
 Upstream moved by two collision-map commits since the 2026-07-20 review. The exact reviewed commit and
