@@ -30,7 +30,6 @@ import net.runelite.client.plugins.microbot.questhelper.requirements.item.ItemRe
 import net.runelite.client.plugins.microbot.questhelper.requirements.item.ItemRequirements;
 import net.runelite.client.plugins.microbot.questhelper.requirements.item.KeyringRequirement;
 import net.runelite.client.plugins.microbot.questhelper.requirements.util.LogicType;
-import net.runelite.api.Client;
 import net.runelite.api.gameval.ItemID;
 
 import javax.inject.Inject;
@@ -47,30 +46,11 @@ public class QuestHelperBankTagService
 	@Inject
 	private QuestHelperPlugin plugin;
 
-	@Inject
-	private Client client;
-
-	ArrayList<Integer> taggedItems;
-
 	ArrayList<Integer> taggedItemsForBank;
-
-	int lastTickUpdated = 0;
 
 	private final String RECOMMENDED_TAB_NAME = "Recommended items";
 
 	public ArrayList<Integer> itemsToTag()
-	{
-		if (client.getTickCount() <= lastTickUpdated)
-		{
-			return taggedItems;
-		}
-
-		lastTickUpdated = client.getTickCount();
-
-		return getItemsFromTabs();
-	}
-
-	private ArrayList<Integer> getItemsFromTabs()
 	{
 		ArrayList<BankTabItems> sortedItems = getPluginBankTagItemsForSections(true);
 

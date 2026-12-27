@@ -55,6 +55,7 @@ import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.PluginPanel;
 import net.runelite.client.util.ImageUtil;
 import net.runelite.client.plugins.microbot.questhelper.QuestHelperPlugin;
+import net.runelite.client.plugins.microbot.questhelper.QuestScript;
 import net.runelite.client.plugins.microbot.questhelper.questhelpers.QuestHelper;
 import net.runelite.client.plugins.microbot.questhelper.steps.QuestStep;
 import net.runelite.client.plugins.microbot.questhelper.steps.DetailedQuestStep;
@@ -836,11 +837,7 @@ public class ShortestPathPanel extends PluginPanel
 				activeStep = ((ConditionalStep) currentStep).getActiveStep();
 			}
 
-			// Extract WorldPoint from DetailedQuestStep
-			if (activeStep instanceof DetailedQuestStep)
-			{
-				return ((DetailedQuestStep) activeStep).getDefinedPoint().getWorldPoint();
-			}
+			return QuestScript.stepWorldPoint(activeStep);
 		}
 		catch (Exception e)
 		{

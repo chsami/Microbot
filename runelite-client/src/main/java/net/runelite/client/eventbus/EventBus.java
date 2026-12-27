@@ -222,7 +222,7 @@ public class EventBus
 			{
 				subscriber.invoke(event);
 			}
-			catch (Exception e)
+			catch (Exception | LinkageError e)
 			{
 				exceptionHandler.accept(e);
 			}
