@@ -27,6 +27,7 @@
 package net.runelite.client.plugins.microbot.questhelper.bank.banktab;
 
 import net.runelite.client.plugins.microbot.questhelper.QuestHelperPlugin;
+import net.runelite.client.plugins.microbot.questhelper.questhelpers.QuestHelper;
 import lombok.Getter;
 import lombok.Setter;
 import net.runelite.api.*;
@@ -42,10 +43,13 @@ import net.runelite.client.callback.ClientThread;
 import net.runelite.client.ui.JagexColors;
 
 import javax.inject.Inject;
+import java.util.Collections;
+import java.util.List;
 
 public class QuestGrandExchangeInterface
 {
 	private static final String VIEW_TAB = "View missing items ";
+	private static final String QUEST_SEARCH_INPUT = "quest-helper";
 
 	@Setter
 	@Getter
@@ -66,6 +70,10 @@ public class QuestGrandExchangeInterface
 	private final Client client;
 	private final QuestHelperPlugin questHelper;
 	private final ClientThread clientThread;
+
+	private List<Integer> itemsToTag = Collections.emptyList();
+	private QuestHelper itemsToTagQuest;
+	private int itemsToTagTick = -1;
 
 	@Inject
 	public QuestGrandExchangeInterface(Client client, QuestHelperPlugin questHelper, ClientThread clientThread)
@@ -197,7 +205,7 @@ public class QuestGrandExchangeInterface
 		questBackgroundWidget.revalidate();
 		grandExchangeTitle.setHidden(false);
 		active = true;
-		client.setVarcStrValue(VarClientID.MESLAYERINPUT, "quest-helper");
+		client.setVarcStrValue(VarClientID.MESLAYERINPUT, QUEST_SEARCH_INPUT);
 		client.setVarcIntValue(VarClientID.MESLAYERMODE, 14);
 
 		clientThread.invokeLater(() -> updateSearchInterface(true));
@@ -207,7 +215,7 @@ public class QuestGrandExchangeInterface
 	public void onceOffActivateTab(Widget parent)
 	{
 		createTitleStepNeededItem(parent);
-		client.setVarcStrValue(VarClientID.MESLAYERINPUT, "quest-helper");
+		client.setVarcStrValue(VarClientID.MESLAYERINPUT, QUEST_SEARCH_INPUT);
 		client.setVarcIntValue(VarClientID.MESLAYERMODE, 14);
 
 		clientThread.invokeLater(() -> updateSearchInterface(true));
@@ -227,8 +235,56 @@ public class QuestGrandExchangeInterface
 			return;
 		}
 
+		updateItemsToTag();
 		client.runScript(scriptArgs);
 		geSearchBox.setHidden(hideSearchBox);
+	}
+
+	public List<Integer> getItemsToTag()
+	{
+		if (isItemsToTagStale())
+		{
+			clientThread.invokeLater(this::refreshStaleSearch);
+		}
+
+		return itemsToTagQuest == questHelper.getSelectedQuest() ? itemsToTag : Collections.emptyList();
+	}
+
+	private boolean isItemsToTagStale()
+	{
+		return itemsToTagQuest != questHelper.getSelectedQuest() || itemsToTagTick != client.getTickCount();
+	}
+
+	private boolean isQuestSearch()
+	{
+		return questHelper.getSelectedQuest() != null
+			&& QUEST_SEARCH_INPUT.equals(client.getVarcStrValue(VarClientID.MESLAYERINPUT));
+	}
+
+	private void updateItemsToTag()
+	{
+		if (!isQuestSearch() || !isItemsToTagStale() || notAtGE())
+		{
+			return;
+		}
+
+		itemsToTag = questHelper.itemsToTag();
+		itemsToTagQuest = questHelper.getSelectedQuest();
+		itemsToTagTick = client.getTickCount();
+	}
+
+	private void refreshStaleSearch()
+	{
+		if (isHidden() || !isQuestSearch() || !isItemsToTagStale())
+		{
+			return;
+		}
+
+		Widget geSearchBox = client.getWidget(InterfaceID.Chatbox.MES_TEXT2);
+		if (geSearchBox != null)
+		{
+			updateSearchInterface(geSearchBox.isHidden());
+		}
 	}
 
 	private Widget createGraphic(Widget container, String name, int spriteId, int width, int height, int x, int y)

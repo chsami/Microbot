@@ -38,6 +38,7 @@ import java.net.http.HttpResponse;
 import java.util.List;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.IntSupplier;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -170,6 +171,14 @@ public class Rs2GrandExchange {
      * @return {@code true} if the offer was successfully processed, otherwise {@code false}
      */
     public static boolean processOffer(GrandExchangeRequest request) {
+        return processOffer(request, new AtomicBoolean());
+    }
+
+    /**
+     * {@link #processOffer(GrandExchangeRequest)}, recording in {@code confirmClicked} whether the
+     * confirm button was clicked, so a strict caller can tell "no offer placed" from "outcome unknown".
+     */
+    static boolean processOffer(GrandExchangeRequest request, AtomicBoolean confirmClicked) {
         if (!isValidRequest(request) || !useGrandExchange()) {
             return false;
         }
@@ -236,6 +245,11 @@ public class Rs2GrandExchange {
                     //failed to set quantity
                     return false;
                 }
+                if (request.isVerifySetup() && !VerifiedGrandExchange.setupMatches(request)) {
+                    closeExchange();
+                    return false;
+                }
+                confirmClicked.set(true);
                 if (!confirm()) break;
                 success = sleepUntil(() -> !isOfferSetupOpen());
                 break;
@@ -245,7 +259,9 @@ public class Rs2GrandExchange {
                 if (getAvailableSlots().length == 0) break;
                 if (request.getQuantity() <= 0) break;
 
-                if (!Rs2Inventory.interact(request.getItemName(), "Offer", request.isExact())) break;
+                if (request.getInventoryItemId() > 0) {
+                    if (!Rs2Inventory.interact(request.getInventoryItemId(), "Offer")) break;
+                } else if (!Rs2Inventory.interact(request.getItemName(), "Offer", request.isExact())) break;
 
                 sleepUntil(GrandExchangeWidget::isOfferTextVisible);
 
@@ -262,6 +278,11 @@ public class Rs2GrandExchange {
                     }
                 }
 
+                if (request.isVerifySetup() && !VerifiedGrandExchange.setupMatches(request)) {
+                    closeExchange();
+                    return false;
+                }
+                confirmClicked.set(true);
                 if (!confirm()) break;
                 success = sleepUntil(() -> !isOfferSetupOpen());
                 break;

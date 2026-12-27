@@ -33,4 +33,9 @@ public class Rs2NpcNullNpcTest {
     public void interactReturnsFalseForNullNpc() {
         assertFalse(Rs2Npc.interact((NPC) null));
     }
+
+    @Test
+    public void attackReturnsFalseForNullNpc() {
+        assertFalse(Rs2Npc.attack((NPC) null));
+    }
 }
