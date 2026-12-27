@@ -147,26 +147,26 @@ public class Rs2Antiban {
 
 
     public static void setActivity(@NotNull Activity activity) {
+        ActivityIntensity intensity = activity.getActivityIntensity();
         Rs2Antiban.activity = activity;
         Rs2Antiban.category = activity.getCategory();
-        Rs2Antiban.activityIntensity = activity.getActivityIntensity();
+        Rs2Antiban.activityIntensity = intensity;
 
+        PlayStyle style = playStyle;
         if (Rs2AntibanSettings.simulateAttentionSpan) {
-            Rs2Antiban.playStyle = PlayStyle.EXTREME_AGGRESSIVE;
+            style = PlayStyle.EXTREME_AGGRESSIVE;
             //Rs2Antiban.playStyle = activityIntensity.getPlayStyle();
-        } else {
-            if (Rs2Antiban.playStyle == null)
-                Rs2Antiban.playStyle = activityIntensity.getPlayStyle();
+        } else if (style == null) {
+            style = intensity.getPlayStyle();
         }
 
         if (Rs2AntibanSettings.randomIntervals) {
-            Rs2Antiban.playStyle = PlayStyle.RANDOM;
+            style = PlayStyle.RANDOM;
         }
-        playStyle.frequency = activityIntensity.getFrequency();
-        playStyle.amplitude = activityIntensity.getAmplitude();
-        Rs2Antiban.playStyle.resetPlayStyle();
-
-
+        Rs2Antiban.playStyle = style;
+        style.frequency = intensity.getFrequency();
+        style.amplitude = intensity.getAmplitude();
+        style.resetPlayStyle();
     }
 
     public static void setActivityIntensity(ActivityIntensity activityIntensity) {
@@ -510,26 +510,30 @@ public class Rs2Antiban {
      */
 
     public static void renderAntibanOverlayComponents(PanelComponent panelComponent) {
-        if (playStyle == null) return;
+        final PlayStyle currentPlayStyle = playStyle;
+        if (currentPlayStyle == null) return;
+        final Activity currentActivity = activity;
+        final Category currentCategory = category;
+        final ActivityIntensity currentIntensity = activityIntensity;
         final ProgressBarComponent progressBarComponent = new ProgressBarComponent();
         progressBarComponent.setBackgroundColor(Color.DARK_GRAY);
         progressBarComponent.setForegroundColor(ColorUtil.fromHex("#cc8400"));
         progressBarComponent.setMaximum(0);
-        progressBarComponent.setMaximum(playStyle.getSecondaryTickInterval());
+        progressBarComponent.setMaximum(currentPlayStyle.getSecondaryTickInterval());
         progressBarComponent.setValue(TIMEOUT);
         progressBarComponent.setLabelDisplayMode(ProgressBarComponent.LabelDisplayMode.TEXT_ONLY);
         progressBarComponent.setLeftLabel("0");
-        progressBarComponent.setRightLabel(String.valueOf(playStyle.getSecondaryTickInterval()));
+        progressBarComponent.setRightLabel(String.valueOf(currentPlayStyle.getSecondaryTickInterval()));
         progressBarComponent.setCenterLabel(String.valueOf(TIMEOUT));
 
         panelComponent.getChildren().add(TitleComponent.builder().text("\uD83E\uDD86 Humanizer \uD83E\uDD86")
                 .color(Color.ORANGE).build());
         panelComponent.getChildren().add(LineComponent.builder().build());
         panelComponent.getChildren().add(SplitComponent.builder()
-                .first(LineComponent.builder().left("Activity: " + (activity != null ? activity.getMethod() : "null")).right(Rs2AntibanSettings.devDebug ? "Dynamic: " + (Rs2AntibanSettings.dynamicActivity ? "✔" : "❌") : "").build())
-                .second(LineComponent.builder().left("Category: " + (category != null ? category.getName() : "null")).build()).build());
+                .first(LineComponent.builder().left("Activity: " + (currentActivity != null ? currentActivity.getMethod() : "null")).right(Rs2AntibanSettings.devDebug ? "Dynamic: " + (Rs2AntibanSettings.dynamicActivity ? "✔" : "❌") : "").build())
+                .second(LineComponent.builder().left("Category: " + (currentCategory != null ? currentCategory.getName() : "null")).build()).build());
         panelComponent.getChildren().add(LineComponent.builder().build());
-        panelComponent.getChildren().add(LineComponent.builder().left("Activity Intensity: " + activityIntensity.getName()).right(Rs2AntibanSettings.devDebug ? "Dynamic: " + (Rs2AntibanSettings.dynamicIntensity ? "✔" : "❌") : "").build());
+        panelComponent.getChildren().add(LineComponent.builder().left("Activity Intensity: " + (currentIntensity != null ? currentIntensity.getName() : "null")).right(Rs2AntibanSettings.devDebug ? "Dynamic: " + (Rs2AntibanSettings.dynamicIntensity ? "✔" : "❌") : "").build());
         if (Rs2AntibanSettings.devDebug) {
             panelComponent.getChildren().add(LineComponent.builder().left("isActionCooldownActive: " + (Rs2AntibanSettings.actionCooldownActive ? "✔" : "❌")).build());
             panelComponent.getChildren().add(LineComponent.builder().left("isEnabled: " + (Rs2AntibanSettings.antibanEnabled ? "✔" : "❌")).build());
@@ -544,21 +548,19 @@ public class Rs2Antiban {
             panelComponent.getChildren().add(LineComponent.builder().left("aimClicksFromCursor: " + (Rs2AntibanSettings.naturalMouse ? "✔" : "❌")).build());
             panelComponent.getChildren().add(LineComponent.builder().left("useContextualVariability: " + (Rs2AntibanSettings.contextualVariability ? "✔" : "❌")).build());
         }
-        if (playStyle != null) {
-            panelComponent.getChildren().add(LineComponent.builder().left("Play Style: " + playStyle.getName()).build());
-            if (Rs2AntibanSettings.simulateAttentionSpan) {
-                panelComponent.getChildren().add(LineComponent.builder().left("Play style change in: " + playStyle.getTimeLeftUntilNextSwitch()).build());
-            }
-            panelComponent.getChildren().add(LineComponent.builder().build());
-            if (isCategoryBusy()) {
-                panelComponent.getChildren().add(LineComponent.builder().left("We are busy").build());
-            } else {
-                panelComponent.getChildren().add(LineComponent.builder().left("Not busy anymore, breaking").build());
-            }
-            panelComponent.getChildren().add(LineComponent.builder().build());
-            panelComponent.getChildren().add(TitleComponent.builder().text("Action cooldown(Tick)").color(Color.WHITE).build());
-            panelComponent.getChildren().add(progressBarComponent);
+        panelComponent.getChildren().add(LineComponent.builder().left("Play Style: " + currentPlayStyle.getName()).build());
+        if (Rs2AntibanSettings.simulateAttentionSpan) {
+            panelComponent.getChildren().add(LineComponent.builder().left("Play style change in: " + currentPlayStyle.getTimeLeftUntilNextSwitch()).build());
         }
+        panelComponent.getChildren().add(LineComponent.builder().build());
+        if (currentCategory != null && currentCategory.isBusy()) {
+            panelComponent.getChildren().add(LineComponent.builder().left("We are busy").build());
+        } else {
+            panelComponent.getChildren().add(LineComponent.builder().left("Not busy anymore, breaking").build());
+        }
+        panelComponent.getChildren().add(LineComponent.builder().build());
+        panelComponent.getChildren().add(TitleComponent.builder().text("Action cooldown(Tick)").color(Color.WHITE).build());
+        panelComponent.getChildren().add(progressBarComponent);
 
     }
 

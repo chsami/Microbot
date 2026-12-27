@@ -696,7 +696,10 @@ public class WorldHopperPlugin extends Plugin
 		rsWorld.setAddress(world.getAddress());
 		rsWorld.setId(world.getId());
 		rsWorld.setPlayerCount(world.getPlayers());
-		rsWorld.setLocation(world.getRegion().getId());
+		if (world.getRegion() != null)
+		{
+			rsWorld.setLocation(world.getRegion().getId());
+		}
 		rsWorld.setTypes(WorldUtil.toWorldTypes(world.getTypes()));
 
 		if (client.getGameState() == GameState.LOGIN_SCREEN)

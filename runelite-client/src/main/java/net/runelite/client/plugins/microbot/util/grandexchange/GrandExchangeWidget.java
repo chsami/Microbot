@@ -327,7 +327,7 @@ public class GrandExchangeWidget
 		{
 			for (Widget child : parent.getChildren())
 			{
-				if (child.getActions() == null)
+				if (child == null || child.getActions() == null)
 				{
 					continue;
 				}

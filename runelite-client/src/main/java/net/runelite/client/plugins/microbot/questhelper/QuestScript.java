@@ -46,11 +46,13 @@ import net.runelite.client.plugins.microbot.util.widget.Rs2Widget;
 import net.runelite.client.plugins.microbot.api.npc.models.Rs2NpcModel;
 import net.runelite.client.plugins.microbot.api.tileobject.Rs2TileObjectQueryable;
 import net.runelite.client.plugins.microbot.api.tileobject.models.Rs2TileObjectModel;
+import net.runelite.client.plugins.microbot.api.player.models.Rs2PlayerModel;
 import net.runelite.client.plugins.microbot.api.tileitem.models.Rs2TileItemModel;
 
 import java.awt.*;
 import java.awt.event.KeyEvent;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
@@ -81,6 +83,7 @@ public class QuestScript extends Script {
     static final String DEFINED_POINT_WALK_STATUS_PREFIX = "Quest helper: walking to the step location to use ";
     static final String DEFINED_POINT_UNREACHABLE_STATUS_PREFIX = "Quest helper: can't find a route to where ";
     private static final Pattern KILL_WORD = Pattern.compile("\\bkill(?:s|ing|ed)?\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern FIGHT_WORD = Pattern.compile("\\b(?:fight|defeat)\\b", Pattern.CASE_INSENSITIVE);
     private static final Map<Integer, Long> lastMissingRequirementNotice = new HashMap<>();
 
     public static List<ItemRequirement> itemRequirements = new ArrayList<>();
@@ -96,6 +99,19 @@ public class QuestScript extends Script {
 
     boolean unreachableTarget = false;
     int unreachableTargetCheckDist = 1;
+    private static final int PICK_LOCK_FAILURE_LIMIT = 3;
+    private static final Pattern NOT_LOCKED = Pattern.compile("(?:\\bnot|n't) locked", Pattern.CASE_INSENSITIVE);
+    private static final String PICK_LOCK_TRYING_SUFFIX = " is locked, trying Pick-lock";
+    private static final String PICK_LOCK_FAILED_PREFIX = "Quest helper: failed to pick the lock on ";
+    private volatile int openedObjectId = -1;
+    private volatile String openedObjectName;
+    private volatile QuestStep openedObjectStep;
+    private volatile int lockedObjectId = -1;
+    private volatile String lockedObjectName;
+    private volatile QuestStep lockedObjectStep;
+    private volatile boolean pickingLock;
+    private volatile int pickLockFailures = 0;
+    private volatile String pickLockStopReason;
 
     private QuestHelperConfig config;
     private QuestHelperPlugin mQuestPlugin;
@@ -106,6 +122,7 @@ public class QuestScript extends Script {
     private final Set<Integer> everHeldItemRequirementIds = new HashSet<>();
 
     private static final int GROUND_PICKUP_RADIUS = 8;
+    private static final int SAFE_SPOT_CANVAS_WALK_DISTANCE = 12;
     private static final Pattern USE_ON = Pattern.compile("\\buse\\b.*?\\bon\\b", Pattern.CASE_INSENSITIVE);
     private static final int BANK_UNREACHABLE_LIMIT = 3;
     static final long BANK_UNREACHABLE_MIN_SPAN_MS = 15_000;
@@ -160,6 +177,9 @@ public class QuestScript extends Script {
     static final String MANUAL_STEP_STATUS = "Quest helper: paused, this step is not automated. Do it yourself (see the step text in the Quest Helper panel) and I will continue.";
     static final String NPC_WAIT_STATUS = "Quest helper: waiting for the NPC for this step to appear. Move to where it spawns (see the step text in the Quest Helper panel) and I will continue.";
     private volatile Object manualStep;
+    private volatile QuestStep meleeSafeSpotNoticeStep;
+    volatile QuestStep safeSpotUnreachableStep;
+    final SafeSpotProgress safeSpotProgress = new SafeSpotProgress();
     private volatile Object definedPointWalkStep;
     private static final int UNHANDLED_OPTION_CLOSE_WAIT_MS = 1_800;
     private volatile Object unhandledOptionStep;
@@ -188,6 +208,7 @@ public class QuestScript extends Script {
                 QuestStep questStep = getQuestHelperPlugin().getSelectedQuest().getCurrentStep().getActiveStep();
                 clearManualStepStatus(questStep);
                 clearDefinedPointWalkStatus(questStep);
+                clearLockedObject(questStep);
 
                 if (Rs2Dialogue.isInDialogue() && dialogueStartedStep == null)
                     dialogueStartedStep = questStep;
@@ -337,7 +358,7 @@ public class QuestScript extends Script {
                         dialogueStartedStep = null;
                     }
 
-                    if (System.currentTimeMillis() < dialogueCooldownEndsAt) {
+                    if (System.currentTimeMillis() < dialogueCooldownEndsAt && !usesSafeSpot(questStep)) {
                         return;
                     }
 
@@ -523,7 +544,7 @@ public class QuestScript extends Script {
         return "Quest helper: paused, this step is not automated. Do it yourself and it will continue: " + name;
     }
 
-    static WorldPoint stepWorldPoint(QuestStep step) {
+    public static WorldPoint stepWorldPoint(QuestStep step) {
         if (!(step instanceof DetailedQuestStep)) {
             return null;
         }
@@ -542,10 +563,12 @@ public class QuestScript extends Script {
     }
 
     public void cancelInFlightIteration() {
+        resetSafeSpotState();
         Thread thread = iterationThread.get();
         if (thread != null) {
             thread.interrupt();
         }
+        resetLockState();
     }
 
     boolean isIterationCancelled() {
@@ -560,6 +583,7 @@ public class QuestScript extends Script {
             Rs2Walker.clearWalkingRoute("quest-helper:plugin-stop");
         }
         ScriptHeartbeatRegistry.remove(getClass().getName());
+        resetLockState();
         multiNpcTarget.release();
         dialogueRelocation.reset();
         clearRelocationWaitStatus();
@@ -569,6 +593,7 @@ public class QuestScript extends Script {
         resetUnhandledOptionDismissals();
         clearBankUnreachable();
         entranaBankOpenFailures = 0;
+        resetSafeSpotState();
         reset();
     }
 
@@ -1978,6 +2003,7 @@ public class QuestScript extends Script {
 	public void shutdown() {
 		super.shutdown();
 		multiNpcTarget.release();
+		resetLockState();
 		reset();
 	}
 
@@ -2036,6 +2062,25 @@ public class QuestScript extends Script {
 
         if (npc != null) {
             clearManualStepStatus(null);
+        }
+
+        String npcName = npc == null || step.getSafeSpots().isEmpty() ? null : npc.getName();
+        if (npc != null && fightsWithSafeSpot(step, npcName)) {
+            int attackRange = Rs2Combat.getAttackRange();
+            WorldPoint playerLocation = Rs2Player.getWorldLocation();
+            WorldPoint safeSpot = safeSpotToFightFrom(step, npcName, attackRange, playerLocation);
+            if (safeSpot != null && canUseSafeSpot(step, safeSpot, playerLocation) && safeSpotFightStarted(npc)) {
+                if (!safeSpotProgress.walkStalled(step, playerLocation.distanceTo2D(safeSpot))) {
+                    return fightFromSafeSpot(step, npc, npcName, safeSpot, attackRange);
+                }
+                safeSpotUnreachableStep = step;
+                String notice = safeSpotUnreachableNotice(npcName);
+                Microbot.status = notice;
+                Microbot.log(notice, Level.INFO);
+            } else if (attackRange <= 1 && meleeSafeSpotNoticeStep != step) {
+                meleeSafeSpotNoticeStep = step;
+                Microbot.log(meleeSafeSpotNotice(npcName), Level.INFO);
+            }
         }
 
         // canReach() pathfinds through closed doors (the walker opens them en route), so canReach==true
@@ -2119,6 +2164,184 @@ public class QuestScript extends Script {
         return iconItemId == -1 || !usesItemOn(stepText, npcName);
     }
 
+    static boolean fightsWithSafeSpot(NpcStep step, String npcName) {
+        if (step == null || step.getSafeSpots().isEmpty() || step.getNpcs().isEmpty()) {
+            return false;
+        }
+        List<String> text = step.getText();
+        return attacksNpc(text, step.getIconItemID(), npcName)
+                || (text != null && text.stream().anyMatch(x -> x != null && FIGHT_WORD.matcher(x).find()));
+    }
+
+    static WorldPoint safeSpotToFightFrom(QuestStep step, String npcName, int attackRange, WorldPoint playerLocation) {
+        if (!(step instanceof NpcStep) || attackRange <= 1 || !fightsWithSafeSpot((NpcStep) step, npcName)) {
+            return null;
+        }
+        return nearestSafeSpot(((NpcStep) step).getSafeSpots(), playerLocation);
+    }
+
+    private boolean usesSafeSpot(QuestStep step) {
+        if (!(step instanceof NpcStep) || ((NpcStep) step).getSafeSpots().isEmpty()) {
+            return false;
+        }
+        Rs2NpcModel npc = ((NpcStep) step).getNpcs().stream().findFirst().map(Rs2NpcModel::new).orElse(null);
+        if (npc == null) {
+            return false;
+        }
+        WorldPoint playerLocation = Rs2Player.getWorldLocation();
+        WorldPoint safeSpot = safeSpotToFightFrom(step, npc.getName(), Rs2Combat.getAttackRange(), playerLocation);
+        return safeSpot != null && canUseSafeSpot(step, safeSpot, playerLocation) && safeSpotFightStarted(npc);
+    }
+
+    boolean canUseSafeSpot(QuestStep step, WorldPoint safeSpot, WorldPoint playerLocation) {
+        if (safeSpotUnreachableStep == step && safeSpot.equals(playerLocation)) {
+            safeSpotUnreachableStep = null;
+        }
+        return safeSpotUnreachableStep != step;
+    }
+
+    private void resetSafeSpotState() {
+        safeSpotUnreachableStep = null;
+        meleeSafeSpotNoticeStep = null;
+        safeSpotProgress.track(null);
+    }
+
+    static boolean isInAttackRange(WorldArea npcArea, WorldPoint playerSceneLocation, int attackRange, WorldView worldView) {
+        return npcArea != null && playerSceneLocation != null && worldView != null
+                && npcArea.distanceTo2D(playerSceneLocation) <= attackRange
+                && npcArea.hasLineOfSightTo(worldView, playerSceneLocation);
+    }
+
+    private static boolean safeSpotFightStarted(Rs2NpcModel npc) {
+        return Rs2Combat.inCombat() || npc.isInteractingWithPlayer();
+    }
+
+    static final class SafeSpotProgress {
+        static final int WALK_STALL_LIMIT = 3;
+        static final long NOT_COMING_AFTER_MS = 10_000;
+
+        private Object step;
+        private int bestDistance = Integer.MAX_VALUE;
+        private int stalls;
+        private long waitingSince;
+
+        private void track(Object step) {
+            if (this.step != step) {
+                this.step = step;
+                bestDistance = Integer.MAX_VALUE;
+                stalls = 0;
+                waitingSince = 0;
+            }
+        }
+
+        boolean walkStalled(Object step, int distance) {
+            track(step);
+            if (distance == 0) {
+                bestDistance = Integer.MAX_VALUE;
+                stalls = 0;
+                return false;
+            }
+            waitingSince = 0;
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                stalls = 0;
+                return false;
+            }
+            return ++stalls >= WALK_STALL_LIMIT;
+        }
+
+        boolean notComing(Object step, long now) {
+            track(step);
+            if (waitingSince == 0) {
+                waitingSince = now;
+            }
+            return now - waitingSince >= NOT_COMING_AFTER_MS;
+        }
+
+        void stopWaiting() {
+            waitingSince = 0;
+        }
+    }
+
+    static String meleeSafeSpotNotice(String npcName) {
+        String name = safeSpotTargetName(npcName);
+        return "Quest helper: fighting " + name + " in melee. It can be safespotted with Ranged or Magic: equip a ranged weapon or set an autocast spell and I will use the safe spot.";
+    }
+
+    static String safeSpotUnreachableNotice(String npcName) {
+        return "Quest helper: can't reach the safe spot for " + safeSpotTargetName(npcName) + ", fighting it normally. Move to the safe spot shown on the map yourself if you want to safespot it.";
+    }
+
+    static String safeSpotWalkStatus(String npcName) {
+        return "Quest helper: moving to safe spot to fight " + safeSpotTargetName(npcName);
+    }
+
+    static String safeSpotWaitStatus(String npcName) {
+        return "Quest helper: on the safe spot, waiting for " + safeSpotTargetName(npcName) + " to come in range";
+    }
+
+    static String safeSpotNotComingStatus(String npcName) {
+        String name = safeSpotTargetName(npcName);
+        return "Quest helper: waiting at the safe spot, but " + name + " is not coming. Start the fight yourself (talk to or attack " + name + "), then I will fight from the safe spot.";
+    }
+
+    static String safeSpotFightStatus(String npcName) {
+        return "Quest helper: fighting " + safeSpotTargetName(npcName) + " from safe spot";
+    }
+
+    private static String safeSpotTargetName(String npcName) {
+        return npcName == null || npcName.isBlank() ? "the target" : npcName;
+    }
+
+    private static void setStatusIfChanged(String status) {
+        if (!status.equals(Microbot.status)) {
+            Microbot.status = status;
+        }
+    }
+
+    static WorldPoint nearestSafeSpot(List<WorldPoint> safeSpots, WorldPoint playerLocation) {
+        if (safeSpots == null || playerLocation == null) {
+            return null;
+        }
+        return safeSpots.stream()
+                .filter(Objects::nonNull)
+                .filter(spot -> spot.getPlane() == playerLocation.getPlane())
+                .min(Comparator.comparingInt(spot -> spot.distanceTo2D(playerLocation)))
+                .orElse(null);
+    }
+
+    boolean fightFromSafeSpot(QuestStep step, Rs2NpcModel npc, String npcName, WorldPoint safeSpot, int attackRange) {
+        WorldPoint playerLocation = Rs2Player.getWorldLocation();
+        if (!safeSpot.equals(playerLocation)) {
+            setStatusIfChanged(safeSpotWalkStatus(npcName));
+            if (playerLocation.distanceTo2D(safeSpot) > SAFE_SPOT_CANVAS_WALK_DISTANCE || !Rs2Walker.walkFastCanvas(safeSpot)) {
+                Rs2Walker.walkTo(safeSpot, 0);
+            }
+            return false;
+        }
+        if (isIterationCancelled()) {
+            return false;
+        }
+        Rs2Walker.clearWalkingRoute("quest-helper:npc-step-safe-spot");
+        if (Rs2Combat.inCombat()) {
+            safeSpotProgress.stopWaiting();
+            setStatusIfChanged(safeSpotFightStatus(npcName));
+            return true;
+        }
+        if (!isInAttackRange(npc.getWorldArea(), new Rs2PlayerModel().getWorldLocation(), attackRange,
+                Microbot.getClient().getTopLevelWorldView())) {
+            boolean notComing = safeSpotProgress.notComing(step, System.currentTimeMillis());
+            setStatusIfChanged(notComing ? safeSpotNotComingStatus(npcName) : safeSpotWaitStatus(npcName));
+            return true;
+        }
+        safeSpotProgress.stopWaiting();
+        setStatusIfChanged(safeSpotFightStatus(npcName));
+        if (!npc.click("Attack")) {
+            npc.click("Fight");
+        }
+        return true;
+    }
+
 
     public boolean applyObjectStep(ObjectStep step) {
         Rs2TileObjectModel object = step.getObjects().stream()
@@ -2180,10 +2403,11 @@ public class QuestScript extends Script {
         // with it. The object's own tile is never the question (a boat on water or a door in a wall is never
         // walkable), and a closed door or a wall between us still makes it unreachable, so the walker gets us
         // to the right side before we interact.
-        if (step.getDefinedPoint().getWorldPoint() != null && Rs2Player.getWorldLocation().distanceTo2D(step.getDefinedPoint().getWorldPoint()) > 1
+        WorldPoint stepPoint = stepWorldPoint(step);
+        if (stepPoint != null && Rs2Player.getWorldLocation().distanceTo2D(stepPoint) > 1
                 && (object == null || !isInteractableFromReachableTile(step, object))) {
             WorldPoint targetTile = null;
-            WorldPoint stepLocation = object == null ? step.getDefinedPoint().getWorldPoint() : currentStepObjectLocation(step, object);
+            WorldPoint stepLocation = object == null ? stepPoint : currentStepObjectLocation(step, object);
             if (stepLocation == null)
                 return false;
             int radius = 0;
@@ -2206,7 +2430,7 @@ public class QuestScript extends Script {
             if (activeRoute.isPresent()) {
                 var endpoint = activeRoute.getEndpoint();
                 if (endpoint.isPresent()
-                        && endpoint.get().distanceTo(step.getDefinedPoint().getWorldPoint()) <= 1)
+                        && endpoint.get().distanceTo(stepPoint) <= 1)
                     return false;
             } else if (walkState == WalkerState.ARRIVED || mainScheduledFuture.isCancelled() || !hasLineOfSightToObject(object))
                 return false;
@@ -2217,10 +2441,17 @@ public class QuestScript extends Script {
                 return false;
             }
             Rs2Walker.clearWalkingRoute("quest-helper:object-step-interact");
+            if (stopForPickLockLevel())
+                return false;
 
-            if (itemId == -1)
+            if (itemId == -1) {
                 object.click(chooseCorrectObjectOption(step, object));
-            else {
+                String lockStatus = pickLockStatus();
+                if (lockStatus != null)
+                    Microbot.status = lockStatus;
+            } else {
+                openedObjectId = -1;
+                pickingLock = false;
                 Rs2Inventory.use(itemId);
                 object.click("");
             }
@@ -2229,6 +2460,8 @@ public class QuestScript extends Script {
             sleep(100);
             sleepUntil(() -> !Rs2Player.isMoving() && !Rs2Player.isAnimating());
             objectsHandeled.add(object.getHash());
+            if (stopForPickLockLevel())
+                return false;
         } else if (object != null) {
             WorldPoint objectLocation = currentStepObjectLocation(step, object);
             if (objectLocation != null)
@@ -2285,10 +2518,11 @@ public class QuestScript extends Script {
     }
 
     private boolean applyDigStep(DigStep step) {
-        if (!Rs2Walker.walkTo(step.getDefinedPoint().getWorldPoint()))
+        WorldPoint digPoint = stepWorldPoint(step);
+        if (digPoint == null || !Rs2Walker.walkTo(digPoint))
             return false;
-        else if (!Rs2Player.getWorldLocation().equals(step.getDefinedPoint().getWorldPoint()))
-            Rs2Walker.walkFastCanvas(step.getDefinedPoint().getWorldPoint());
+        else if (!Rs2Player.getWorldLocation().equals(digPoint))
+            Rs2Walker.walkFastCanvas(digPoint);
         else {
             Rs2Inventory.interact(ItemID.SPADE, "Dig");
             return true;
@@ -2316,25 +2550,135 @@ public class QuestScript extends Script {
         if (objComp == null)
             return "";
 
-        String[] actions;
-        if (objComp.getImpostorIds() != null) {
-            actions = objComp.getImpostor().getActions();
-        } else {
-            actions = objComp.getActions();
+        ObjectComposition comp = objComp.getImpostorIds() != null ? objComp.getImpostor() : objComp;
+        return chooseObjectAction(step, object.getId(), comp.getName(), step.getText(), comp.getActions());
+    }
+
+    String chooseObjectAction(QuestStep step, int objectId, String objectName, List<String> stepText, String[] actions) {
+        boolean knownLocked = objectId == lockedObjectId;
+        String action = chooseObjectAction(stepText, actions, knownLocked);
+        boolean opening = "Open".equalsIgnoreCase(action);
+        openedObjectId = opening ? objectId : -1;
+        openedObjectName = opening ? objectName : null;
+        openedObjectStep = opening ? step : null;
+        pickingLock = knownLocked && isPickLockAction(action);
+        return action;
+    }
+
+    String pickLockStatus() {
+        if (!pickingLock)
+            return null;
+        int failures = pickLockFailures;
+        return failures >= PICK_LOCK_FAILURE_LIMIT
+                ? PICK_LOCK_FAILED_PREFIX + lockedObjectName + " " + failures + " times, still trying"
+                : "Quest helper: " + lockedObjectName + PICK_LOCK_TRYING_SUFFIX;
+    }
+
+    static boolean isPickLockStatus(String status) {
+        return status != null && status.startsWith("Quest helper: ")
+                && (status.startsWith(PICK_LOCK_FAILED_PREFIX) || status.endsWith(PICK_LOCK_TRYING_SUFFIX));
+    }
+
+    void clearLockedObject(QuestStep activeStep) {
+        if (lockedObjectId != -1 && activeStep != lockedObjectStep)
+            forgetLockedObject();
+    }
+
+    private void resetLockState() {
+        openedObjectId = -1;
+        openedObjectName = null;
+        openedObjectStep = null;
+        forgetLockedObject();
+    }
+
+    private void forgetLockedObject() {
+        lockedObjectId = -1;
+        lockedObjectName = null;
+        lockedObjectStep = null;
+        pickingLock = false;
+        pickLockFailures = 0;
+        pickLockStopReason = null;
+        if (isPickLockStatus(Microbot.status))
+            Microbot.status = OPTION_CONTINUING_STATUS;
+    }
+
+    boolean stopForPickLockLevel() {
+        String reason = pickLockStopReason;
+        if (reason == null)
+            return false;
+        forgetLockedObject();
+        stopQuesterWithReason(reason, Level.WARN);
+        return true;
+    }
+
+    static String chooseObjectAction(List<String> stepText, String[] actions, boolean canPickLock) {
+        if (actions == null)
+            return "";
+
+        if (stepText != null) {
+            for (var action : actions) {
+                if (action == null || action.isBlank()) continue;
+                Pattern pattern = Pattern.compile(Arrays.stream(action.toLowerCase().trim().split("[\\s-]+"))
+                        .map(Pattern::quote)
+                        .collect(Collectors.joining("[\\s-]*")));
+                if (stepText.stream().anyMatch(x -> x != null && pattern.matcher(x.toLowerCase()).find()))
+                    return action;
+            }
         }
 
-        for (var action : actions) {
-            if (action != null && step.getText().stream().anyMatch(x -> x.toLowerCase().contains(action.toLowerCase())))
-                return action;
+        String fallback = Arrays.stream(actions).filter(x -> x != null && !x.isEmpty()).findFirst().orElse("");
+        if (canPickLock && "Open".equalsIgnoreCase(fallback)) {
+            return Arrays.stream(actions)
+                    .filter(QuestScript::isPickLockAction)
+                    .findFirst().orElse(fallback);
         }
+        return fallback;
+    }
 
-        // Fallback: first non-empty action (the object's default left-click).
-        for (var action : actions) {
-            if (action != null && !action.isEmpty())
-                return action;
+    static boolean isPickLockAction(String action) {
+        return action != null && action.replaceAll("[\\s-]", "").equalsIgnoreCase("picklock");
+    }
+
+    static boolean isLockedMessage(String message) {
+        return message != null && message.toLowerCase().contains(" locked") && !isNotLockedMessage(message);
+    }
+
+    static boolean isNotLockedMessage(String message) {
+        return message != null && NOT_LOCKED.matcher(message).find();
+    }
+
+    static boolean isPickLockFailedMessage(String message) {
+        return message != null && message.toLowerCase().contains("fail to pick the lock");
+    }
+
+    static boolean isThievingLevelMessage(String message) {
+        return message != null && message.toLowerCase().contains("you need a thieving level");
+    }
+
+    static boolean isPickLockSuccessMessage(String message) {
+        if (message == null)
+            return false;
+        String text = message.toLowerCase();
+        return text.contains("manage to pick the lock") || text.startsWith("you pick the lock");
+    }
+
+    public void onGameMessage(String message) {
+        if (isLockedMessage(message) && openedObjectId != -1) {
+            if (lockedObjectId != openedObjectId)
+                pickLockFailures = 0;
+            lockedObjectId = openedObjectId;
+            lockedObjectName = openedObjectName;
+            lockedObjectStep = openedObjectStep;
+        } else if (!pickingLock) {
+            return;
+        } else if (isThievingLevelMessage(message)) {
+            pickLockStopReason = "Quest helper: you need a higher Thieving level to pick the lock on " + lockedObjectName
+                    + ". Train Thieving or open it manually, then restart.";
+        } else if (isPickLockFailedMessage(message)) {
+            pickLockFailures++;
+        } else if (isPickLockSuccessMessage(message) || isNotLockedMessage(message)) {
+            forgetLockedObject();
         }
-
-        return "";
     }
 
     private String chooseCorrectNPCOption(QuestStep step, Rs2NpcModel npc) {

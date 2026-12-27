@@ -866,12 +866,7 @@ public class Rs2Npc {
     @Deprecated(since = "1.7.2", forRemoval = true)
     public static boolean attack(NPC npc) {
         if (npc == null) return false;
-        if (!hasLineOfSight(new Rs2NpcModel(npc))) return false;
-        if (Rs2Combat.inCombat()) return false;
-        if (npc.isInteracting() && !Objects.equals(npc.getInteracting(), Microbot.getClient().getLocalPlayer()) && !Rs2Player.isInMulti())
-            return false;
-
-        return interact(new Rs2NpcModel(npc), "attack");
+        return attack(new Rs2NpcModel(npc));
     }
 
 
