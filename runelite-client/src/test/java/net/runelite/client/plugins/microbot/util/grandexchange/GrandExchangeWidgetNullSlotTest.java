@@ -7,6 +7,8 @@ import org.junit.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -58,6 +60,30 @@ public class GrandExchangeWidgetNullSlotTest {
 			widgets.when(() -> Rs2Widget.getWidget(InterfaceID.GE_OFFERS, 26)).thenReturn(container);
 			widgets.when(() -> Rs2Widget.findWidget(eq("Confirm"), anyList(), anyBoolean())).thenReturn(button);
 			assertSame(button, GrandExchangeWidget.getConfirm());
+		}
+	}
+
+	@Test
+	public void getCollectButtonsSkipsNullChildren() {
+		Widget parent = mock(Widget.class);
+		Widget button = mock(Widget.class);
+		when(button.getActions()).thenReturn(new String[]{null, "Collect"});
+		when(parent.getChildren()).thenReturn(new Widget[]{null, button, null});
+		try (MockedStatic<Rs2Widget> widgets = Mockito.mockStatic(Rs2Widget.class)) {
+			widgets.when(() -> Rs2Widget.isWidgetVisible(InterfaceID.GE_OFFERS, 24)).thenReturn(true);
+			widgets.when(() -> Rs2Widget.getWidget(InterfaceID.GE_OFFERS, 24)).thenReturn(parent);
+			assertArrayEquals(new Widget[]{button}, GrandExchangeWidget.getCollectButtons());
+		}
+	}
+
+	@Test
+	public void getCollectButtonsReturnsEmptyWhenAllChildrenNull() {
+		Widget parent = mock(Widget.class);
+		when(parent.getChildren()).thenReturn(new Widget[]{null, null});
+		try (MockedStatic<Rs2Widget> widgets = Mockito.mockStatic(Rs2Widget.class)) {
+			widgets.when(() -> Rs2Widget.isWidgetVisible(InterfaceID.GE_OFFERS, 24)).thenReturn(true);
+			widgets.when(() -> Rs2Widget.getWidget(InterfaceID.GE_OFFERS, 24)).thenReturn(parent);
+			assertEquals(0, GrandExchangeWidget.getCollectButtons().length);
 		}
 	}
 }
