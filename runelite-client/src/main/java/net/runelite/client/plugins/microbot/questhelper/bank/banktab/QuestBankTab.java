@@ -185,7 +185,7 @@ public class QuestBankTab
 
 	public void updateGrandExchangeResults()
 	{
-		final List<Integer> idsList = questHelper.itemsToTag();
+		final List<Integer> idsList = geButtonWidget.getItemsToTag();
 
 		final Set<Integer> ids = idsList.stream()
 			.distinct()
