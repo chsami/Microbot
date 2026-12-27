@@ -408,10 +408,10 @@ The locked inventory slots are a bitmask in varbit `BANK_SIDE_SLOT_OVERVIEW` (54
 
 ## 31. Null-check each Grand Exchange child widget before reading it
 
-`Widget.getChildren()` can return a non-null array with `null` entries. Skip a null child before calling `getActions()` or any other getter on it.
+`Widget.getChildren()` can return a non-null array with `null` entries. Skip a null child before calling `getActions()` or any other getter on it. When clicking a remaining child, take `param0` from `getIndex()`, not from its position in a filtered list.
 
 **Why this matters:** One null entry in the offer details children made `GrandExchangeWidget.getCollectButtons` throw a `NullPointerException`, which aborted the whole collect.
 
 **Where this applies:** `GrandExchangeWidget.getCollectButtons` and any code looping over `getChildren()`.
 
-**Defensive check:** Run `GrandExchangeWidgetNullSlotTest`.
+**Defensive check:** Run `GrandExchangeWidgetNullSlotTest` and `Rs2GrandExchangeCollectOfferTest`.

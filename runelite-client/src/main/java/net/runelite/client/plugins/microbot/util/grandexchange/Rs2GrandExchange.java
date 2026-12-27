@@ -461,7 +461,11 @@ public class Rs2GrandExchange {
                 identifier = toBank ? 3 : 2;
                 desiredAction = toBank ? "Bank" : "Collect";
             }
-            param0 = i == 0 ? 2 : 3;
+            param0 = Microbot.getClientThread().runOnClientThreadOptional(child::getIndex).orElse(-1);
+            if (param0 < 0) {
+                log.info("Could not read the position of a collect button on the offer screen.");
+                return false;
+            }
 
             NewMenuEntry menuEntry = new NewMenuEntry()
                     .option(desiredAction)
