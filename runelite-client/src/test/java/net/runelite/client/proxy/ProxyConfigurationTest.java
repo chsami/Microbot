@@ -13,6 +13,7 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.junit.After;
@@ -34,6 +35,22 @@ public class ProxyConfigurationTest
 		Authenticator.setDefault(null);
 		System.clearProperty("socksProxyHost");
 		System.clearProperty("socksProxyPort");
+	}
+
+	@Test
+	public void startupArgumentsAreLoggedWithoutLogins()
+	{
+		assertEquals("-proxy=socks5://***@proxy.example.net:1080 -profile=main",
+			ProxyConfiguration.withoutLogins(Arrays.asList("-proxy=socks5://user:secret@proxy.example.net:1080", "-profile=main")));
+		assertEquals("--proxy socks://***@proxy.example.net:1080",
+			ProxyConfiguration.withoutLogins(Arrays.asList("--proxy", "socks://user:se@cr:et@proxy.example.net:1080")));
+		assertEquals("-Djava.net.socks.password=*** -DsocksProxyHost=proxy.example.net -Xmx1g",
+			ProxyConfiguration.withoutLogins(Arrays.asList("-Djava.net.socks.password=secret", "-DsocksProxyHost=proxy.example.net", "-Xmx1g")));
+		assertEquals("-proxy=socks5://proxy.example.net:1080 -jav_config=https://example.net/a",
+			ProxyConfiguration.withoutLogins(Arrays.asList("-proxy=socks5://proxy.example.net:1080", "-jav_config=https://example.net/a")));
+		assertEquals("-proxy=*** -proxy=*** --proxy *** -profile=a",
+			ProxyConfiguration.withoutLogins(Arrays.asList("-proxy=proxy.example.net:1080:user:secret", "-proxy=user:secret@proxy.example.net:1080", "--proxy", "proxy.example.net:1080:user:secret", "-profile=a")));
+		assertEquals("-proxy=proxy.example.net:1080", ProxyConfiguration.withoutLogins(Arrays.asList("-proxy=proxy.example.net:1080")));
 	}
 
 	@Test
