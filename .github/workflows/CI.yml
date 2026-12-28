@@ -1,6 +1,16 @@
 name: CI
 
-on: [ push, pull_request ]
+# Branches are tested through their pull request. A pushed branch without one can be run by hand (workflow_dispatch).
+on:
+  push:
+    branches: [ main, development ]
+  pull_request:
+  workflow_dispatch:
+
+# A new push to a pull request replaces the run in progress. Runs on main and development always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
 
