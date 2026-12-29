@@ -39,6 +39,7 @@ public final class ClientLogScanner {
     );
 
     static final String STARTUP_MARKER = ") starting up, args:";
+    private static final String ACCOUNT_FILE_MARKER = " - " + ClientLogFile.CONTINUED_MARKER;
 
     private static final Pattern ERROR_LINE = Pattern.compile(
             "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2} \\S+ \\[[^\\]]*\\] ERROR ");
@@ -46,8 +47,17 @@ public final class ClientLogScanner {
     private ClientLogScanner() {
     }
 
-    public static Path defaultLogFile() {
-        return ClientLogFile.get().toPath();
+    /**
+     * The current run of this client: its lines in client.log, then those in the file of its account.
+     */
+    public static List<String> readCurrentRun() throws IOException {
+        Path beforeLogin = ClientLogFile.beforeLogin().toPath();
+        Path current = ClientLogFile.get().toPath();
+        List<String> lines = new ArrayList<>(readCurrentRun(beforeLogin));
+        if (!current.equals(beforeLogin)) {
+            lines.addAll(readCurrentRun(current));
+        }
+        return lines;
     }
 
     public static List<String> readCurrentRun(Path logFile) throws IOException {
@@ -59,7 +69,7 @@ public final class ClientLogScanner {
 
     public static List<String> currentRun(List<String> lines) {
         for (int index = lines.size() - 1; index >= 0; index--) {
-            if (lines.get(index).contains(STARTUP_MARKER)) {
+            if (lines.get(index).contains(STARTUP_MARKER) || lines.get(index).contains(ACCOUNT_FILE_MARKER)) {
                 return new ArrayList<>(lines.subList(index, lines.size()));
             }
         }

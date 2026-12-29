@@ -67,6 +67,7 @@ import net.runelite.client.ui.NavigationButton;
 import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayManager;
 import net.runelite.client.ui.overlay.OverlayMenuEntry;
+import net.runelite.client.util.ClientLogFile;
 import net.runelite.client.util.ImageUtil;
 import net.runelite.client.util.ResetResistantAttachment;
 
@@ -860,6 +861,7 @@ public class MicrobotPlugin extends Plugin
 		if (localPlayer != null)
 		{
 			scriptErrorReporter.rememberPlayerName(localPlayer.getName());
+			ClientLogFile.useAccount(localPlayer.getName());
 		}
 
 		membershipRecorder.onGameTick(Microbot.getClient(), configManager, executor);

@@ -1,122 +1,98 @@
 package net.runelite.client.util;
 
-import ch.qos.logback.core.PropertyDefinerBase;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.sift.AbstractDiscriminator;
 import java.io.File;
-import java.io.IOException;
-import java.nio.channels.FileChannel;
-import java.nio.channels.FileLock;
-import java.nio.channels.OverlappingFileLockException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.StandardOpenOption;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
- * Picks the log file of this client, so that clients running side by side don't share one.
- * The first client gets {@code client.log}, the next ones {@code client-2.log}, {@code client-3.log} and so on.
- * A client holds a lock on its name until its process ends, after which the next client to start can reuse it.
- * <p>
- * logback.xml calls this while logging is being set up, so it must not log or load a class that does.
+ * Picks the log file that this client writes to, so that clients running side by side don't share one.
+ * That is {@code client.log} until an account logs in, and {@code client-<account>.log} from then on.
  */
-public final class ClientLogFile extends PropertyDefinerBase
+public final class ClientLogFile
 {
-	private static final String BASE_NAME = "client";
-	private static final int MAX_CLIENTS = 1000;
+	/**
+	 * First line that a client writes to an account's log file.
+	 */
+	public static final String CONTINUED_MARKER = "Log continued from ";
 
-	private static Claim current;
+	private static final String BASE_NAME = "client";
+
+	private static volatile String name = BASE_NAME;
+	private static volatile String account;
+
+	private ClientLogFile()
+	{
+	}
 
 	/**
-	 * The log file that this client writes to.
+	 * The log file that this client writes to now.
 	 */
 	public static File get()
 	{
-		return new File(logsDir().toFile(), currentName() + ".log");
+		return file(name);
 	}
 
-	@Override
-	public String getPropertyValue()
+	/**
+	 * The log file that every client writes to until its account is known.
+	 */
+	public static File beforeLogin()
 	{
-		return currentName();
+		return file(BASE_NAME);
 	}
 
-	// logback asks again whenever it reloads its configuration, and the name has to stay the same
-	private static synchronized String currentName()
+	/**
+	 * Moves this client's log to the file of the given account. It stays there after a logout,
+	 * until another account logs in.
+	 */
+	public static void useAccount(String accountName)
 	{
-		if (current == null)
+		if (accountName == null || accountName.equals(account))
 		{
-			current = claim(logsDir());
+			return;
 		}
-		return current.name;
+		account = accountName;
+		String next = nameFor(accountName);
+		if (next.equals(name))
+		{
+			return;
+		}
+		// not a static field: logback loads this class while it is still being set up
+		Logger log = LoggerFactory.getLogger(ClientLogFile.class);
+		log.info("Log continues in the file of the logged in account");
+		String previous = name;
+		name = next;
+		log.info("{}{}", CONTINUED_MARKER, previous.equals(BASE_NAME) ? BASE_NAME + ".log" : "another account");
 	}
 
-	private static Path logsDir()
+	static String nameFor(String accountName)
 	{
-		return Paths.get(System.getProperty("user.home"), ".runelite", "logs");
+		String safe = accountName.replaceAll("[^A-Za-z0-9_-]", "_");
+		return safe.isEmpty() ? BASE_NAME : BASE_NAME + "-" + safe;
 	}
 
-	static Claim claim(Path logsDir)
+	private static File file(String name)
 	{
-		try
-		{
-			Files.createDirectories(logsDir);
-			for (int number = 1; number <= MAX_CLIENTS; number++)
-			{
-				String name = number == 1 ? BASE_NAME : BASE_NAME + "-" + number;
-				FileChannel channel = lock(logsDir.resolve(name + ".lock"));
-				if (channel != null)
-				{
-					return new Claim(name, channel);
-				}
-			}
-		}
-		catch (IOException e)
-		{
-			System.err.println("Unable to reserve a log file for this client, using " + BASE_NAME + ".log: " + e);
-		}
-		return new Claim(BASE_NAME, null);
+		return Paths.get(System.getProperty("user.home"), ".runelite", "logs", name + ".log").toFile();
 	}
 
-	private static FileChannel lock(Path file) throws IOException
+	/**
+	 * Tells logback.xml which file a line goes to.
+	 */
+	public static final class Discriminator extends AbstractDiscriminator<ILoggingEvent>
 	{
-		FileChannel channel = FileChannel.open(file, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
-		FileLock lock = null;
-		try
+		@Override
+		public String getDiscriminatingValue(ILoggingEvent event)
 		{
-			lock = channel.tryLock();
-		}
-		catch (OverlappingFileLockException e)
-		{
-			// held by this same process
-		}
-		finally
-		{
-			if (lock == null)
-			{
-				channel.close();
-			}
-		}
-		return lock == null ? null : channel;
-	}
-
-	static final class Claim implements AutoCloseable
-	{
-		final String name;
-		// kept open because closing it gives up the lock
-		private final FileChannel channel;
-
-		private Claim(String name, FileChannel channel)
-		{
-			this.name = name;
-			this.channel = channel;
+			return name;
 		}
 
 		@Override
-		public void close() throws IOException
+		public String getKey()
 		{
-			if (channel != null)
-			{
-				channel.close();
-			}
+			return "CLIENT_LOG_NAME";
 		}
 	}
 }

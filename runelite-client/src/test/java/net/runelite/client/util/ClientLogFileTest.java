@@ -12,10 +12,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public class ClientLogFileTest
@@ -26,58 +26,34 @@ public class ClientLogFileTest
 	public TemporaryFolder folder = new TemporaryFolder();
 
 	@Test
-	public void namesAreNumberedAndReused() throws Exception
+	public void accountNamesBecomeSafeFileNames()
 	{
-		Path logs = folder.getRoot().toPath().resolve("logs");
-		try (ClientLogFile.Claim first = ClientLogFile.claim(logs);
-			ClientLogFile.Claim third = claimThirdAfterReleasingSecond(logs))
-		{
-			assertEquals("client", first.name);
-			assertEquals("client-3", third.name);
-			try (ClientLogFile.Claim next = ClientLogFile.claim(logs))
-			{
-				assertEquals("client-2", next.name);
-			}
-		}
-	}
-
-	private static ClientLogFile.Claim claimThirdAfterReleasingSecond(Path logs) throws Exception
-	{
-		try (ClientLogFile.Claim second = ClientLogFile.claim(logs))
-		{
-			assertEquals("client-2", second.name);
-			return ClientLogFile.claim(logs);
-		}
-	}
-
-	@Test
-	public void fallsBackToTheSharedNameWhenTheFolderIsUnusable() throws Exception
-	{
-		assertEquals("client", ClientLogFile.claim(folder.newFile("logs").toPath()).name);
+		assertEquals("client-Zezima", ClientLogFile.nameFor("Zezima"));
+		assertEquals("client-Iron_Man-1", ClientLogFile.nameFor("Iron\u00A0Man-1"));
+		assertEquals("client-___x_y", ClientLogFile.nameFor("../x/y"));
+		assertEquals("client", ClientLogFile.nameFor(""));
 	}
 
 	@Test(timeout = 60_000)
-	public void clientsRunningSideBySideWriteToTheirOwnFile() throws Exception
+	public void clientsRunningSideBySideWriteToTheFileOfTheirAccount() throws Exception
 	{
 		File home = folder.newFolder("home");
 		Path logs = home.toPath().resolve(".runelite").resolve("logs");
 		List<Process> clients = new ArrayList<>();
 		try
 		{
-			for (String id : List.of("one", "two", "three"))
-			{
-				clients.add(startClient(home, id, "client" + (clients.isEmpty() ? "" : "-" + (clients.size() + 1)) + ".log"));
-			}
+			clients.add(startClient(home, "client-Main_One.log", "Main One"));
+			clients.add(startClient(home, "client-Alt.log", "Alt"));
+			clients.add(startClient(home, "client-Second.log", "First", "Second"));
 
-			assertOnlyMentions(logs.resolve("client.log"), "one");
-			assertOnlyMentions(logs.resolve("client-2.log"), "two");
-			assertOnlyMentions(logs.resolve("client-3.log"), "three");
+			String shared = Files.readString(logs.resolve("client.log"));
+			assertEquals(3, shared.split("before login", -1).length - 1);
+			assertFalse(shared.contains("playing"));
 
-			// a client that is killed has no chance to clean up
-			Process killed = clients.get(1);
-			killed.destroyForcibly();
-			assertTrue(killed.waitFor(20, TimeUnit.SECONDS));
-			clients.add(startClient(home, "four", "client-2.log"));
+			assertOnlyPlays(logs.resolve("client-Main_One.log"), "Main One");
+			assertOnlyPlays(logs.resolve("client-Alt.log"), "Alt");
+			assertOnlyPlays(logs.resolve("client-First.log"), "First");
+			assertOnlyPlays(logs.resolve("client-Second.log"), "Second");
 		}
 		finally
 		{
@@ -85,14 +61,14 @@ public class ClientLogFileTest
 		}
 	}
 
-	private static Process startClient(File home, String id, String expectedLog) throws Exception
+	private static Process startClient(File home, String expectedLog, String... accounts) throws Exception
 	{
-		Process process = new ProcessBuilder(
+		List<String> command = new ArrayList<>(List.of(
 			Path.of(System.getProperty("java.home"), "bin", "java").toString(),
 			"-Duser.home=" + home, "-cp", System.getProperty("java.class.path"),
-			FakeClient.class.getName(), id)
-			.redirectError(ProcessBuilder.Redirect.INHERIT)
-			.start();
+			FakeClient.class.getName()));
+		command.addAll(List.of(accounts));
+		Process process = new ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.INHERIT).start();
 		BufferedReader out = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8));
 		String line = out.readLine();
 		while (line != null && !line.startsWith(READY))
@@ -103,21 +79,26 @@ public class ClientLogFileTest
 		return process;
 	}
 
-	private static void assertOnlyMentions(Path log, String id) throws Exception
+	private static void assertOnlyPlays(Path log, String account) throws Exception
 	{
-		String text = Files.readString(log);
-		for (String other : List.of("one", "two", "three"))
-		{
-			assertEquals(log + " mentions " + other, other.equals(id), text.contains("hello from " + other));
-		}
-		assertFalse(text.isEmpty());
+		List<String> lines = Files.readAllLines(log);
+		assertTrue(lines.get(0), lines.get(0).contains(ClientLogFile.CONTINUED_MARKER));
+		assertTrue(lines.get(1), lines.get(1).endsWith("playing " + account));
+		assertEquals(1, lines.stream().filter(line -> line.contains("playing")).count());
 	}
 
 	public static final class FakeClient
 	{
-		public static void main(String[] args) throws Exception
+		public static void main(String[] accounts) throws Exception
 		{
-			LoggerFactory.getLogger(FakeClient.class).info("hello from {}", args[0]);
+			Logger log = LoggerFactory.getLogger(FakeClient.class);
+			log.info("before login");
+			for (String account : accounts)
+			{
+				ClientLogFile.useAccount(account);
+				ClientLogFile.useAccount(account);
+				log.info("playing {}", account);
+			}
 			System.out.println(READY + ClientLogFile.get().getName());
 			System.in.read();
 		}
