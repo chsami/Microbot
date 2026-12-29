@@ -159,7 +159,7 @@ public final class ReleaseSmokeChecks {
         context.require(inactive.isEmpty(), "Always-on plugins not active: " + inactive);
 
         List<String> errors = ClientLogScanner.findErrors(
-                ClientLogScanner.readCurrentRun(ClientLogScanner.defaultLogFile()), ClientLogScanner.DEFAULT_ALLOWLIST);
+                ClientLogScanner.readCurrentRun(), ClientLogScanner.DEFAULT_ALLOWLIST);
         context.detail("startupErrorLines", errors.size());
         context.require(errors.isEmpty(), "ERROR lines during startup: " + summarize(errors));
     }
@@ -961,11 +961,11 @@ public final class ReleaseSmokeChecks {
             context.detail("alreadyLoggedOut", true);
         }
 
-        List<String> lines = ClientLogScanner.readCurrentRun(ClientLogScanner.defaultLogFile());
+        List<String> lines = ClientLogScanner.readCurrentRun();
         List<String> errors = ClientLogScanner.findErrors(lines, ClientLogScanner.DEFAULT_ALLOWLIST);
         context.detail("logLinesScanned", lines.size());
         context.detail("errorLines", errors.size());
-        context.require(errors.isEmpty(), errors.size() + " ERROR line(s) in client.log during the run: " + summarize(errors));
+        context.require(errors.isEmpty(), errors.size() + " ERROR line(s) in the client log during the run: " + summarize(errors));
     }
 
     static String summarize(List<String> errors) {

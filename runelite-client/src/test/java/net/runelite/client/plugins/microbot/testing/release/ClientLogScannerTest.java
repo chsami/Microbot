@@ -26,6 +26,12 @@ public class ClientLogScannerTest {
     }
 
     @Test
+    public void currentRunInAnAccountFileStartsWhereTheClientMovedToIt() {
+        String moved = "2026-10-10 19:00:00 CEST [Client] INFO  n.r.client.util.ClientLogFile - Log continued from client.log";
+        assertEquals(List.of(moved, INFO), ClientLogScanner.currentRun(List.of(OLD_ERROR, moved, INFO)));
+    }
+
+    @Test
     public void currentRunKeepsTheWholeFileWhenTheBannerRolledAway() {
         assertEquals(List.of(INFO, ERROR), ClientLogScanner.currentRun(List.of(INFO, ERROR)));
     }

@@ -35,7 +35,6 @@ import javax.inject.Named;
 import javax.inject.Singleton;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.client.ClientSessionManager;
-import net.runelite.client.RuneLite;
 import net.runelite.client.RuneLiteProperties;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
@@ -43,6 +42,7 @@ import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.MicrobotApi;
 import net.runelite.client.plugins.microbot.alerts.ClientAlertReporter;
 import net.runelite.client.plugins.microbot.externalplugins.MicrobotPluginManager;
+import net.runelite.client.util.ClientLogFile;
 import net.runelite.client.util.ResetResistantAttachment;
 
 @Slf4j
@@ -505,7 +505,7 @@ public class ScriptErrorReporter extends UnsynchronizedAppenderBase<ILoggingEven
 		String text;
 		try
 		{
-			text = scrubLog(tail(new File(RuneLite.LOGS_DIR, "client.log"), MAX_LOG_BYTES), name);
+			text = scrubLog(tail(ClientLogFile.get(), MAX_LOG_BYTES), name);
 		}
 		catch (IOException e)
 		{
