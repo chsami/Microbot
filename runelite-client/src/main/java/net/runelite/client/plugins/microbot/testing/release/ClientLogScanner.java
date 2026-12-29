@@ -4,10 +4,10 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
+import net.runelite.client.util.ClientLogFile;
 
 public final class ClientLogScanner {
 
@@ -47,7 +47,7 @@ public final class ClientLogScanner {
     }
 
     public static Path defaultLogFile() {
-        return Paths.get(System.getProperty("user.home"), ".runelite", "logs", "client.log");
+        return ClientLogFile.get().toPath();
     }
 
     public static List<String> readCurrentRun(Path logFile) throws IOException {

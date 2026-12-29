@@ -169,7 +169,7 @@ Exit codes:
 
 ### Log Capture
 
-Logback already writes to `~/.runelite/logs/client.log`. The harness adds a custom appender that also buffers log lines tagged with the test script's logger name, so the result JSON contains only relevant log output rather than the full client log.
+Logback already writes to `~/.runelite/logs/client.log`. When several clients run at once each has its own file: the first uses `client.log`, the next ones `client-2.log`, `client-3.log` and so on. The harness adds a custom appender that also buffers log lines tagged with the test script's logger name, so the result JSON contains only relevant log output rather than the full client log.
 
 ```xml
 <appender name="TEST_BUFFER" class="ch.qos.logback.core.read.ListAppender">

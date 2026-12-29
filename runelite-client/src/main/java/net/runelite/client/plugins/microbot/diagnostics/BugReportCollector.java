@@ -6,7 +6,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonObject;
 import java.awt.image.BufferedImage;
-import java.io.File;
 import java.io.IOException;
 import java.util.Base64;
 import java.util.LinkedHashSet;
@@ -34,7 +33,6 @@ import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.InventoryID;
 import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.client.ClientSessionManager;
-import net.runelite.client.RuneLite;
 import net.runelite.client.RuneLiteProperties;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.Config;
@@ -50,6 +48,7 @@ import net.runelite.client.plugins.microbot.agentserver.handler.ScriptHeartbeatR
 import net.runelite.client.plugins.microbot.alerts.DashboardScreenshot;
 import net.runelite.client.plugins.microbot.externalplugins.MicrobotPluginManager;
 import net.runelite.client.ui.DrawManager;
+import net.runelite.client.util.ClientLogFile;
 import net.runelite.client.util.ImageUtil;
 
 @Slf4j
@@ -550,7 +549,7 @@ public class BugReportCollector
 	{
 		try
 		{
-			return ScriptErrorReporter.tail(new File(RuneLite.LOGS_DIR, "client.log"), MAX_LOG_BYTES);
+			return ScriptErrorReporter.tail(ClientLogFile.get(), MAX_LOG_BYTES);
 		}
 		catch (IOException e)
 		{
