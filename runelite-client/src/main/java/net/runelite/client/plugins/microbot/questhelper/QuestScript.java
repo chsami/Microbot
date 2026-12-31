@@ -1142,6 +1142,7 @@ public class QuestScript extends Script {
 		}
 
 		if (bankWithdrawalMissed && Rs2Inventory.isFull()) {
+			updateEverHeldItemTracking(getQuestHelperPlugin().getSelectedQuest());
 			Rs2Bank.closeBank();
 			stopQuesterWithReason("Inventory is full, so the remaining quest items can't be withdrawn. "
 							+ "Bank anything you don't need for the current step, then turn the quest helper back on.",

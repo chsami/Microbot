@@ -13,6 +13,7 @@ import org.junit.Test;
 
 import java.lang.reflect.Field;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -73,5 +74,17 @@ public class InAidOfTheMyrequeTest
 		FillBurghCrate snailStep = crateStep(0);
 		assertTrue(stepAccepts(snailStep, ItemID.SNAIL_CORPSE3));
 		assertFalse(stepAccepts(snailStep, ItemID.RAW_MACKEREL));
+	}
+
+	@Test
+	public void crateFoodIsExplainedInTheTooltipNotTheName() throws Exception
+	{
+		ItemRequirement mackerel = (ItemRequirement) crateStep(1).getRequirements().get(3);
+		assertEquals("Raw mackerel", mackerel.getName());
+		assertEquals("Your quest needs mackerel, not snails.", mackerel.getTooltip());
+
+		ItemRequirement snails = (ItemRequirement) crateStep(0).getRequirements().get(3);
+		assertEquals("Thin, lean or fat snail", snails.getName());
+		assertEquals("Your quest needs snails, not mackerel.", snails.getTooltip());
 	}
 }
