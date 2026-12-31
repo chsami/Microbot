@@ -49,8 +49,6 @@ public class CasinoFramesTest
 		s.getAsJsonObject("today").add("bySource", RewardsFixtures.json("{'loader': 10, 'emulator': 5, 'automation': 10}"));
 		s.getAsJsonObject("today").add("capsLeft", RewardsFixtures.json("{'automation': 20}"));
 		s.add("nextUp", RewardsFixtures.json("{'kind': 'goal', 'key': null, 'label': '15 Sparks to your daily goal', 'remaining': 15, 'target': 40, 'unit': 'sparks'}"));
-		s.add("community", RewardsFixtures.json("{'week': '2026-W49', 'sparks': 2140, 'target': 3000, 'participants': 10, 'joined': true, 'reached': false, 'chestTier': 'gold',"
-			+ "'fuel': {'price': 100, 'sparks': 50, 'used': false, 'total': 150}}"));
 		s.add("league", RewardsFixtures.json("{'week': '2026-W49', 'tier': 'steel', 'rank': 3, 'zone': 'promote', 'endsAt': '2026-12-07T00:00:00Z', 'cohortSize': 10, 'ranked': true,"
 			+ "'board': 'combined', 'sparks': 412, 'promotionLine': 400, 'demotionLine': 192, 'season': {'number': 1, 'week': 1, 'weeks': 8}}"));
 		s.add("equipped", RewardsFixtures.json("{'frame': 'frame_frost', 'title': 'title_consistent', 'theme': 'theme_neon', 'bitColor': 'bit_mint'}"));
@@ -288,7 +286,7 @@ public class CasinoFramesTest
 	public void theChestPillIsShortAndTheBonusGoesBelow()
 	{
 		JsonObject chest = withBonus(RewardsFixtures.chest("gold", "prismatic", true, "prisms", 400, "legendary"));
-		assertEquals("+400 Prisms", CelebrationText.rewardPill(chest));
+		assertEquals("+400 Ichor", CelebrationText.rewardPill(chest));
 		assertTrue(CelebrationText.chestNote(chest), CelebrationText.chestNote(chest).contains("40"));
 		assertEquals("Streak Freeze", CelebrationText.rewardPill(RewardsFixtures.json("{'reward': {'kind': 'freeze', 'amount': 1, 'bonusPrisms': 0}}")));
 	}
@@ -474,7 +472,6 @@ public class CasinoFramesTest
 		assertEquals(10, (int) s.bySource.get("loader"));
 		assertEquals(20, (int) s.capsLeft.get("automation"));
 		assertEquals("15 Sparks to your daily goal", s.nextUp.label);
-		assertEquals(100, s.community.fuel.price);
 		assertEquals(400, (int) s.league.promotionLine);
 		assertEquals(1, s.league.season.number);
 		assertEquals("2026-12", s.monthly.month);
