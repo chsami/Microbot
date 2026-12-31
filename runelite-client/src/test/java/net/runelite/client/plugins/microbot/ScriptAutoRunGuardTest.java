@@ -3,9 +3,15 @@ package net.runelite.client.plugins.microbot;
 import java.util.Optional;
 import java.util.concurrent.Callable;
 import net.runelite.api.Client;
+import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.widgets.Widget;
 import net.runelite.client.callback.ClientThread;
+import net.runelite.client.config.ConfigManager;
+import net.runelite.client.plugins.microbot.agentserver.handler.ScriptHeartbeatRegistry;
+import net.runelite.client.plugins.microbot.util.antiban.SessionFatigue;
+import net.runelite.client.plugins.microbot.util.input.InputArbiter;
+import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.MockedStatic;
@@ -57,6 +63,37 @@ public class ScriptAutoRunGuardTest {
     @Test public void unanswerableClientThreadSkipsAutoRun() {
         doReturn(Optional.empty()).when(clientThread).runOnClientThreadOptional(any());
         assertTrue(check());
+    }
+
+    @Test public void scriptLoopKeepsThePlayersSavedMovementSettings() {
+        Script script = new Script() { };
+        ConfigManager configManager = mock(ConfigManager.class);
+        boolean previousAutoRun = Microbot.enableAutoRunOn;
+        boolean previousStamina = Microbot.useStaminaPotsIfNeeded;
+        try (MockedStatic<Microbot> microbot = mockStatic(Microbot.class);
+             MockedStatic<Rs2Player> player = mockStatic(Rs2Player.class);
+             MockedStatic<SessionFatigue> fatigue = mockStatic(SessionFatigue.class);
+             MockedStatic<InputArbiter> arbiter = mockStatic(InputArbiter.class)) {
+            microbot.when(Microbot::getClient).thenReturn(client);
+            microbot.when(Microbot::getClientThread).thenReturn(clientThread);
+            microbot.when(Microbot::getConfigManager).thenReturn(configManager);
+            microbot.when(Microbot::getBlockingEventManager).thenReturn(mock(BlockingEventManager.class));
+            microbot.when(Microbot::isLoggedIn).thenReturn(true);
+            player.when(Rs2Player::hasCompletedTutorialIsland).thenReturn(true);
+            player.when(Rs2Player::getWorldLocation).thenReturn(new WorldPoint(3200, 3200, 0));
+            when(client.getEnergy()).thenReturn(10000);
+            Microbot.enableAutoRunOn = true;
+            Microbot.useStaminaPotsIfNeeded = false;
+
+            assertTrue(script.run());
+
+            player.verify(() -> Rs2Player.toggleRunEnergy(true));
+            verifyNoInteractions(configManager);
+        } finally {
+            Microbot.enableAutoRunOn = previousAutoRun;
+            Microbot.useStaminaPotsIfNeeded = previousStamina;
+            ScriptHeartbeatRegistry.remove(script.getClass().getName());
+        }
     }
 
     /** Makes the client return a root widget for {@code group}, hidden or visible. */
