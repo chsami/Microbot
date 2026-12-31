@@ -67,6 +67,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiPredicate;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -673,8 +674,11 @@ public class QuestScript extends Script {
 				continue;
 			}
 
-			if (hasNotedVersionInInventory(itemRequirement)) {
-				needsUnnoting.add(itemRequirement);
+			List<ItemRequirement> noted = resolveMissing(itemRequirement).stream()
+					.filter(this::hasNotedVersionInInventory)
+					.collect(Collectors.toList());
+			if (!noted.isEmpty()) {
+				needsUnnoting.addAll(noted);
 				continue;
 			}
 
@@ -847,17 +851,97 @@ public class QuestScript extends Script {
 				: "Looking for a route to a bank for missing items";
 	}
 
-	private boolean acquireMissingTradableItems(List<ItemRequirement> missing, ItemRequirement stepPickup) {
-		if (!bankUnreachableStreakRunning()) {
-			notifyMissingRequirement(missing.get(0));
+	private List<ItemRequirement> resolveMissing(ItemRequirement itemRequirement) {
+		Predicate<ItemRequirement> onHand = this::isOnHandIncludingNoted;
+		Predicate<ItemRequirement> banked = onHand.or(this::canBankSupply);
+		Predicate<ItemRequirement> offered = banked.or(this::hasMatchingGrandExchangeOffer);
+		Predicate<ItemRequirement> buyable = offered.or(
+				ir -> !isCoinsRequirement(ir.getAllIds()) && isItemRequirementTradable(ir));
+		return resolveMissing(itemRequirement, this::hasItemRequirementOnPlayer,
+				Arrays.asList(onHand, banked, offered, buyable));
+	}
+
+	static List<ItemRequirement> resolveMissing(ItemRequirement itemRequirement, Predicate<ItemRequirement> onPlayer,
+			List<Predicate<ItemRequirement>> preferences) {
+		if (!(itemRequirement instanceof ItemRequirements)) {
+			return Collections.singletonList(itemRequirement);
 		}
 
-		List<ItemRequirement> actionable = new ArrayList<>();
-		for (ItemRequirement ir : missing) {
-			if (!hasMatchingGrandExchangeOffer(ir)) {
-				actionable.add(ir);
+		ItemRequirements composite = (ItemRequirements) itemRequirement;
+		if (composite.getLogicType() == LogicType.AND) {
+			List<ItemRequirement> unmet = composite.getItemRequirements().stream()
+					.filter(child -> !onPlayer.test(child))
+					.flatMap(child -> resolveMissing(child, onPlayer, preferences).stream())
+					.collect(Collectors.toList());
+			return unmet.isEmpty() ? Collections.singletonList(itemRequirement) : unmet;
+		}
+
+		if (composite.getLogicType() == LogicType.OR) {
+			List<List<ItemRequirement>> alternatives = composite.getItemRequirements().stream()
+					.map(child -> resolveMissing(child, onPlayer, preferences))
+					.collect(Collectors.toList());
+			for (Predicate<ItemRequirement> preference : preferences) {
+				for (List<ItemRequirement> alternative : alternatives) {
+					if (alternative.stream().allMatch(preference)) {
+						return alternative;
+					}
+				}
+			}
+			return alternatives.get(0);
+		}
+
+		return Collections.singletonList(itemRequirement);
+	}
+
+	private List<ItemRequirement> resolveAllMissing(List<ItemRequirement> requirements) {
+		Map<Integer, ItemRequirement> resolved = new LinkedHashMap<>();
+		for (ItemRequirement requirement : requirements) {
+			for (ItemRequirement leaf : resolveMissing(requirement)) {
+				resolved.merge(leaf.getId(), leaf, (a, b) -> b.getQuantity() > a.getQuantity() ? b : a);
 			}
 		}
+		return new ArrayList<>(resolved.values());
+	}
+
+	private boolean isOnHandIncludingNoted(ItemRequirement itemRequirement) {
+		return remainingQuantityNeeded(itemRequirement) <= 0
+				|| inventoryQuantityIncludingNoted(itemRequirement) >= itemRequirement.getQuantity();
+	}
+
+	private boolean canBankSupply(ItemRequirement itemRequirement) {
+		int bankId = bestBankItemId(itemRequirement);
+		return bankId != -1 && Rs2Bank.count(bankId) >= remainingQuantityNeeded(itemRequirement);
+	}
+
+	private int bestBankItemId(ItemRequirement itemRequirement) {
+		int bestBankId = -1;
+		int bestBankCount = 0;
+		for (Integer id : itemRequirement.getAllIds()) {
+			if (id == null || id <= 0) {
+				continue;
+			}
+			int count = Rs2Bank.count(id);
+			if (count > bestBankCount) {
+				bestBankCount = count;
+				bestBankId = id;
+			}
+		}
+		return bestBankId;
+	}
+
+	private List<ItemRequirement> withoutMatchingGrandExchangeOffer(List<ItemRequirement> requirements) {
+		return requirements.stream()
+				.filter(ir -> !hasMatchingGrandExchangeOffer(ir))
+				.collect(Collectors.toList());
+	}
+
+	private boolean acquireMissingTradableItems(List<ItemRequirement> requirements, ItemRequirement stepPickup) {
+		if (!bankUnreachableStreakRunning()) {
+			notifyMissingRequirement(requirements.get(0));
+		}
+
+		List<ItemRequirement> missing = resolveAllMissing(requirements);
+		List<ItemRequirement> actionable = withoutMatchingGrandExchangeOffer(missing);
 
 		if (actionable.isEmpty()) {
 			if (!Rs2GrandExchange.isOpen()) {
@@ -899,7 +983,7 @@ public class QuestScript extends Script {
 						stepPickup != null ? PICKUP_RESPAWN_WAIT_MS : BANK_UNREACHABLE_MIN_SPAN_MS)) {
 					stopQuesterWithReason(stepPickup != null
 							? pickupUnavailableReason(stepPickup)
-							: bankUnreachableReason(missing), Level.WARN);
+							: bankUnreachableReason(requirements), Level.WARN);
 				}
 				return true;
 			}
@@ -910,6 +994,8 @@ public class QuestScript extends Script {
 			if (!Rs2Bank.isOpen()) {
 				return true;
 			}
+			missing = resolveAllMissing(requirements);
+			actionable = withoutMatchingGrandExchangeOffer(missing);
 		}
 
 		if (isIterationCancelled()) {
@@ -926,22 +1012,9 @@ public class QuestScript extends Script {
 				continue;
 			}
 
-			int bestBankId = -1;
-			int bestBankCount = 0;
-			for (Integer id : ir.getAllIds()) {
-				if (id == null || id <= 0) {
-					continue;
-				}
-				int count = Rs2Bank.count(id);
-				if (count > bestBankCount) {
-					bestBankCount = count;
-					bestBankId = id;
-				}
-			}
-
-			if (bestBankCount >= needed) {
+			if (canBankSupply(ir)) {
 				fromBank.add(ir);
-				bankWithdrawId.put(ir, bestBankId);
+				bankWithdrawId.put(ir, bestBankItemId(ir));
 			} else {
 				toBuy.add(ir);
 			}
