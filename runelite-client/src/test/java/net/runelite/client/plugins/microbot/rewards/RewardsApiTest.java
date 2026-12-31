@@ -170,7 +170,7 @@ public class RewardsApiTest
 		out.mkdirs();
 		ImageIO.write(image, "png", new File(out, "cloud-section.png"));
 		assertTrue((image.getRGB(14, 14) >>> 24) > 0);
-		assertTrue(RewardsSection.tooltip(s).contains("Prisms: 340"));
+		assertTrue(RewardsSection.tooltip(s).contains("Ichor: 340"));
 		assertTrue(RewardsPanel.checkinDone(s));
 		assertFalse(RewardsPanel.checkinDone(none));
 		assertEquals("Your 23-day streak is at risk · 15 more Sparks today keeps it", CelebrationText.atRiskToast(s));

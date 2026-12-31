@@ -312,6 +312,11 @@ tasks.register<Test>("runUnitTests") {
     exclude("**/threadsafety/ClientThreadScannerTest.class")
     exclude("**/ScreenshotHandlerTest.class")
 
+    // Most of the suite's time is spent waiting on timeouts, so classes run side by side in separate JVMs.
+    // Gradle caps this at --max-workers. Use -Pmicrobot.test.forks=1 to run them one after another.
+    maxParallelForks = providers.gradleProperty("microbot.test.forks").map { it.toInt() }
+        .getOrElse(Runtime.getRuntime().availableProcessors().coerceIn(1, 4))
+
     useJUnit()
 
     testLogging {

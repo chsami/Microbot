@@ -898,7 +898,7 @@
         "tint": "rarity.epic",
         "hero": "chest finalTier w = hero.h * 64 / 56 * 0.95, centred on hero",
         "heroOverride": {"cy": 112},
-        "number": "+amount (Prisms) or the reward name, baseline 218 font 44 with the prism icon 0.8 * font left of it",
+        "number": "+amount (Ichor) or the reward name, baseline 218 font 44 with the prism icon 0.8 * font left of it",
         "title": "rarity word, letter-spacing 0.14 em, rarity colour",
         "subtitle": "{Tier} chest{ · upgraded from {tier}!}",
         "cta": "Collect"
@@ -1174,7 +1174,7 @@
       "border": ["ink", 1.2],
       "text": {"font": 15, "colour": "#FFFFFF", "spacingEm": 0.12, "value": "{TIER} LEAGUE"}
     },
-    "rankLine": {"cx": 300, "baseline": 172, "font": 13, "colour": "#CFC8DC", "value": "#{rank} · {sparks} Sparks · +{prisms} Prisms"},
+    "rankLine": {"cx": 300, "baseline": 172, "font": 13, "colour": "#CFC8DC", "value": "#{rank} · {sparks} Sparks · +{prisms} Ichor"},
     "cta": {"cx": 300, "y": 326, "w": 156, "h": 28},
     "portrait": "same geometry scaled 0.6 and centred at x 180, baseY 520; shield cy 150 h 120; plaque y 222 w 260; rankLine 290; cta y 540"
   },
@@ -1292,7 +1292,7 @@
       "text": "ink",
       "font": 12,
       "value": "{to} days! Next: {next}-day {reward}",
-      "rewards": {"3": "Wooden chest + Freeze", "7": "Iron chest + Freeze", "14": "Gold chest", "30": "Prismatic chest + title", "50": "Gold chest + 50 Prisms", "100": "Prismatic chest + frame", "150": "Gold chest + 100 Prisms", "200": "Gold chest + 100 Prisms", "250": "Gold chest + 100 Prisms", "365": "2 Prismatic chests + title"},
+      "rewards": {"3": "Wooden chest + Freeze", "7": "Iron chest + Freeze", "14": "Gold chest", "30": "Prismatic chest + title", "50": "Gold chest + 50 Ichor", "100": "Prismatic chest + frame", "150": "Gold chest + 100 Ichor", "200": "Gold chest + 100 Ichor", "250": "Gold chest + 100 Ichor", "365": "2 Prismatic chests + title"},
       "inMs": [1700, 1950],
       "ease": "outBack",
       "fromDy": 10
@@ -1852,7 +1852,7 @@
       "streak_lost": "Your streak has ended. You can repair it until {repairUntil}.",
       "league_result": "League week {week}: rank {rank} in the {tier} League.",
       "boost_started": "Spark Boost active: 2x Sparks for {minutes} minutes.",
-      "prism_rain": "You receive <col=06600c>{amount} Prisms</col>.",
+      "prism_rain": "You receive <col=06600c>{amount} Ichor</col>.",
       "monthly_badge": "Congratulations, you have earned the <col=06600c>{badge}</col> badge!",
       "month_recap": "Your {month} recap is ready.",
       "type": "GAMEMESSAGE (Emulator chat game message; Loader client.addChatMessage(ChatMessageType.GAMEMESSAGE))"
@@ -2715,7 +2715,7 @@
       "renderer": "casino/build.mjs atlas | refs; casino/quant.py; casino/export_tokens.py"
     },
     "copy": {
-      "rule": "Prisms are a free reward currency and Sparks are points. No word on any surface may suggest money, betting or chance-for-value.",
+      "rule": "Ichor is a free reward currency and Sparks are points. No word on any surface may suggest money, betting or chance-for-value.",
       "banned": [
         "bet",
         "betting",
@@ -2751,7 +2751,7 @@
         "chest",
         "reveal",
         "reward",
-        "Prisms",
+        "Ichor",
         "Sparks",
         "streak",
         "goal met",
@@ -2780,13 +2780,13 @@
         "milestoneTitle": "{n}-day milestone",
         "chestTitle": "{Tier} chest",
         "upgrade": "UPGRADE · {from} → {to}",
-        "amountPill": "+{n} Prisms",
+        "amountPill": "+{n} Ichor",
         "collect": "Collect",
         "openChest": "Open chest",
         "seeLeague": "See league",
         "seeBadges": "See badges",
         "welcomeTitle": "Welcome to Rewards!",
-        "welcomeSub": "Your first shop item costs just 50 Prisms",
+        "welcomeSub": "Your first shop item costs just 50 Ichor",
         "welcomeCta": "Visit the shop",
         "promoted": "Promoted to {Tier}",
         "champion": "{Tier} champion",
@@ -2797,7 +2797,7 @@
         "unrankedHint": "Earn Sparks on a day you play yourself to be ranked",
         "streakLost": "{n}-day streak ended",
         "repairUntil": "Repair it until {day} {time}",
-        "repairBtn": "Repair · 300 Prisms",
+        "repairBtn": "Repair · 300 Ichor",
         "earnBackBtn": "Earn it back free",
         "streakRepaired": "{n}-day streak restored",
         "freezeUsed": "Streak Freeze used",
@@ -2806,7 +2806,7 @@
         "boostSub": "2x Sparks for {mm:ss}",
         "questDone": "Quest complete",
         "questSub": "{title} · {Tier} chest ready",
-        "prismRain": "+{n} Prisms",
+        "prismRain": "+{n} Ichor",
         "monthBadge": "{Month} badge · {Badge}",
         "recapTitle": "{Month} recap",
         "recapLine": "See you in {Next}!",
@@ -2864,11 +2864,11 @@
         "repairedRibbon": "STREAK SAVED",
         "repairedTitle": "{n}-day streak restored",
         "repairedHow": {
-          "prisms": "Repaired with 300 Prisms",
+          "prisms": "Repaired with 300 Ichor",
           "earnBack": "Earned back free"
         },
         "repairShopName": "Streak Repair",
-        "repairButton": "Repair · {price} Prisms",
+        "repairButton": "Repair · {price} Ichor",
         "repairDeadline": "Repair it until {day} {time}",
         "earnBackButton": "Earn it back free",
         "earnBackUsed": {
@@ -2883,12 +2883,12 @@
         "chestResult": "{Tier} chest · {Rarity} reward",
         "chestResultUpgraded": "{Tier} chest · upgraded from {From}",
         "chestResultWelcome": "Welcome chest · a gift to start you off",
-        "chestBonus": "+{n} bonus Prisms",
+        "chestBonus": "+{n} bonus Ichor",
         "rewardPill": {
-          "prisms": "+{n} Prisms",
+          "prisms": "+{n} Ichor",
           "boost": "Spark Boost · {n} min",
           "freeze": "Streak Freeze",
-          "freezeFull": "+60 Prisms · Streak Freezes full",
+          "freezeFull": "+60 Ichor · Streak Freezes full",
           "cosmetic": "{Item}"
         },
         "rarityReward": "{Rarity} reward",
@@ -2900,8 +2900,8 @@
         "oddsRow": "{reward} · {pct}%",
         "oddsCosmetic": "A {rarities} cosmetic you don't own yet",
         "oddsUpgrade": "Upgrade to the next tier: {normal}% ({boosted}% for the Gold chest of a day with all 3 quests done). Prismatic chests can't upgrade.",
-        "oddsWelcome": "Your first chest is the Welcome chest: always a Gold chest with 25 Prisms.",
-        "oddsFreezeFull": "A Streak Freeze while you hold 2 becomes 60 Prisms.",
+        "oddsWelcome": "Your first chest is the Welcome chest: always a Gold chest with 25 Ichor.",
+        "oddsFreezeFull": "A Streak Freeze while you hold 2 becomes 60 Ichor.",
         "selfHintTitle": "Waiting for you: do one thing yourself today",
         "selfHint": {
           "dashboard": "Check in or open a dashboard page yourself so today counts",
@@ -2951,10 +2951,6 @@
           "milestone": "Streak milestone",
           "challenge": "Streak Challenge complete"
         },
-        "communityName": "Community quest",
-        "fuelButton": "Add {sparks} Sparks · {price} Prisms",
-        "fuelTooltip": "Spend {price} Prisms to add {sparks} Sparks to this week's Community quest. Once a week; it doesn't count for your goal or league.",
-        "fuelDone": "You fuelled the Community quest this week (+{sparks} Sparks)",
         "promotionLine": "Promotion line: {n} Sparks · you {mine}",
         "titleNames": {
           "title_rookie": "the Rookie",
@@ -2993,23 +2989,23 @@
         "earnBackHow": "Free: reach your goal and finish all 3 quests on one day before then (once every 30 days)",
         "challengeName": "Streak Challenge",
         "challengeHead": "STREAK CHALLENGE",
-        "challengePitch": "Put in {cost} Prisms, meet your goal on {days} days and get {back} Prisms back.",
+        "challengePitch": "Put in {cost} Ichor, meet your goal on {days} days and get {back} Ichor back.",
         "challengeOption": "{days} days · get {back} back",
-        "challengeStart": "Start · {cost} Prisms",
+        "challengeStart": "Start · {cost} Ichor",
         "challengeRulesLink": "How it works",
         "challengeRulesTitle": "How the Streak Challenge works",
         "challengeRules": [
           "Day 1 is today. A day counts when you meet your daily goal and do something yourself, the same rule as your streak.",
           "A Streak Freeze, or a time zone change that skips a date, pauses the challenge for that day. It doesn't count and doesn't end it.",
-          "A missed day without a Streak Freeze ends the challenge, and the {cost} Prisms are not returned. Repairing your streak afterwards saves the streak, not the challenge.",
-          "You can cancel and get all {cost} Prisms back until {day} {time}. After that, stopping returns nothing.",
+          "A missed day without a Streak Freeze ends the challenge, and the {cost} Ichor is not returned. Repairing your streak afterwards saves the streak, not the challenge.",
+          "You can cancel and get all {cost} Ichor back until {day} {time}. After that, stopping returns nothing.",
           "It only depends on what you do. Nothing is random.",
           "One challenge at a time. It never starts again by itself."
         ],
         "challengeReminderOpt": "Also remind me at {time} if my streak is at risk",
         "challengeProgress": "{met} of {days} days done",
         "challengeShort": "Challenge {met}/{days}",
-        "challengeBack": "+{back} Prisms when you finish",
+        "challengeBack": "+{back} Ichor when you finish",
         "challengeToday": {
           "met": "Today counted",
           "pending": "Meet your goal today to count it"
@@ -3018,25 +3014,25 @@
           "one": "Paused 1 day so far",
           "other": "Paused {n} days so far"
         },
-        "challengeCommitted": "{cost} Prisms in your Streak Challenge",
-        "challengeCancel": "Cancel · get {cost} Prisms back",
+        "challengeCommitted": "{cost} Ichor in your Streak Challenge",
+        "challengeCancel": "Cancel · get {cost} Ichor back",
         "challengeCancelUntil": "Cancel for a full refund until {day} {time}",
         "challengeStop": "Stop challenge",
-        "challengeStopConfirm": "Stop the challenge? The {cost} Prisms you put in are not returned.",
+        "challengeStopConfirm": "Stop the challenge? The {cost} Ichor you put in is not returned.",
         "challengeDoneTitle": "Streak Challenge complete",
-        "challengeDoneSub": "{days} of {days} days · +{back} Prisms",
+        "challengeDoneSub": "{days} of {days} days · +{back} Ichor",
         "challengeEndedTitle": "Streak Challenge ended",
-        "challengeEndedSub": "A missed day ended it after {met} of {days} days. The {cost} Prisms were not returned.",
-        "challengeCancelledSub": "Cancelled · {cost} Prisms returned",
+        "challengeEndedSub": "A missed day ended it after {met} of {days} days. The {cost} Ichor was not returned.",
+        "challengeCancelledSub": "Cancelled · {cost} Ichor returned",
         "challengeStoppedSub": "Stopped after {met} of {days} days",
         "challengeAdminSub": "Ended by the Microbot team",
         "challengeAgain": "Start another",
         "challengeLostLine": "Your Streak Challenge ended after {met} of {days} days",
-        "challengeOptOutWarn": "Turning Rewards off ends your Streak Challenge. The {cost} Prisms come back only until day 1 ends.",
+        "challengeOptOutWarn": "Turning Rewards off ends your Streak Challenge. The {cost} Ichor comes back only until day 1 ends.",
         "challengeLocked": {
           "streak_short": "Needs a 3-day streak",
           "repair_open": "Not while a streak repair is open",
-          "insufficient_prisms": "Needs {cost} Prisms",
+          "insufficient_prisms": "Needs {cost} Ichor",
           "active": "One challenge at a time",
           "not_available": "Not available right now"
         },
@@ -3136,7 +3132,7 @@
         "repaired": "\"Streak saved\" and the STREAK SAVED ribbon belong to streak_repaired only; freeze_used always says freezeUsedTitle",
         "repairDeadline": "{day} {time} = the last local minute of the window in the profile tz: repair.until (or streak_lost.repairUntil) minus 1 minute; {day} = short weekday in the surface locale (\"Sun\"), {time} formatted like reminderTime (\"23:59\" / \"11:59 PM\"). One verb: until. Never \"before\", \"by\" or 00:00.",
         "reminderTime": "{time} = 20:00 local formatted by the surface in the user's locale: dashboard/Emulator Intl.DateTimeFormat(undefined, {hour: 'numeric', minute: '2-digit'}); Java DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT) with Locale.getDefault(). Never a hard-coded \"8 PM\" or \"20:00\".",
-        "rewardPill": "the pill holds only the reward itself; bonus Prisms (Prismatic boost/freeze rows) go in the sub line as chestBonus; shrink to 10 px before any ellipsis",
+        "rewardPill": "the pill holds only the reward itself; bonus Ichor (Prismatic boost/freeze rows) go in the sub line as chestBonus; shrink to 10 px before any ellipsis",
         "rarity": "rarity is always \"{Rarity} reward\" (ribbon words stay); never \"{Rarity} chest\"",
         "oddsLink": "the label is \"Drop rates\" (the word odds is banned in copy; the route name /odds is code). Shown on every chest reveal (mid and big, also reduced and the Off minor card) next to freeLine, and in help/How Rewards work. Opens the drop-rate sheet from GET /api/rewards/odds.",
         "selfHint": "one line under the quests / goal when any quest is pendingHuman or today.humanSeen is false; colour gold/amber (casino.palette spark or amber), never red; replaces \"Check in to count it\", \"Play yourself to unlock\", \"do anything yourself\"",
@@ -3147,7 +3143,7 @@
         "milestone": "{reward} = casino.milestones row short (pill in pills/callouts) for streak.nextMilestone; {Tier} = its chest tier; no surface keeps its own milestone table",
         "overlayHint": "Java overlays (Loader, classic client) draw no buttons: big/mid moments show one hint line at the CTA slot, tapToFinish while animating and tapToClose on the final frame",
         "pages": "keys = dashboard.page_view page values and routes; values = the dashboard menu labels (Microbot-Dashboard app/layouts/default.vue, app/utils/breadcrumbs.ts @ 5558e2d). My sessions sits under the Emulator menu section and shows only with Mouse Lab access.",
-        "challenge": "Streak Challenge copy says \"put in\" and \"get back\" for the Prisms; never any casino.copy.banned word (no wager, bet, stake, odds, double or nothing, luck). {day} {time} in challengeRules and challengeCancelUntil = challenge.active.cancelUntil minus 1 minute, formatted like repairDeadline. The rules sheet is shown before the first start on every device and from How it works; the start button stays disabled until the sheet was shown once.",
+        "challenge": "Streak Challenge copy says \"put in\" and \"get back\" for the Ichor; never any casino.copy.banned word (no wager, bet, stake, odds, double or nothing, luck). {day} {time} in challengeRules and challengeCancelUntil = challenge.active.cancelUntil minus 1 minute, formatted like repairDeadline. The rules sheet is shown before the first start on every device and from How it works; the start button stays disabled until the sheet was shown once.",
         "friends": "Friend names are shown as sent (handle or display name, the friend chose via showNameInLeague); never add an e-mail, id or \"#\". null streak or weeklySparks shows friendsHidden in muted text, never 0. Codes are shown as XXXXX-XXXXX in Montserrat 800 with letter-spacing .08em. No copy says a request was declined or blocked: the sender only sees friendsOutgoing until friendsExpired."
       },
       "chat": {
@@ -3163,11 +3159,11 @@
         "streak_lost": "your streak ended. Repair it until {day} {time}.",
         "league_result": "{week}: #{rank} in the {Tier} League.",
         "boost_started": "Spark Boost · 2x Sparks for {minutes} min.",
-        "prism_rain": "+{amount} Prisms.",
+        "prism_rain": "+{amount} Ichor.",
         "monthly_badge": "{Month} badge · {Badge}.",
         "month_recap": "your {Month} recap is ready.",
         "friend_quest": "friend quest complete with {name} · Gold chest ready.",
-        "prism_rain:challenge": "Streak Challenge complete · +{amount} Prisms."
+        "prism_rain:challenge": "Streak Challenge complete · +{amount} Ichor."
       }
     },
     "palette": {
@@ -4424,11 +4420,11 @@
         "layout": {
           "machine": "reel.machine centred at (300, 100); ribbon.CHEST_REVEAL on its top edge",
           "ribbon": "ribbon.LEGENDARY over the machine at (300, 96) after the reveal, w 300 u",
-          "pill": "amount pill at (300, 150): charcoal pill, gold edge, prism + goldText \"+N Prisms\" 22 u",
+          "pill": "amount pill at (300, 150): charcoal pill, gold edge, prism + goldText \"+N Ichor\" 22 u",
           "chest": "chest.<finalTier>.open at (300, 210) s 0.95 with glow.white .5 over the lid, beams + sunburst from (300, 205) + glow.gold aura",
           "upgrade": "upgrade line goldText 16 at (300, 290) for 600 ms when upgraded",
           "title": "chestTitle of finalTier",
-          "subtitle": "reward line (boost minutes / freeze / cosmetic name / \"+40 bonus Prisms\")",
+          "subtitle": "reward line (boost minutes / freeze / cosmetic name / \"+40 bonus Ichor\")",
           "cta": "Collect",
           "bit": "wow at 4400, cheer at 5600",
           "wallet": "the surface Prism counter (dashboard top bar, Emulator chip, Loader pill) receives the shards"
@@ -4690,7 +4686,7 @@
           "head": "word.<RARITY> at head (rarity colour)",
           "reel": "reel.single at heroL with stone.1, lands on symbolByTier",
           "chest": "chest.<finalTier> at (360, 200) s 0.9, opens at 1500",
-          "amount": "goldText \"+N Prisms\" 20 at (360, 262) with prism.s",
+          "amount": "goldText \"+N Ichor\" 20 at (360, 262) with prism.s",
           "subtitle": "\"{Tier} chest\" at (300, 286) faded",
           "bit": "mid bit wow -> cheer"
         },
@@ -4812,7 +4808,7 @@
           "hero": "badge.<newTier> at (316, 124) s 0.97 (flips from the old badge)",
           "plaque": "charcoal plaque (150, 186, 300, 62) gold edge: top 3 rows 20 u (rank chip 1-3 gold/steel/bronze, handle, spark.s + Sparks), you highlighted gold",
           "title": "promoted",
-          "subtitle": "\"+50 Prisms · Gold chest · Week {w}\"",
+          "subtitle": "\"+50 Ichor · Gold chest · Week {w}\"",
           "cta": "See league",
           "bit": "cheer at (524, 318)"
         },
@@ -4913,7 +4909,7 @@
         "durationMs": 5800,
         "like": "league_result:promoted",
         "ribbon": "ribbon.CHAMPION",
-        "differences": "hero badge.dragon at (300, 132) s 1.03 (crown), no old badge/arrow, shower 140 (gilded mix regardless of theme), subtitle \"+100 Prisms · title Pacer Breaker\" on the first #1"
+        "differences": "hero badge.dragon at (300, 132) s 1.03 (crown), no old badge/arrow, shower 140 (gilded mix regardless of theme), subtitle \"+100 Ichor · title Pacer Breaker\" on the first #1"
       },
       "monthly_badge": {
         "size": "big",
@@ -5179,7 +5175,7 @@
           "hero": "med.ring.<metal> + med.glyph.<family> at heroL s 1.02; med.tier.<numeral> at (214, 244)",
           "title": "Cinzel 20 goldText \"{Title} {numeral}\" at (370, 172)",
           "line": "family metric line body 600 12 faded at (370, 194) (\"Longest streak 14 days\")",
-          "amount": "prism.s + goldText \"+{prisms} Prisms\" 18 at (370, 226)",
+          "amount": "prism.s + goldText \"+{prisms} Ichor\" 18 at (370, 226)",
           "bit": "cheer"
         },
         "timeline": [
@@ -5290,7 +5286,7 @@
           "hero": "flame.out at heroL s 0.83 + flaps of the lost count (greyed .6)",
           "title": "streakLost",
           "line": "repairUntil",
-          "buttons": "crimson \"Repair · 300\" with prism.s (only with >= 300 Prisms, else disabled with \"Need 300 Prisms\") + ghost \"Earn it back free\" (earnBack.available); Loader/client: no buttons in the overlay, the panel shows them",
+          "buttons": "crimson \"Repair · 300\" with prism.s (only with >= 300 Ichor, else disabled with \"Need 300 Ichor\") + ghost \"Earn it back free\" (earnBack.available); Loader/client: no buttons in the overlay, the panel shows them",
           "bit": "sad (slump)"
         }
       },
@@ -5301,7 +5297,7 @@
           "head": "ribbon.STREAK_SAVED at (300, 92) w 250",
           "hero": "flame.<tier> at heroL s 0.85 relighting (scale 0 -> 1 spring from a spark)",
           "title": "streakRepaired",
-          "line": "\"Repaired with 300 Prisms\" or \"Earned back\"",
+          "line": "\"Repaired with 300 Ichor\" or \"Earned back\"",
           "bit": "cheer (hop)"
         }
       },
@@ -5466,7 +5462,7 @@
           "title": "Cinzel 20 goldText challengeDoneTitle at (370, 160)",
           "pips": "{days} pips at (370, 184) pitch 12 u (14 days: pitch 10 u): flame.ember.s s 0.5 each, all lit",
           "line": "challengeDoneSub body 600 12 faded at (370, 204)",
-          "amount": "prism.s + goldText \"+{amount} Prisms\" 18 at (370, 232)",
+          "amount": "prism.s + goldText \"+{amount} Ichor\" 18 at (370, 232)",
           "bit": "cheer"
         },
         "timeline": [
@@ -5678,7 +5674,7 @@
         },
         "sidePanel": {
           "rect": "the side-panel area (Resizable 1077, 490, 203, 273 at 1280x800; Fixed 553, 205, 190, 261)",
-          "look": "the Loader panel design at 203 px width: Cinzel title + brush, streak card (flame 36 + flaps 18 + DAY STREAK), goal card (ring 16 + text), 3 quest mini rows h 32, league line, Prisms + odometer, OPEN CHEST crimson button; charcoal tile background instead of the OSRS stone",
+          "look": "the Loader panel design at 203 px width: Cinzel title + brush, streak card (flame 36 + flaps 18 + DAY STREAK), goal card (ring 16 + text), 3 quest mini rows h 32, league line, Ichor + odometer, OPEN CHEST crimson button; charcoal tile background instead of the OSRS stone",
           "scroll": "content scrolls inside the rect when taller"
         },
         "moments": {
@@ -5724,7 +5720,7 @@
             [
               "prisms",
               44,
-              "prism + \"Prisms\" + odometer cells 16 x 26"
+              "prism + \"Ichor\" + odometer cells 16 x 26"
             ],
             [
               "open chest",
@@ -5864,7 +5860,7 @@
     },
     "milestones": {
       "source": "Microbot-Api MicrobotApi/Services/Rewards/RewardsCatalog.cs MilestoneFor + Milestones @ d82c4b5 (verified 2026-12-06); docs/rewards.md",
-      "rule": "streak.nextMilestone picks the row; rows after 365 repeat every 100 days. A milestone freeze while 2 are held arrives as 60 Prisms. No surface keeps its own table; dailyCard.callout.rewards is filled from these pill strings.",
+      "rule": "streak.nextMilestone picks the row; rows after 365 repeat every 100 days. A milestone freeze while 2 are held arrives as 60 Ichor. No surface keeps its own table; dailyCard.callout.rewards is filled from these pill strings.",
       "list": [
         {
           "days": 3,
@@ -5913,8 +5909,8 @@
           "freezes": 0,
           "prisms": 50,
           "item": null,
-          "short": "Gold chest + 50 Prisms",
-          "pill": "Gold chest + 50 Prisms"
+          "short": "Gold chest + 50 Ichor",
+          "pill": "Gold chest + 50 Ichor"
         },
         {
           "days": 100,
@@ -5933,8 +5929,8 @@
           "freezes": 0,
           "prisms": 100,
           "item": null,
-          "short": "Gold chest + 100 Prisms",
-          "pill": "Gold chest + 100 Prisms"
+          "short": "Gold chest + 100 Ichor",
+          "pill": "Gold chest + 100 Ichor"
         },
         {
           "days": 200,
@@ -5943,8 +5939,8 @@
           "freezes": 0,
           "prisms": 100,
           "item": null,
-          "short": "Gold chest + 100 Prisms",
-          "pill": "Gold chest + 100 Prisms"
+          "short": "Gold chest + 100 Ichor",
+          "pill": "Gold chest + 100 Ichor"
         },
         {
           "days": 250,
@@ -5953,8 +5949,8 @@
           "freezes": 0,
           "prisms": 100,
           "item": null,
-          "short": "Gold chest + 100 Prisms",
-          "pill": "Gold chest + 100 Prisms"
+          "short": "Gold chest + 100 Ichor",
+          "pill": "Gold chest + 100 Ichor"
         },
         {
           "days": 365,

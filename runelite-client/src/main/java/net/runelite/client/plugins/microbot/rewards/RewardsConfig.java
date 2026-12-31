@@ -76,7 +76,7 @@ public interface RewardsConfig extends Config
 	@ConfigItem(
 		keyName = OVERLAY,
 		name = "Show the Rewards bar in the game",
-		description = "Draws the Rewards bar with your streak and Prisms in the top-right corner of the game",
+		description = "Draws the Rewards bar with your streak and Ichor in the top-right corner of the game",
 		position = 3
 	)
 	default boolean rewardsOverlay()

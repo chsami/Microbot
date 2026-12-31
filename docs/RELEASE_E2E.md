@@ -72,7 +72,7 @@ The script prints `summary.md`, a Markdown table you can paste into the release 
 
 `SKIPPED` means the account cannot exercise the check, for example the bank is full and no junk item has a bank stack, the profile has no bank PIN, or the Grand Exchange clerk refuses this account. It is not a failure, but say so in the PR. `NOT_RUN` comes from `--fail-fast` or from running out of the total budget, and it fails the run.
 
-When a check fails, look at `detail`, then at `details` in `result.json`, then at `<home>/.runelite/logs/client.log`. Lines from the harness are tagged `[ReleaseE2E]` and run on `ReleaseE2E-<check>` threads. To rerun one check, pass its id: `scripts/run-release-e2e.sh quick bank`.
+When a check fails, look at `detail`, then at `details` in `result.json`, then at `<home>/.runelite/logs/client.log` (up to the login) and `client-<account>.log` (after it). Lines from the harness are tagged `[ReleaseE2E]` and run on `ReleaseE2E-<check>` threads. To rerun one check, pass its id: `scripts/run-release-e2e.sh quick bank`.
 
 ## Log allowlist
 

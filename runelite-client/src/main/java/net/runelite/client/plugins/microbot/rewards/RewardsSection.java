@@ -216,7 +216,7 @@ final class RewardsSection extends JPanel
 			return null;
 		}
 		StringBuilder text = new StringBuilder("<html>Microbot Rewards: ").append(streakLine(s).toLowerCase(java.util.Locale.ROOT))
-			.append(", ").append(goalLine(s)).append(" today<br>Prisms: ").append(s.prisms);
+			.append(", ").append(goalLine(s)).append(" today<br>Ichor: ").append(s.prisms);
 		if (!s.chests.isEmpty())
 		{
 			text.append("<br>A chest is waiting");

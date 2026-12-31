@@ -17,7 +17,6 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -132,7 +131,6 @@ public class RewardsPlugin extends Plugin
 	private volatile long leagueAt;
 	private volatile JsonObject friendsBoard;
 	private volatile long friendsAt;
-	private volatile String fuelKey;
 	private ScheduledFuture<?> nextPoll;
 	private ScheduledFuture<?> release;
 	private ScheduledFuture<?> wake;
@@ -826,7 +824,6 @@ public class RewardsPlugin extends Plugin
 		leagueAt = 0;
 		friendsBoard = null;
 		friendsAt = 0;
-		fuelKey = null;
 	}
 
 	private void gated()
@@ -1233,51 +1230,11 @@ public class RewardsPlugin extends Plugin
 				}
 				catch (RewardsApi.Failure f)
 				{
-					note("insufficient_prisms".equals(f.errorCode) ? "Not enough Prisms to repair the streak" : "The repair window has closed");
+					note("insufficient_prisms".equals(f.errorCode) ? "Not enough Ichor to repair the streak" : "The repair window has closed");
 				}
 				catch (IOException e)
 				{
 					note("Can't reach Microbot right now");
-				}
-				pollSoon();
-			});
-		}
-
-		@Override
-		public void fuel()
-		{
-			String key = fuelKey == null ? "fuel:" + UUID.randomUUID() : fuelKey;
-			fuelKey = key;
-			run(() ->
-			{
-				String text;
-				boolean done = false;
-				try
-				{
-					JsonObject response = api.fuel(key);
-					fuelKey = null;
-					done = true;
-					text = RewardsState.bool(response, "alreadyFueled", false) ? "You already fuelled the Community quest this week" : "You fuelled the Community quest";
-				}
-				catch (RewardsApi.Failure f)
-				{
-					if (f.code >= 400 && f.code < 500 && f.code != 429)
-					{
-						fuelKey = null;
-						done = "limit_reached".equals(f.errorCode);
-					}
-					text = "insufficient_prisms".equals(f.errorCode) ? "Not enough Prisms to fuel the Community quest" : "limit_reached".equals(f.errorCode) ? "You already fuelled the Community quest this week" : "The Community quest couldn't be fuelled; try again";
-				}
-				catch (IOException e)
-				{
-					text = "Can't reach Microbot right now";
-				}
-				String shown = text;
-				boolean fuelled = done;
-				RewardsPanel p = panel;
-				if (p != null)
-				{
-					SwingUtilities.invokeLater(() -> p.fuelled(shown, fuelled));
 				}
 				pollSoon();
 			});
