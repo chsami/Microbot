@@ -171,7 +171,7 @@ public class Rs2Antiban {
 
     public static void setActivityIntensity(ActivityIntensity activityIntensity) {
         Rs2AntibanSettings.dynamicIntensity = false;
-        Rs2Antiban.activityIntensity = activityIntensity;
+        Rs2Antiban.activityIntensity = activityIntensity != null ? activityIntensity : ActivityIntensity.EXTREME;
     }
 
 
