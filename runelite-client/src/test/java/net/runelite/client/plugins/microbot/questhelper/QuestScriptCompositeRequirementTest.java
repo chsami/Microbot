@@ -10,6 +10,7 @@ import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.questhelper.requirements.item.ItemRequirement;
 import net.runelite.client.plugins.microbot.questhelper.requirements.item.ItemRequirements;
 import net.runelite.client.plugins.microbot.questhelper.requirements.util.LogicType;
+import net.runelite.client.plugins.microbot.questhelper.steps.DetailedQuestStep;
 import net.runelite.client.plugins.microbot.util.bank.Rs2Bank;
 import net.runelite.client.plugins.microbot.util.bank.enums.BankLocation;
 import net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange;
@@ -19,11 +20,14 @@ import org.junit.Before;
 import org.junit.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
+import org.slf4j.event.Level;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.function.Predicate;
@@ -53,8 +57,12 @@ public class QuestScriptCompositeRequirementTest
 	private MockedStatic<Rs2GrandExchange> grandExchange;
 
 	@Before
-	public void setUp()
+	public void setUp() throws Exception
 	{
+		Field notices = QuestScript.class.getDeclaredField("lastMissingRequirementNotice");
+		notices.setAccessible(true);
+		((Map<?, ?>) notices.get(null)).clear();
+
 		client = mock(Client.class);
 		ItemComposition tradable = mock(ItemComposition.class);
 		when(tradable.isTradeable()).thenReturn(true);
@@ -173,6 +181,44 @@ public class QuestScriptCompositeRequirementTest
 		inventory.when(() -> Rs2Inventory.itemQuantity(NOTED_MACKEREL)).thenReturn(10);
 
 		assertEquals(Collections.singletonList(mackerel), resolve(food));
+	}
+
+	@Test
+	public void notedAlternativeIsUnnotedByTheMissingItemsPass() throws Exception
+	{
+		inventory.when(() -> Rs2Inventory.itemQuantity(NOTED_MACKEREL)).thenReturn(10);
+		bank.when(() -> Rs2Bank.depositAll(NOTED_MACKEREL)).thenAnswer(inv -> {
+			inventory.when(() -> Rs2Inventory.itemQuantity(NOTED_MACKEREL)).thenReturn(0);
+			return true;
+		});
+		QuestHelperPlugin plugin = mock(QuestHelperPlugin.class);
+		QuestScript questScript = new QuestScript()
+		{
+			@Override
+			protected QuestHelperPlugin getQuestHelperPlugin()
+			{
+				return plugin;
+			}
+		};
+		DetailedQuestStep step = mock(DetailedQuestStep.class);
+		when(step.getRequirements()).thenReturn(Collections.singletonList(food));
+
+		Method method = QuestScript.class.getDeclaredMethod("handleMissingItemRequirements", DetailedQuestStep.class);
+		method.setAccessible(true);
+		assertTrue((boolean) method.invoke(questScript, step));
+
+		bank.verify(() -> Rs2Bank.depositAll(NOTED_MACKEREL));
+		bank.verify(() -> Rs2Bank.withdrawX(ItemID.RAW_MACKEREL, 10));
+	}
+
+	@Test
+	public void missingNoticeOnlyShowsARealQuantity() throws Exception
+	{
+		acquire(food);
+		acquire(axes);
+
+		microbot.verify(() -> Microbot.log("Quest helper missing required item: Mackerel or snail", Level.WARN));
+		microbot.verify(() -> Microbot.log("Quest helper missing required item: Bronze axe x10", Level.WARN));
 	}
 
 	@Test

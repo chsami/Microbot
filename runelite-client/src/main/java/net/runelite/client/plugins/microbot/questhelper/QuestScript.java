@@ -1143,7 +1143,8 @@ public class QuestScript extends Script {
 
 		if (bankWithdrawalMissed && Rs2Inventory.isFull()) {
 			Rs2Bank.closeBank();
-			stopQuesterWithReason("Inventory is full, so missing quest items can't be withdrawn. Free some slots and restart.",
+			stopQuesterWithReason("Inventory is full, so the remaining quest items can't be withdrawn. "
+							+ "Bank anything you don't need for the current step, then turn the quest helper back on.",
 					Level.WARN);
 			return true;
 		}
@@ -2051,10 +2052,10 @@ public class QuestScript extends Script {
 		lastMissingRequirementNotice.put(key, now);
 
 		String itemName = requirementLabel(itemRequirement);
-		int quantity = Math.max(itemRequirement.getQuantity(), 1);
+		int quantity = itemRequirement.getQuantity();
 
 		Microbot.status = "Missing: " + itemName;
-		Microbot.log(String.format("Quest helper missing required item: %s x%d", itemName, quantity), Level.WARN);
+		Microbot.log("Quest helper missing required item: " + itemName + (quantity > 0 ? " x" + quantity : ""), Level.WARN);
 	}
 
 	private boolean lootGroundItem(int itemId, int radius) {

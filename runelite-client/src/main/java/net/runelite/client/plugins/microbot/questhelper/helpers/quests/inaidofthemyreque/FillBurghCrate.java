@@ -49,11 +49,11 @@ public class FillBurghCrate extends DetailedQuestStep
 		crate = new ItemRequirement("Crate", ItemID.BURGH_GENERALSTORE_CRATE);
 		tinderbox3 = new ItemRequirement("Tinderbox", ItemID.TINDERBOX, 3);
 		bronzeAxe10 = new ItemRequirement("Bronze axe", ItemID.BRONZE_AXE, 10);
-		rawSnailsOrMackerel = new ItemRequirement("Raw mackerel or raw snail meat (random for each player)", ItemID.RAW_MACKEREL, 10);
+		rawSnailsOrMackerel = new ItemRequirement("Raw mackerel or snails (thin, lean or fat, not snail meat; random for each player)", ItemID.RAW_MACKEREL, 10);
 		rawSnailsOrMackerel.addAlternates(ItemID.SNAIL_CORPSE1, ItemID.SNAIL_CORPSE2, ItemID.SNAIL_CORPSE3);
 		rawSnailsOrMackerel.setDisplayMatchedItemName(true);
-		rawMackerel = new ItemRequirement("Raw mackerel", ItemID.RAW_MACKEREL, 10);
-		rawSnails = new ItemRequirement("Raw snail", ItemID.SNAIL_CORPSE1, 10);
+		rawMackerel = new ItemRequirement("Raw mackerel (your quest needs mackerel, not snails)",ItemID.RAW_MACKEREL, 10);
+		rawSnails = new ItemRequirement("Thin, lean or fat snail (your quest needs snails, not mackerel)", ItemID.SNAIL_CORPSE1, 10);
 		rawSnails.addAlternates(ItemID.SNAIL_CORPSE2, ItemID.SNAIL_CORPSE3);
 		rawSnails.setDisplayMatchedItemName(true);
 	}
