@@ -47,7 +47,6 @@ final class RewardsPanel extends PluginPanel
 	static final int TICK_MS = 125;
 	static final long AWAKE_NANOS = 8_000_000_000L;
 	static final int REMINDER_DONE_MS = 1200;
-	static final int FUEL_CONFIRM_MS = 4000;
 	static final int HEADER_H = 48;
 	static final int RULE_Y = 38;
 	static final int QUEST_ROW = 36;
@@ -66,8 +65,6 @@ final class RewardsPanel extends PluginPanel
 		void openChest(String id);
 
 		void repair();
-
-		void fuel();
 
 		void remindMe();
 
@@ -112,14 +109,12 @@ final class RewardsPanel extends PluginPanel
 	private final Section league = new Section(this::leagueHeight, this::paintLeague);
 	private final Section prismsCard = new Section(this::prismsHeight, this::paintPrisms);
 	private final Section nextUp = new Section(this::nextHeight, this::paintNext);
-	private final Section community = new Section(this::communityHeight, this::paintCommunity);
 	private final Section monthly = new Section(this::monthlyHeight, this::paintMonthly);
 	private final Section oddsSection = new Section(this::oddsHeight, this::paintOdds);
 	private final Section status = new Section(this::statusHeight, this::paintStatus);
 	private final CasinoButton checkin;
 	private final CasinoButton openChest;
 	private final CasinoButton repair;
-	private final CasinoButton fuel;
 	private final CasinoButton remindMe;
 	private final CasinoButton notNow;
 	private final CasinoButton oddsButton;
@@ -145,10 +140,6 @@ final class RewardsPanel extends PluginPanel
 	private final long startNanos = System.nanoTime();
 	private long awakeUntil;
 	private boolean busy;
-	private boolean fueling;
-	private boolean fuelArmed;
-	private String fuelDoneWeek;
-	private final Timer fuelDisarm;
 
 	RewardsPanel(Actions actions)
 	{
@@ -157,7 +148,6 @@ final class RewardsPanel extends PluginPanel
 		checkin = new CasinoButton("Check in for today", CasinoButton.Style.GHOST, 24);
 		openChest = new CasinoButton("Open chest", CasinoButton.Style.CRIMSON, 32);
 		repair = new CasinoButton("Repair", CasinoButton.Style.CRIMSON, 28);
-		fuel = new CasinoButton("Fuel", CasinoButton.Style.GHOST, 24);
 		remindMe = new CasinoButton(CelebrationText.casino("reminderOfferShort", "time", CelebrationText.reminderTime()), CasinoButton.Style.GHOST, 26);
 		remindMe.icon("icon.bell");
 		notNow = new CasinoButton(CelebrationText.casino("reminderOfferDismiss"), CasinoButton.Style.FLAT, 22);
@@ -217,16 +207,6 @@ final class RewardsPanel extends PluginPanel
 		reminderDone.setRepeats(false);
 		body.add(gap(8));
 		body.add(nextUp);
-		body.add(community);
-		fuel.addActionListener(e -> fuelNow());
-		fuelDisarm = new Timer(FUEL_CONFIRM_MS, e ->
-		{
-			fuelArmed = false;
-			show(state);
-		});
-		fuelDisarm.setRepeats(false);
-		body.add(fuel);
-		body.add(gap(4));
 		body.add(monthly);
 		body.add(gap(4));
 		CasinoButton hub = new CasinoButton(CelebrationText.casinoIn("openRewardsPage", "dashboard"), CasinoButton.Style.FLAT, 24);
@@ -1442,7 +1422,7 @@ final class RewardsPanel extends PluginPanel
 		int digits = Math.max(3, String.valueOf(Math.max(0, s.prisms)).length());
 		double cw = digits > 5 ? 12 : 15;
 		double ow = CasinoDraw.odoWidth(digits, cw);
-		CasinoDraw.text(g, "Prisms", 38, 13, CasinoDraw.Text.of(TEXT_MIN, 700, FADED).left());
+		CasinoDraw.text(g, "Ichor", 38, 13, CasinoDraw.Text.of(TEXT_MIN, 700, FADED).left());
 		List<String> sub = CasinoDraw.wrap(CelebrationText.casino("walletSub"), w - 46 - ow - 12, small(), 2);
 		for (int i = 0; i < sub.size(); i++)
 		{
@@ -1482,49 +1462,6 @@ final class RewardsPanel extends PluginPanel
 				CasinoDraw.text(g, line, 0, y, CasinoDraw.Text.of(TEXT_MIN, 600, FADED).left());
 			}
 			y += LINE;
-		}
-	}
-
-	private int communityHeight(RewardsState s, int w)
-	{
-		return s == null || s.community == null ? 0 : 50 + (communityNote(s) == null ? 0 : LINE) + 4;
-	}
-
-	String communityNote(RewardsState s)
-	{
-		RewardsState.Fuel f = s.community.fuel;
-		if (f == null)
-		{
-			return null;
-		}
-		if (f.used)
-		{
-			return CelebrationText.casino("fuelDone", "sparks", String.valueOf(f.sparks));
-		}
-		return s.prisms < f.price ? "Fuel costs " + f.price + " Prisms" : null;
-	}
-
-	private void paintCommunity(Graphics2D g, RewardsState s, int w)
-	{
-		if (s == null || s.community == null)
-		{
-			return;
-		}
-		RewardsState.Community c = s.community;
-		int h = communityHeight(s, w) - 4;
-		CasinoDraw.panelBox(g, 0, 0, w, h);
-		CasinoDraw.text(g, CelebrationText.casino("communityName"), 8, 11, CasinoDraw.Text.of(TEXT_MIN, 800, WHITE).left());
-		CasinoDraw.text(g, c.sparks + " / " + c.target, w - 8, 11, CasinoDraw.Text.of(TEXT_MIN, 800, SPARK_GOLD).right());
-		CasinoDraw.progressBar(g, 8, 20, w - 16, 5, c.target <= 0 ? 0 : c.sparks / (double) c.target, true);
-		String who = c.participants == 1 ? "1 player" : c.participants + " players";
-		String chestName = CelebrationText.casino("chestTitle", "Tier", CelebrationText.pretty(c.chestTier));
-		String line = c.reached ? "Reached! " + chestName + " for everyone in it" : who + " \u00B7 " + chestName + " if reached";
-		CasinoDraw.Text lt = CasinoDraw.Text.of(TEXT_MIN, c.reached ? 800 : 600, c.reached ? SUCCESS : J_MUTED).left();
-		CasinoDraw.text(g, CasinoDraw.fit(line, w - 16, lt), 8, 36, lt);
-		String note = communityNote(s);
-		if (note != null)
-		{
-			CasinoDraw.text(g, CasinoDraw.fit(note, w - 16, small()), 8, 48, small());
 		}
 	}
 
@@ -1651,50 +1588,6 @@ final class RewardsPanel extends PluginPanel
 		status.refresh();
 	}
 
-	private void fuelNow()
-	{
-		RewardsState s = state;
-		RewardsState.Fuel f = s == null || s.community == null ? null : s.community.fuel;
-		if (fueling || f == null)
-		{
-			return;
-		}
-		if (!fuelArmed)
-		{
-			fuelArmed = true;
-			fuel.setText("Click again to spend " + f.price + " Prisms");
-			fuelDisarm.restart();
-			return;
-		}
-		fuelArmed = false;
-		fuelDisarm.stop();
-		fueling = true;
-		fuel.setEnabled(false);
-		actions.fuel();
-	}
-
-	void clickFuel()
-	{
-		fuelNow();
-	}
-
-	boolean fuelShown()
-	{
-		return fuel.isVisible();
-	}
-
-	void fuelled(String result, boolean done)
-	{
-		fueling = false;
-		if (done)
-		{
-			RewardsState s = state;
-			fuelDoneWeek = s == null || s.community == null || s.community.week == null ? "" : s.community.week;
-		}
-		note(result);
-		show(state);
-	}
-
 	private void remind(boolean on)
 	{
 		if (reminderAnswered)
@@ -1812,16 +1705,7 @@ final class RewardsPanel extends PluginPanel
 			repair.setText(CelebrationText.casino("repairButton", "price", String.valueOf(s.repair.costPrisms)));
 			repair.icon("prism.s");
 			repair.setEnabled(s.prisms >= s.repair.costPrisms);
-			repair.setToolTipText(s.prisms >= s.repair.costPrisms ? null : "You have " + s.prisms + " Prisms" + (s.repair.earnBackAvailable ? ". Meeting your goal and all 3 quests in one day also brings it back" : ""));
-		}
-		RewardsState.Fuel f = s == null || s.community == null ? null : s.community.fuel;
-		boolean fuelled = f != null && (f.used || fuelDoneWeek != null && fuelDoneWeek.equals(s.community.week == null ? "" : s.community.week));
-		fuel.setVisible(f != null && !fuelled);
-		if (f != null && !fuelled)
-		{
-			fuel.setText(fuelArmed ? "Click again to spend " + f.price + " Prisms" : fuelLabel(f));
-			fuel.setEnabled(!fueling && s.prisms >= f.price);
-			fuel.setToolTipText(CelebrationText.casino("fuelTooltip", "price", String.valueOf(f.price), "sparks", String.valueOf(f.sparks)));
+			repair.setToolTipText(s.prisms >= s.repair.costPrisms ? null : "You have " + s.prisms + " Ichor" + (s.repair.earnBackAvailable ? ". Meeting your goal and all 3 quests in one day also brings it back" : ""));
 		}
 		dashboardNote = dashboardNote(s, (RewardsConfig.Celebrations) celebrationsBox.getSelectedItem());
 		goal.setToolTipText(s == null ? null : breakdown(s));
@@ -1831,7 +1715,7 @@ final class RewardsPanel extends PluginPanel
 		challengeRow.setCursor(java.awt.Cursor.getPredefinedCursor(challengeHeight(s, WIDTH) > 0 ? java.awt.Cursor.HAND_CURSOR : java.awt.Cursor.DEFAULT_CURSOR));
 		friendsCard.setToolTipText(s == null ? null : friendsTooltip(s));
 		friendsCard.setCursor(java.awt.Cursor.getPredefinedCursor(s != null && s.friends != null ? java.awt.Cursor.HAND_CURSOR : java.awt.Cursor.DEFAULT_CURSOR));
-		for (Section section : new Section[]{header, identity, streakCard, challengeRow, goal, quests, repairCard, league, friendsCard, prismsCard, nextUp, community, monthly, oddsSection, status})
+		for (Section section : new Section[]{header, identity, streakCard, challengeRow, goal, quests, repairCard, league, friendsCard, prismsCard, nextUp, monthly, oddsSection, status})
 		{
 			section.refresh();
 		}
@@ -1843,11 +1727,6 @@ final class RewardsPanel extends PluginPanel
 	static String chestName(RewardsState.Chest chest)
 	{
 		return chest.welcome ? CelebrationText.casino("welcomeChest") : CelebrationText.casino("chestTitle", "Tier", CelebrationText.pretty(chest.tier));
-	}
-
-	static String fuelLabel(RewardsState.Fuel f)
-	{
-		return CelebrationText.casino("fuelButton", "sparks", String.valueOf(f.sparks), "price", String.valueOf(f.price));
 	}
 
 	static String streakTooltip(RewardsState s)

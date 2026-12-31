@@ -22,7 +22,6 @@ public class RewardsPanelTest
 	static final class FakeActions implements RewardsPanel.Actions
 	{
 		final AtomicInteger checkins = new AtomicInteger();
-		final AtomicInteger fuels = new AtomicInteger();
 		final List<String> reminders = new ArrayList<>();
 		boolean checked;
 		boolean low;
@@ -48,12 +47,6 @@ public class RewardsPanelTest
 		@Override
 		public void repair()
 		{
-		}
-
-		@Override
-		public void fuel()
-		{
-			fuels.incrementAndGet();
 		}
 
 		@Override
@@ -233,41 +226,6 @@ public class RewardsPanelTest
 		assertEquals(CasinoButton.DISABLED_TEXT, button.textColour());
 		assertFalse(button.isContentAreaFilled());
 		assertEquals(32, button.getPreferredSize().height);
-	}
-
-	@Test
-	public void theFuelButtonShowsOnceAWeekAndSendsOneRequest() throws Exception
-	{
-		FakeActions actions = new FakeActions();
-		JsonObject json = RewardsFixtures.state(10, "");
-		json.add("community", RewardsFixtures.json("{'week': '2026-W49', 'sparks': 900, 'target': 1200, 'participants': 4, 'joined': true, 'reached': false,"
-			+ "'chestTier': 'gold', 'fuel': {'price': 100, 'sparks': 50, 'used': false, 'total': 0}}"));
-		json.getAsJsonObject("wallet").addProperty("prisms", 250);
-		RewardsState s = RewardsState.parse(json);
-		RewardsPanel[] made = new RewardsPanel[1];
-		SwingUtilities.invokeAndWait(() ->
-		{
-			made[0] = new RewardsPanel(actions);
-			made[0].show(s);
-			made[0].clickFuel();
-		});
-		assertEquals("the first click only asks to confirm", 0, actions.fuels.get());
-		SwingUtilities.invokeAndWait(() ->
-		{
-			made[0].clickFuel();
-			made[0].clickFuel();
-		});
-		assertEquals("the second click spends, a third while it is sending does nothing", 1, actions.fuels.get());
-		assertEquals(null, made[0].communityNote(s));
-		JsonObject used = RewardsFixtures.state(10, "");
-		used.add("community", RewardsFixtures.json("{'sparks': 950, 'target': 1200, 'participants': 4, 'chestTier': 'gold', 'fuel': {'price': 100, 'sparks': 50, 'used': true, 'total': 50}}"));
-		RewardsState after = RewardsState.parse(used);
-		SwingUtilities.invokeAndWait(() -> made[0].fuelled("You fuelled the community bar", true));
-		assertFalse("a fuelled week hides the button before the next update", made[0].fuelShown());
-		SwingUtilities.invokeAndWait(() -> made[0].show(after));
-		assertFalse(made[0].fuelShown());
-		assertEquals("You fuelled the Community quest this week (+50 Sparks)", made[0].communityNote(after));
-		assertEquals("Add 50 Sparks \u00B7 100 Prisms", RewardsPanel.fuelLabel(s.community.fuel));
 	}
 
 	@Test
