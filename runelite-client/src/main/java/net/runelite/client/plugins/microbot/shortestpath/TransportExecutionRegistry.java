@@ -287,7 +287,7 @@ public final class TransportExecutionRegistry
 
 	public static boolean isRowboatDestinationMenu(Transport transport)
 	{
-		return transport.getType() == TransportType.BOAT
+		return (transport.getType() == TransportType.BOAT || transport.getType() == TransportType.SHIP)
 			&& "Travel".equalsIgnoreCase(transport.getAction())
 			&& "Rowboat".equalsIgnoreCase(transport.getName())
 			&& !isBlank(transport.getDisplayInfo());

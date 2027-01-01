@@ -780,6 +780,6 @@ The Fossil Island rowboats open their destination list directly. `Rs2WalkerTrans
 
 **Why this matters:** In 2.6.80, "North of Island" matched no option on the live menu. The walker then tried the openers, the bare word "Travel" matched a different destination, and the player was taken to the mainland.
 
-**Where this applies:** every `boats.tsv` row accepted by `TransportExecutionRegistry.isRowboatDestinationMenu`.
+**Where this applies:** every `boats.tsv` and `ships.tsv` row accepted by `TransportExecutionRegistry.isRowboatDestinationMenu`. The mainland row in `ships.tsv` carries only the text "Travel", because that match is what the log proves; its full option text and menu number are not known.
 
-**Defensive check:** `Rs2WalkerUnitTest.rowboatDestinationMatchesWithoutTheArticle`, `rowboatMenuNumberMustExistInTheOptionList` and `everyFossilIslandRowboatRowCarriesAMenuNumber`.
+**Defensive check:** `Rs2WalkerUnitTest.rowboatDestinationMatchesWithoutTheArticle`, `rowboatMenuNumberMustExistInTheOptionList`, `rowboatMenuNeverUsesAGenericOpener`, `mainlandRowboatRowChoosesTheTravelOption`, `openRowboatMenuIsReusedOnlyWhenItListsTheDestination` and `everyFossilIslandRowboatRowNamesItsMenuOption`.

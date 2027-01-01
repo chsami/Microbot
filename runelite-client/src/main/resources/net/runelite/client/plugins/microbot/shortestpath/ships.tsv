@@ -19,7 +19,7 @@
 2574 2837 1	2909 3230 1	Travel;Cabin Boy Colin;7967			The Corsair Curse		6	Rimmington
 # Digsite, Fossil Island								
 3362 3445 0	3724 3807 0	Quick-Travel;Barge guard;8012			Bone Voyage	Y	12
-3724 3807 0	3362 3445 0	Travel;Rowboat;30914			Bone Voyage	Y	12
+3724 3807 0	3362 3445 0	Travel;Rowboat;30914			Bone Voyage	Y	12	Travel
 # Lady of the Waves: Cairn Isle, Port Khazard, Port Sarim								
 2763 2960 1	2680 3150 0	Talk-to;Captain Shanks;5364		50 Coins		Y	10	
 2763 2960 1	3050 3192 0	Talk-to;Captain Shanks;5364		50 Coins		Y	10	

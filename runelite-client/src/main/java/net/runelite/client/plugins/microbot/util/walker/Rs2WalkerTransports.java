@@ -640,8 +640,8 @@ final class Rs2WalkerTransports {
                                     }
                                     prepareTransportObjectForInteraction(terminalObject);
                                     final TileObject selectedTerminalObject = terminalObject;
-                                    if (attemptObserved(transport, () -> Rs2WalkerSceneObjects.interact(
-                                        selectedTerminalObject, objectAction))) {
+                                    if (attemptObserved(transport, () -> isRowboatDestinationListed(transport)
+                                        || Rs2WalkerSceneObjects.interact(selectedTerminalObject, objectAction))) {
                                         final int terminalDestinationIndex = precomputedIndexOfDest;
                                         if (!selectTerminalTravelDialogueDestination(
                                                 transport, terminalTravelMode, path, terminalDestinationIndex)) {
@@ -1651,7 +1651,7 @@ final class Rs2WalkerTransports {
                 || transportType == TransportType.BOAT;
     }
 
-    private static boolean selectTerminalTravelDialogueDestination(
+    static boolean selectTerminalTravelDialogueDestination(
             Transport transport, Rs2TerminalTravelMode mode,
             List<WorldPoint> path, int destinationIndex) {
         if (mode == Rs2TerminalTravelMode.DIRECT) {
@@ -1718,24 +1718,42 @@ final class Rs2WalkerTransports {
 
     private static boolean selectRowboatDestination(Transport transport) {
         boolean optionsLoaded = sleepUntil(() -> !Rs2Dialogue.isOptionSelectionPending(), 3000);
-        List<String> options = Rs2Dialogue.getDialogueOptions().stream()
-                .map(Widget::getText)
-                .collect(Collectors.toList());
+        List<String> options = visibleRowboatOptions();
+        String destination = terminalTravelDialogueOption(transport.getDisplayInfo());
         int position = rowboatOptionByText(options, transport.getDisplayInfo());
         if (position == 0 && optionsLoaded) {
             position = rowboatOptionByMenuNumber(options, transport.getDisplayInfo());
             if (position > 0) {
-                WebWalkLog.spInfo("rowboat destination chosen by menu number dest={} options={}",
-                        transport.getDisplayInfo(), options);
+                WebWalkLog.spInfo(
+                        "No rowboat option is named \"{}\"; choosing option {}, \"{}\", instead. Options shown: {}",
+                        destination, position, options.get(position - 1), String.join(", ", options));
             }
         }
         if (position > 0 && Rs2Dialogue.keyPressForDialogueOption(position)) {
             return true;
         }
-        WebWalkLog.spWarn(
-                "terminal travel destination option missing name={} dest={} options={}",
-                transport.getName(), transport.getDisplayInfo(), options);
+        if (options.isEmpty()) {
+            WebWalkLog.spWarn(
+                    "Could not read the rowboat menu for \"{}\". Use the rowboat yourself and choose that destination to continue.",
+                    destination);
+        } else {
+            WebWalkLog.spWarn(
+                    "Could not choose \"{}\" on the rowboat. Choose it yourself in the boat menu to continue. Options shown: {}",
+                    destination, String.join(", ", options));
+        }
         return false;
+    }
+
+    static boolean isRowboatDestinationListed(Transport transport) {
+        return TransportExecutionRegistry.isRowboatDestinationMenu(transport)
+                && rowboatOptionByText(visibleRowboatOptions(), transport.getDisplayInfo()) > 0;
+    }
+
+    private static List<String> visibleRowboatOptions() {
+        return Rs2Dialogue.getDialogueOptions().stream()
+                .map(Widget::getText)
+                .map(Rs2UiHelper::stripTagsToSpace)
+                .collect(Collectors.toList());
     }
 
     static int rowboatOptionByText(List<String> options, String displayInfo) {
