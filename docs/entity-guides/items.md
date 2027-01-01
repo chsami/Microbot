@@ -422,6 +422,6 @@ The locked inventory slots are a bitmask in varbit `BANK_SIDE_SLOT_OVERVIEW` (54
 
 **Why this matters:** The loot range filter rejected every drop inside instances, so Vorkath stood next to its loot without picking it up.
 
-**Where this applies:** `Rs2GroundItem.baseRangeAndOwnershipFilter`, `Rs2GroundItem.hasLineOfSight` and `Rs2LootEngine`.
+**Where this applies:** `Rs2GroundItem.baseRangeAndOwnershipFilter`, `Rs2GroundItem.hasLineOfSight`, `Rs2LootEngine` and `Rs2Player.isStandingOnGroundItem`.
 
 **Defensive check:** Run `Rs2GroundItemInstanceRangeTest`.

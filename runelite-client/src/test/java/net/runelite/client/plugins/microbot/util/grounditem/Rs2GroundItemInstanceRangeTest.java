@@ -162,6 +162,15 @@ public class Rs2GroundItemInstanceRangeTest {
     }
 
     @Test
+    public void standingOnGroundItemUsesRawPlayerLocation() {
+        givenItem(560, 1);
+        assertFalse(Rs2Player.isStandingOnGroundItem());
+
+        givenItem(561, 0);
+        assertTrue(Rs2Player.isStandingOnGroundItem());
+    }
+
+    @Test
     public void lineOfSightUsesRawPlayerLocation() {
         assertTrue(Rs2GroundItem.hasLineOfSight(givenSceneWithTileAt(3)));
     }
