@@ -31,6 +31,9 @@ import com.google.inject.testing.fieldbinder.BoundFieldModule;
 import java.io.File;
 import java.io.IOException;
 import java.time.Instant;
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ScheduledExecutorService;
 import javax.annotation.Nullable;
@@ -219,6 +222,44 @@ public class ConfigManagerTest
 
 		Assert.assertFalse(conf.useInventorySetup());
 		Assert.assertEquals("false", manager.getConfiguration("inventorySetupKeyTest", "useInventorySetup"));
+	}
+
+	public enum SetOption
+	{
+		FIRST,
+		SECOND
+	}
+
+	@ConfigGroup("enumSetTest")
+	public interface EnumSetConfig extends Config
+	{
+		@ConfigItem(
+			keyName = "options",
+			name = "Options",
+			description = "value"
+		)
+		default Set<SetOption> options()
+		{
+			return Collections.emptySet();
+		}
+	}
+
+	@Test
+	public void testEnumSetDropsUnknownNames()
+	{
+		EnumSetConfig conf = manager.getConfig(EnumSetConfig.class);
+		manager.setConfiguration("enumSetTest", "options", "[\"FIRST\",\"REMOVED\",\"SECOND\"]");
+
+		Assert.assertEquals(EnumSet.of(SetOption.FIRST, SetOption.SECOND), conf.options());
+	}
+
+	@Test
+	public void testEnumSetWithOnlyUnknownNamesIsEmpty()
+	{
+		EnumSetConfig conf = manager.getConfig(EnumSetConfig.class);
+		manager.setConfiguration("enumSetTest", "options", "[\"REMOVED\"]");
+
+		Assert.assertEquals(Collections.emptySet(), conf.options());
 	}
 
 	private ConfigProfile stubSyncedProfile()
