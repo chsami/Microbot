@@ -640,8 +640,8 @@ final class Rs2WalkerTransports {
                                     }
                                     prepareTransportObjectForInteraction(terminalObject);
                                     final TileObject selectedTerminalObject = terminalObject;
-                                    if (attemptObserved(transport, () -> Rs2WalkerSceneObjects.interact(
-                                        selectedTerminalObject, objectAction))) {
+                                    if (attemptObserved(transport, () -> isRowboatDestinationListed(transport)
+                                        || Rs2WalkerSceneObjects.interact(selectedTerminalObject, objectAction))) {
                                         final int terminalDestinationIndex = precomputedIndexOfDest;
                                         if (!selectTerminalTravelDialogueDestination(
                                                 transport, terminalTravelMode, path, terminalDestinationIndex)) {
@@ -1651,7 +1651,7 @@ final class Rs2WalkerTransports {
                 || transportType == TransportType.BOAT;
     }
 
-    private static boolean selectTerminalTravelDialogueDestination(
+    static boolean selectTerminalTravelDialogueDestination(
             Transport transport, Rs2TerminalTravelMode mode,
             List<WorldPoint> path, int destinationIndex) {
         if (mode == Rs2TerminalTravelMode.DIRECT) {
@@ -1689,6 +1689,9 @@ final class Rs2WalkerTransports {
                     transport.getName(), transport.getDisplayInfo());
             return true;
         }
+        if (TransportExecutionRegistry.isRowboatDestinationMenu(transport)) {
+            return selectRowboatDestination(transport, path, destinationIndex);
+        }
         final String destinationOption = terminalTravelDialogueOption(transport.getDisplayInfo());
         if (Rs2Dialogue.clickOption(destinationOption)) {
             return true;
@@ -1711,6 +1714,94 @@ final class Rs2WalkerTransports {
                 "terminal travel destination option missing name={} dest={}",
                 transport.getName(), transport.getDisplayInfo());
         return false;
+    }
+
+    private static boolean selectRowboatDestination(Transport transport, List<WorldPoint> path, int destinationIndex) {
+        boolean optionsLoaded = sleepUntil(() -> !Rs2Dialogue.isOptionSelectionPending(), 3000);
+        List<String> options = visibleRowboatOptions();
+        String destination = terminalTravelDialogueOption(transport.getDisplayInfo());
+        int position = rowboatOptionByText(options, rowboatOptionText(transport));
+        boolean chosenByMenuNumber = false;
+        if (position == 0 && optionsLoaded) {
+            position = rowboatOptionByMenuNumber(options, transport.getDisplayInfo());
+            chosenByMenuNumber = position > 0;
+            if (chosenByMenuNumber) {
+                WebWalkLog.spInfo(
+                        "No rowboat option is named \"{}\"; choosing option {}, \"{}\", instead. Options shown: {}",
+                        destination, position, options.get(position - 1), String.join(", ", options));
+            }
+        }
+        if (position > 0 && Rs2Dialogue.keyPressForDialogueOption(position)) {
+            if (!chosenByMenuNumber || awaitTerminalTravelLanding(transport, path, destinationIndex)) {
+                return true;
+            }
+            WebWalkLog.spWarn(
+                    "The rowboat may have gone to the wrong place: picked \"{}\" for \"{}\". Use the rowboat yourself to reach \"{}\".",
+                    options.get(position - 1), destination, destination);
+            return false;
+        }
+        if (!optionsLoaded) {
+            WebWalkLog.spWarn(
+                    "The rowboat menu did not load in time for \"{}\". Choose that destination yourself when the menu appears to continue.",
+                    destination);
+        } else if (options.isEmpty()) {
+            WebWalkLog.spWarn(
+                    "Could not read the rowboat menu. Use the rowboat yourself and choose \"{}\" to continue.",
+                    destination);
+        } else {
+            WebWalkLog.spWarn(
+                    "Could not choose the option for \"{}\" on the rowboat. Choose it yourself in the boat menu to continue. Options shown: {}",
+                    destination, String.join(", ", options));
+        }
+        return false;
+    }
+
+    static boolean isRowboatDestinationListed(Transport transport) {
+        return TransportExecutionRegistry.isRowboatDestinationMenu(transport)
+                && rowboatOptionByText(visibleRowboatOptions(), rowboatOptionText(transport)) > 0;
+    }
+
+    static String rowboatOptionText(Transport transport) {
+        return transport.getType() == TransportType.SHIP ? "Travel" : transport.getDisplayInfo();
+    }
+
+    private static List<String> visibleRowboatOptions() {
+        return Rs2Dialogue.getDialogueOptions().stream()
+                .map(Widget::getText)
+                .map(Rs2UiHelper::stripTagsToSpace)
+                .collect(Collectors.toList());
+    }
+
+    static int rowboatOptionByText(List<String> options, String optionText) {
+        String destination = normalizeRowboatOption(terminalTravelDialogueOption(optionText));
+        if (destination.isEmpty()) {
+            return 0;
+        }
+        for (int i = 0; i < options.size(); i++) {
+            if (normalizeRowboatOption(options.get(i)).contains(destination)) {
+                return i + 1;
+            }
+        }
+        return 0;
+    }
+
+    static int rowboatOptionByMenuNumber(List<String> options, String displayInfo) {
+        Matcher matcher = ROWBOAT_MENU_NUMBER.matcher(displayInfo == null ? "" : displayInfo);
+        if (!matcher.find()) {
+            return 0;
+        }
+        int position = Integer.parseInt(matcher.group(1));
+        return position <= options.size() ? position : 0;
+    }
+
+    private static final Pattern ROWBOAT_MENU_NUMBER = Pattern.compile("^\\s*([1-9])\\.");
+
+    private static String normalizeRowboatOption(String option) {
+        return option == null ? "" : Rs2UiHelper.stripTagsToSpace(option)
+                .toLowerCase(Locale.ROOT)
+                .replaceAll("\\bthe\\b", " ")
+                .replaceAll("\\s+", " ")
+                .trim();
     }
 
     static String terminalTravelDialogueOption(String displayInfo) {

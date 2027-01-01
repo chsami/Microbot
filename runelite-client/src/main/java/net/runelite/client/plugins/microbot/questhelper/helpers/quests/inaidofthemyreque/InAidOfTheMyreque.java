@@ -36,6 +36,7 @@ import net.runelite.client.plugins.microbot.questhelper.requirements.player.InIn
 import net.runelite.client.plugins.microbot.questhelper.requirements.player.SkillRequirement;
 import net.runelite.client.plugins.microbot.questhelper.requirements.player.SpellbookRequirement;
 import net.runelite.client.plugins.microbot.questhelper.requirements.quest.QuestRequirement;
+import net.runelite.client.plugins.microbot.questhelper.requirements.util.LogicType;
 import net.runelite.client.plugins.microbot.questhelper.requirements.util.Operation;
 import net.runelite.client.plugins.microbot.questhelper.requirements.util.Spellbook;
 import net.runelite.client.plugins.microbot.questhelper.requirements.var.VarbitRequirement;
@@ -225,10 +226,11 @@ public class InAidOfTheMyreque extends BasicQuestHelper
 		planks11 = new ItemRequirement("Plank", ItemID.WOODPLANK, 11);
 		nails44 = new ItemRequirement("Any nails", ItemCollections.NAILS, 44);
 		swampPaste = new ItemRequirement("Swamp paste", ItemID.SWAMPPASTE, 2);
-		snails10 = new ItemRequirement("Raw snail", ItemID.SNAIL_CORPSE1);
+		snails10 = new ItemRequirement("Thin, lean or fat snail", ItemID.SNAIL_CORPSE1, 10);
 		snails10.addAlternates(ItemID.SNAIL_CORPSE3, ItemID.SNAIL_CORPSE2);
 		mackerel10 = new ItemRequirement("Raw mackerel", ItemID.RAW_MACKEREL, 10);
-		rawMackerelOrSnail10 = new ItemRequirements("10 Raw mackerel or raw snail meat (random for each player)",
+		rawMackerelOrSnail10 = new ItemRequirements(LogicType.OR,
+			"10 raw mackerel or 10 snails (thin, lean or fat, not snail meat; random for each player)",
 			mackerel10,
 			snails10);
 

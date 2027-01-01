@@ -420,7 +420,7 @@ public class GroundItemsPlugin extends Plugin
 			.itemLayer(layer)
 			.name(itemComposition.getName())
 			.haPrice(alchPrice)
-			.tradeable(itemComposition.isGeTradeable())
+			.tradeable(itemManager.getItemComposition(realItemId).isGeTradeable())
 			.ownership(item.getOwnership())
 			.isPrivate(item.isPrivate())
 			.spawnTime(Instant.now())

@@ -141,6 +141,7 @@ public class MicrobotPlugin extends Plugin
 	private InputSelector inputSelector;
 	private static final int INPUT_SYNC_MS = 2000;
 	private Timer inputSyncTimer;
+	private boolean anyScriptRunning;
 
 	@Provides
 	@Singleton
@@ -153,6 +154,8 @@ public class MicrobotPlugin extends Plugin
 	private OverlayManager overlayManager;
 	@Inject
 	private MicrobotOverlay microbotOverlay;
+	@Inject
+	private InputPauseOverlay inputPauseOverlay;
 	@Inject
 	private GembagOverlay gembagOverlay;
 	@Inject
@@ -249,8 +252,7 @@ public class MicrobotPlugin extends Plugin
 		executor.execute(() -> HopBudget.getInstance().persistTo(
 				new File(RuneLite.RUNELITE_DIR, HopBudget.FILE_NAME).toPath(), HopBudget.networkKey()));
 		CanvasInputListener.attach();
-		Microbot.enableAutoRunOn = microbotConfig.enableAutoRunOn();
-		Microbot.useStaminaPotsIfNeeded = microbotConfig.useStaminaPotsIfNeeded();
+		applyMovementConfig();
 		Microbot.getBlockingEventManager().start();
 
 		MicrobotPluginListPanel pluginListPanel = pluginListPanelProvider.get();
@@ -291,6 +293,7 @@ public class MicrobotPlugin extends Plugin
 		if (overlayManager != null)
 		{
 			overlayManager.add(microbotOverlay);
+			overlayManager.add(inputPauseOverlay);
 			overlayManager.add(gembagOverlay);
 			overlayManager.add(pouchOverlay);
 		}
@@ -302,6 +305,7 @@ public class MicrobotPlugin extends Plugin
 		if (inputSelector != null) inputSelector.shutDown();
 		CanvasInputListener.detach();
 		overlayManager.remove(microbotOverlay);
+		overlayManager.remove(inputPauseOverlay);
 		overlayManager.remove(gembagOverlay);
 		overlayManager.remove(pouchOverlay);
 		clientToolbar.removeNavigation(navButton);
@@ -352,11 +356,27 @@ public class MicrobotPlugin extends Plugin
 				return;
 			}
 			PluginManager pluginManager = Microbot.getPluginManager();
-			boolean running = microbotConfig.disableInputWhileRunning() && pluginManager.getPlugins().stream()
+			boolean running = pluginManager.getPlugins().stream()
 				.anyMatch(plugin -> pluginManager.isActive(plugin) && isVisible(plugin)
 					&& PluginResources.hasRunningScript(plugin.getClass().getClassLoader()));
-			inputSelector.scriptsRunning(running);
+			endMovementOverrides(running);
+			inputSelector.scriptsRunning(microbotConfig.disableInputWhileRunning() && running);
 		});
+	}
+
+	void endMovementOverrides(boolean running)
+	{
+		if (anyScriptRunning && !running)
+		{
+			applyMovementConfig();
+		}
+		anyScriptRunning = running;
+	}
+
+	private void applyMovementConfig()
+	{
+		Microbot.enableAutoRunOn = microbotConfig.enableAutoRunOn();
+		Microbot.useStaminaPotsIfNeeded = microbotConfig.useStaminaPotsIfNeeded();
 	}
 
 	// Only Hub and side-loaded jars register Scripts, so this needs no isExternal flag; hidden plugins never count.

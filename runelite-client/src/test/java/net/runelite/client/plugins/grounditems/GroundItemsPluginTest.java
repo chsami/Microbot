@@ -46,6 +46,8 @@ import net.runelite.client.input.MouseManager;
 import net.runelite.client.plugins.grounditems.config.HighlightTier;
 import net.runelite.client.plugins.grounditems.config.OwnershipFilterMode;
 import net.runelite.client.ui.overlay.OverlayManager;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -55,6 +57,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 import org.mockito.junit.MockitoJUnitRunner;
 
 @RunWith(MockitoJUnitRunner.class)
@@ -131,6 +134,7 @@ public class GroundItemsPluginTest
 		{
 			ItemComposition itemComposition = mock(ItemComposition.class);
 			when(itemComposition.getName()).thenReturn("Abyssal whip");
+			when(itemComposition.getNote()).thenReturn(-1);
 			return itemComposition;
 		});
 
@@ -151,5 +155,74 @@ public class GroundItemsPluginTest
 		groundItemsPlugin.onItemSpawned(new ItemSpawned(tile, tileItem));
 
 		verify(notifier).notify("You received a highlighted drop: Abyssal whip");
+	}
+
+	@Test
+	public void testNotedTradeableItemIsTradeable()
+	{
+		mockItem(ItemID.BLANKRUNE_HIGH, true);
+		mockNote(ItemID.Cert.BLANKRUNE_HIGH, ItemID.BLANKRUNE_HIGH);
+
+		assertTrue(spawn(ItemID.Cert.BLANKRUNE_HIGH).isTradeable());
+	}
+
+	@Test
+	public void testNotedUntradeableItemIsUntradeable()
+	{
+		mockItem(ItemID.BURNT_SHARK, false);
+		mockNote(ItemID.Cert.BURNT_SHARK, ItemID.BURNT_SHARK);
+
+		assertFalse(spawn(ItemID.Cert.BURNT_SHARK).isTradeable());
+	}
+
+	@Test
+	public void testUntradeableItemIsUntradeable()
+	{
+		mockItem(ItemID.BURNT_SHARK, false);
+
+		assertFalse(spawn(ItemID.BURNT_SHARK).isTradeable());
+	}
+
+	private void mockItem(int itemId, boolean geTradeable)
+	{
+		ItemComposition itemComposition = mock(ItemComposition.class, withSettings().lenient());
+		when(itemComposition.getName()).thenReturn("Item");
+		when(itemComposition.getNote()).thenReturn(-1);
+		when(itemComposition.isGeTradeable()).thenReturn(geTradeable);
+		when(itemManager.getItemComposition(itemId)).thenReturn(itemComposition);
+	}
+
+	private void mockNote(int noteId, int itemId)
+	{
+		ItemComposition itemComposition = mock(ItemComposition.class, withSettings().lenient());
+		when(itemComposition.getName()).thenReturn("Note");
+		when(itemComposition.getNote()).thenReturn(799);
+		when(itemComposition.getLinkedNoteId()).thenReturn(itemId);
+		when(itemComposition.isGeTradeable()).thenReturn(false);
+		when(itemManager.getItemComposition(noteId)).thenReturn(itemComposition);
+	}
+
+	private GroundItem spawn(int itemId)
+	{
+		when(config.getHighlightItems()).thenReturn("");
+		when(config.notifyTier()).thenReturn(HighlightTier.OFF);
+		when(config.ownershipFilterMode()).thenReturn(OwnershipFilterMode.ALL);
+
+		ConfigChanged configChanged = new ConfigChanged();
+		configChanged.setGroup("grounditems");
+		groundItemsPlugin.onConfigChanged(configChanged);
+
+		WorldPoint location = new WorldPoint(0, 0, 0);
+		Tile tile = mock(Tile.class);
+		when(tile.getItemLayer()).thenReturn(mock(ItemLayer.class));
+		when(tile.getWorldLocation()).thenReturn(location);
+
+		TileItem tileItem = mock(TileItem.class);
+		when(tileItem.getId()).thenReturn(itemId);
+		when(tileItem.getQuantity()).thenReturn(1);
+
+		groundItemsPlugin.onItemSpawned(new ItemSpawned(tile, tileItem));
+
+		return GroundItemsPlugin.getCollectedGroundItems().get(location, itemId);
 	}
 }

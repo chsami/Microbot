@@ -77,7 +77,7 @@ public interface MicrobotConfig extends Config
 
 	@ConfigSection(
 		name = "Movement",
-		description = "Movement and stamina settings. Plugins may override these, but any changes will be reflected here.",
+		description = "Movement and stamina settings. Plugins may override these while they run. Your choice here is kept and applies again once no plugin is running a script.",
 		position = 1,
 		closedByDefault = true
 	)

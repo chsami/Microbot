@@ -41,15 +41,23 @@ public class FillBurghCrate extends DetailedQuestStep
 	static ItemRequirement tinderbox3;
 	static ItemRequirement bronzeAxe10;
 	static ItemRequirement rawSnailsOrMackerel;
+	static ItemRequirement rawMackerel;
+	static ItemRequirement rawSnails;
 
 	static
 	{
 		crate = new ItemRequirement("Crate", ItemID.BURGH_GENERALSTORE_CRATE);
 		tinderbox3 = new ItemRequirement("Tinderbox", ItemID.TINDERBOX, 3);
 		bronzeAxe10 = new ItemRequirement("Bronze axe", ItemID.BRONZE_AXE, 10);
-		rawSnailsOrMackerel = new ItemRequirement("Raw mackerel or raw snail meat (random for each player)", ItemID.RAW_MACKEREL, 10);
+		rawSnailsOrMackerel = new ItemRequirement("Raw mackerel or snails (thin, lean or fat, not snail meat; random for each player)", ItemID.RAW_MACKEREL, 10);
 		rawSnailsOrMackerel.addAlternates(ItemID.SNAIL_CORPSE1, ItemID.SNAIL_CORPSE2, ItemID.SNAIL_CORPSE3);
 		rawSnailsOrMackerel.setDisplayMatchedItemName(true);
+		rawMackerel = new ItemRequirement("Raw mackerel", ItemID.RAW_MACKEREL, 10);
+		rawMackerel.setTooltip("Your quest needs mackerel, not snails.");
+		rawSnails = new ItemRequirement("Thin, lean or fat snail", ItemID.SNAIL_CORPSE1, 10);
+		rawSnails.addAlternates(ItemID.SNAIL_CORPSE2, ItemID.SNAIL_CORPSE3);
+		rawSnails.setTooltip("Your quest needs snails, not mackerel.");
+		rawSnails.setDisplayMatchedItemName(true);
 	}
 
 	boolean decidedOnSnailOrMackerel;
@@ -74,6 +82,8 @@ public class FillBurghCrate extends DetailedQuestStep
 		tinderbox3.setQuantity(numTinderboxNeeded);
 		bronzeAxe10.setQuantity(numBronzeAxeNeeded);
 		rawSnailsOrMackerel.setQuantity(numSnailOrMackerelNeeded);
+		rawMackerel.setQuantity(numSnailOrMackerelNeeded);
+		rawSnails.setQuantity(numSnailOrMackerelNeeded);
 
 		if (!decidedOnSnailOrMackerel && QuestHelperQuest.IN_AID_OF_THE_MYREQUE.getVar(client) >= 165)
 		{
@@ -81,14 +91,13 @@ public class FillBurghCrate extends DetailedQuestStep
 			if (client.getVarbitValue(VarbitID.BURGH_FOOD_TYPE) == 1)
 			{
 				this.setText("Fill the crate with 3 tinderboxes, 10 bronze axes, and 10 raw mackerel.");
-				rawSnailsOrMackerel.setDisplayItemId(ItemID.RAW_MACKEREL);
-				this.setRequirements(Arrays.asList(crate, tinderbox3, bronzeAxe10, rawSnailsOrMackerel));
+				this.setRequirements(Arrays.asList(crate, tinderbox3, bronzeAxe10, rawMackerel));
 			}
 			else
 			{
 				this.setText("Fill the crate with 3 tinderboxes, 10 bronze axes, and 10 raw snails (can be lean, thin or fat).");
-				rawSnailsOrMackerel.setDisplayItemId(ItemID.SNAIL_CORPSE3);
-				this.setRequirements(Arrays.asList(crate, tinderbox3, bronzeAxe10, rawSnailsOrMackerel));
+				rawSnails.setDisplayItemId(ItemID.SNAIL_CORPSE3);
+				this.setRequirements(Arrays.asList(crate, tinderbox3, bronzeAxe10, rawSnails));
 			}
 		}
 	}

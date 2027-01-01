@@ -61,6 +61,8 @@ A can't-reach flag from before a logout, world hop or lost connection is cleared
 
 A can't-reach starts a recovery only for the target that was clicked when the game refused it: [movement gotcha 41](movement.md#41-a-cant-reach-belongs-to-the-target-the-game-refused).
 
+Rowboat destinations match by text, then by menu number, never through a generic opener: [movement gotcha 42](movement.md#42-choose-a-rowboat-destination-by-text-then-by-menu-number-never-through-a-generic-opener).
+
 ## Format
 
 Each entity guide is a numbered list of gotchas. Each entry follows this structure:
