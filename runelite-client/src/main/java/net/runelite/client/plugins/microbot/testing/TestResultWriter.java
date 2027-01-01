@@ -3,6 +3,7 @@ package net.runelite.client.plugins.microbot.testing;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import lombok.extern.slf4j.Slf4j;
+import net.runelite.client.util.ClientLogFile;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -44,8 +45,7 @@ public class TestResultWriter {
 
     private static void attachLogTail(TestResult result) {
         try {
-            String logPath = System.getProperty("user.home") + "/.runelite/logs/client.log";
-            File logFile = new File(logPath);
+            File logFile = ClientLogFile.get();
             if (!logFile.exists()) return;
 
             List<String> lines = new ArrayList<>();

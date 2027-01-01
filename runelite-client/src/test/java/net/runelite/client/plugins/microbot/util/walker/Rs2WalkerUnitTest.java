@@ -8,12 +8,20 @@ import net.runelite.client.plugins.microbot.util.walker.door.Rs2DoorGeometry;
 import net.runelite.api.WallObject;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.InterfaceID;
+import net.runelite.api.widgets.Widget;
 import net.runelite.client.plugins.microbot.shortestpath.Transport;
+import net.runelite.client.plugins.microbot.shortestpath.TransportExecutionRegistry;
 import net.runelite.client.plugins.microbot.shortestpath.TransportType;
+import net.runelite.client.plugins.microbot.util.Global;
+import net.runelite.client.plugins.microbot.util.dialogues.Rs2Dialogue;
+import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.mockito.MockedStatic;
+import org.slf4j.helpers.MessageFormatter;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -22,7 +30,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -32,8 +43,12 @@ import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
 /**
@@ -181,6 +196,163 @@ public class Rs2WalkerUnitTest {
                 Rs2WalkerTransports.terminalTravelDialogueOption("The Shayzien Outpost"));
         assertEquals("3.", Rs2WalkerTransports.terminalTravelDialogueOption("3."));
         assertEquals("", Rs2WalkerTransports.terminalTravelDialogueOption(null));
+    }
+
+    @Test
+    public void rowboatDestinationMatchesWithoutTheArticle() {
+        List<String> options = Arrays.asList("Travel to the mainland", "Row to the <col=ff0000>north</col> of the island",
+                "Row to the camp", "Row out to sea");
+
+        assertEquals(2, Rs2WalkerTransports.rowboatOptionByText(options, "2. North of Island"));
+        assertEquals(3, Rs2WalkerTransports.rowboatOptionByText(options, "2. The Camp"));
+        assertEquals(4, Rs2WalkerTransports.rowboatOptionByText(options, "3. To Sea"));
+        assertEquals(0, Rs2WalkerTransports.rowboatOptionByText(options, "2. Lithkren"));
+        assertEquals(0, Rs2WalkerTransports.rowboatOptionByText(options, null));
+        assertEquals(0, Rs2WalkerTransports.rowboatOptionByText(Collections.emptyList(), "2. The Camp"));
+    }
+
+    @Test
+    public void rowboatMenuNumberMustExistInTheOptionList() {
+        List<String> options = Arrays.asList("A", "B", "C");
+
+        assertEquals(2, Rs2WalkerTransports.rowboatOptionByMenuNumber(options, "2. North of Island"));
+        assertEquals(0, Rs2WalkerTransports.rowboatOptionByMenuNumber(options, "4. To Sea"));
+        assertEquals(0, Rs2WalkerTransports.rowboatOptionByMenuNumber(options, "To Sea"));
+        assertEquals(0, Rs2WalkerTransports.rowboatOptionByMenuNumber(options, null));
+        assertEquals(0, Rs2WalkerTransports.rowboatOptionByMenuNumber(Collections.emptyList(), "2. North of Island"));
+    }
+
+    @Test
+    public void everyFossilIslandRowboatRowNamesItsMenuOption() {
+        List<String> fourOptions = Arrays.asList("A", "B", "C", "D");
+        List<Transport> rows = Transport.loadAllFromResources().values().stream()
+                .flatMap(Set::stream)
+                .filter(TransportExecutionRegistry::isRowboatDestinationMenu)
+                .collect(Collectors.toList());
+
+        assertEquals(7, rows.size());
+        for (Transport row : rows) {
+            if (row.getType() == TransportType.SHIP) {
+                assertEquals(new WorldPoint(3362, 3445, 0), row.getDestination());
+                assertEquals("The Mainland", row.getDisplayInfo());
+                assertEquals("Travel", Rs2WalkerTransports.rowboatOptionText(row));
+                continue;
+            }
+            assertEquals(Character.getNumericValue(row.getDisplayInfo().charAt(0)),
+                    Rs2WalkerTransports.rowboatOptionByMenuNumber(fourOptions, row.getDisplayInfo()));
+        }
+    }
+
+    @Test
+    public void rowboatMenuNeverUsesAGenericOpener() {
+        Transport north = rowboat(TransportType.BOAT, new WorldPoint(3734, 3893, 0), "2. North of Island");
+
+        assertRowboatChoice(north, 2, "Travel to A", "Row to the north of the island.", "Row out to sea.");
+        assertRowboatChoice(north, 2, "Travel to A", "B", "Row out to sea.");
+        assertRowboatChoice(north, 0, "Travel to A");
+        assertRowboatChoice(north, 0);
+    }
+
+    @Test
+    public void mainlandRowboatRowChoosesTheTravelOption() {
+        Transport mainland = rowboat(TransportType.SHIP, new WorldPoint(3362, 3445, 0), "The Mainland");
+
+        assertRowboatChoice(mainland, 3, "A", "Row to the north of the island.", "Travel to C", "Row out to sea.");
+        assertEquals(List.of("Could not choose the option for \"The Mainland\" on the rowboat. "
+                        + "Choose it yourself in the boat menu to continue. Options shown: A, Row to the north of the island."),
+                assertRowboatChoice(mainland, 0, "A", "Row to the north of the island."));
+        assertEquals(List.of("Could not read the rowboat menu. "
+                        + "Use the rowboat yourself and choose \"The Mainland\" to continue."),
+                assertRowboatChoice(mainland, 0));
+    }
+
+    @Test
+    public void rowboatMenuNumberChoiceWarnsWhenItDoesNotLand() {
+        Transport north = rowboat(TransportType.BOAT, new WorldPoint(3734, 3893, 0), "2. North of Island");
+
+        List<String> warnings = rowboatWarnings(north, 2, false, new WorldPoint(3362, 3445, 0), false, "A", "B", "C");
+
+        assertEquals("The rowboat may have gone to the wrong place: picked \"B\" for \"North of Island\". "
+                + "Use the rowboat yourself to reach \"North of Island\".", warnings.get(warnings.size() - 1));
+    }
+
+    @Test
+    public void slowRowboatMenuIsReportedAsSlow() {
+        Transport north = rowboat(TransportType.BOAT, new WorldPoint(3734, 3893, 0), "2. North of Island");
+
+        assertEquals(List.of("The rowboat menu did not load in time for \"North of Island\". "
+                        + "Choose that destination yourself when the menu appears to continue."),
+                rowboatWarnings(north, 0, false, north.getDestination(), true, "Please wait..."));
+    }
+
+    @Test
+    public void openRowboatMenuIsReusedOnlyWhenItListsTheDestination() {
+        Transport north = rowboat(TransportType.BOAT, new WorldPoint(3734, 3893, 0), "2. North of Island");
+        try (MockedStatic<Rs2Dialogue> dialogue = mockStatic(Rs2Dialogue.class)) {
+            List<Widget> listed = optionWidgets("A", "Row to the north of the island.");
+            dialogue.when(Rs2Dialogue::getDialogueOptions).thenReturn(listed);
+            assertTrue(Rs2WalkerTransports.isRowboatDestinationListed(north));
+
+            List<Widget> unlisted = optionWidgets("A", "B");
+            dialogue.when(Rs2Dialogue::getDialogueOptions).thenReturn(unlisted);
+            assertFalse(Rs2WalkerTransports.isRowboatDestinationListed(north));
+        }
+    }
+
+    private static Transport rowboat(TransportType type, WorldPoint destination, String displayInfo) {
+        return new Transport(new WorldPoint(3724, 3807, 0), destination, displayInfo, type, true,
+                "Travel", "Rowboat", 30914, 4);
+    }
+
+    private static List<Widget> optionWidgets(String... texts) {
+        return Arrays.stream(texts).map(text -> {
+            Widget widget = mock(Widget.class);
+            when(widget.getText()).thenReturn(text);
+            return widget;
+        }).collect(Collectors.toList());
+    }
+
+    private static List<String> assertRowboatChoice(Transport transport, int expectedPosition, String... texts) {
+        return rowboatWarnings(transport, expectedPosition, expectedPosition > 0, transport.getDestination(), false, texts);
+    }
+
+    private static List<String> rowboatWarnings(Transport transport, int expectedPosition, boolean expectedResult,
+                                                WorldPoint landing, boolean pending, String... texts) {
+        List<String> warnings = new ArrayList<>();
+        AtomicReference<WorldPoint> location = new AtomicReference<>(transport.getOrigin());
+        List<Widget> options = optionWidgets(texts);
+        try (MockedStatic<Global> global = mockStatic(Global.class);
+             MockedStatic<WebWalkLog> walkLog = mockStatic(WebWalkLog.class);
+             MockedStatic<Rs2Player> player = mockStatic(Rs2Player.class);
+             MockedStatic<Rs2Dialogue> dialogue = mockStatic(Rs2Dialogue.class)) {
+            global.when(() -> Global.sleepUntil(any(BooleanSupplier.class), anyInt()))
+                    .thenAnswer(call -> call.<BooleanSupplier>getArgument(0).getAsBoolean());
+            walkLog.when(() -> WebWalkLog.spWarn(anyString(), any(Object[].class))).thenAnswer(call -> {
+                Object[] arguments = call.getArguments();
+                warnings.add(MessageFormatter.arrayFormat((String) arguments[0],
+                        Arrays.copyOfRange(arguments, 1, arguments.length)).getMessage());
+                return null;
+            });
+            player.when(Rs2Player::getWorldLocation).thenAnswer(call -> location.get());
+            dialogue.when(Rs2Dialogue::isOptionSelectionPending).thenReturn(pending);
+            dialogue.when(Rs2Dialogue::hasSelectAnOption).thenReturn(true);
+            dialogue.when(Rs2Dialogue::getDialogueOptions).thenReturn(options);
+            dialogue.when(() -> Rs2Dialogue.keyPressForDialogueOption(anyInt())).thenAnswer(call -> {
+                location.set(landing);
+                return true;
+            });
+
+            assertEquals(expectedResult, Rs2WalkerTransports.selectTerminalTravelDialogueDestination(
+                    transport, Rs2TerminalTravelMode.DIALOGUE_DESTINATION, Collections.emptyList(), 0));
+
+            dialogue.verify(() -> Rs2Dialogue.clickOption(anyString()), never());
+            if (expectedPosition > 0) {
+                dialogue.verify(() -> Rs2Dialogue.keyPressForDialogueOption(expectedPosition));
+            } else {
+                dialogue.verify(() -> Rs2Dialogue.keyPressForDialogueOption(anyInt()), never());
+            }
+        }
+        return warnings;
     }
 
     /**

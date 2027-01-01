@@ -50,7 +50,6 @@ public final class RewardsState
 	public final Map<String, Integer> capsLeft;
 	public final List<String> week;
 	public final NextUp nextUp;
-	public final Community community;
 	public final List<Member> board;
 	public final String handle;
 	public final Challenge challenge;
@@ -123,11 +122,6 @@ public final class RewardsState
 		monthly = m == null ? null : new Monthly(text(m, "month"), text(m, "key"), (int) number(m, "progress", 0), (int) number(m, "target", 0), bool(m, "done", false));
 		JsonObject n = object(o, "nextUp");
 		nextUp = n == null || text(n, "label") == null ? null : new NextUp(text(n, "kind"), text(n, "key"), text(n, "label"), (int) number(n, "remaining", 0), (int) number(n, "target", 0));
-		JsonObject cm = object(o, "community");
-		JsonObject fuel = object(cm, "fuel");
-		community = cm == null ? null : new Community(text(cm, "week"), (int) number(cm, "sparks", 0), (int) number(cm, "target", 0), (int) number(cm, "participants", 0), bool(cm, "joined", false),
-			bool(cm, "reached", false), instant(text(cm, "endsAt")), text(cm, "chestTier"), fuel == null ? null : new Fuel((int) number(fuel, "price", 100), (int) number(fuel, "sparks", 50),
-			bool(fuel, "used", false), (int) number(fuel, "total", 0)));
 		JsonObject settings = object(o, "settings");
 		celebrations = settings == null || text(settings, "celebrations") == null ? "full" : text(settings, "celebrations");
 		sound = bool(settings, "sound", false);
@@ -475,48 +469,6 @@ public final class RewardsState
 			this.label = label;
 			this.remaining = remaining;
 			this.target = target;
-		}
-	}
-
-	public static final class Fuel
-	{
-		public final int price;
-		public final int sparks;
-		public final boolean used;
-		public final int total;
-
-		Fuel(int price, int sparks, boolean used, int total)
-		{
-			this.price = price;
-			this.sparks = sparks;
-			this.used = used;
-			this.total = total;
-		}
-	}
-
-	public static final class Community
-	{
-		public final String week;
-		public final int sparks;
-		public final int target;
-		public final int participants;
-		public final boolean joined;
-		public final boolean reached;
-		public final Instant endsAt;
-		public final String chestTier;
-		public final Fuel fuel;
-
-		Community(String week, int sparks, int target, int participants, boolean joined, boolean reached, Instant endsAt, String chestTier, Fuel fuel)
-		{
-			this.week = week;
-			this.sparks = sparks;
-			this.target = target;
-			this.participants = participants;
-			this.joined = joined;
-			this.reached = reached;
-			this.endsAt = endsAt;
-			this.chestTier = chestTier;
-			this.fuel = fuel;
 		}
 	}
 

@@ -22,6 +22,7 @@ import static org.mockito.Mockito.when;
 public class ScriptGameReadyTest {
     private static final WorldPoint LUMBRIDGE = new WorldPoint(3222, 3218, 0);
     private final ConfigManager config = mock(ConfigManager.class);
+    private final ClientThread clientThread = mock(ClientThread.class);
 
     @Test public void loggedOutSkipsTick() {
         assertFalse(run(new Script() { }, false, null));
@@ -33,12 +34,12 @@ public class ScriptGameReadyTest {
 
     @Test public void loggedInWithPositionRuns() {
         assertTrue(run(new Script() { }, true, LUMBRIDGE));
-        verify(config, atLeastOnce()).setConfiguration(any(), any(), any(Object.class));
+        verify(clientThread, atLeastOnce()).runOnClientThreadOptional(any());
     }
 
     @Test public void skippedTickLeavesRunAndConfigAlone() {
         run(new Script() { }, true, null);
-        verifyNoInteractions(config);
+        verifyNoInteractions(config, clientThread);
     }
 
     @Test public void optOutRunsWhileLoggedOut() {
@@ -51,7 +52,6 @@ public class ScriptGameReadyTest {
     }
 
     private boolean run(Script script, boolean loggedIn, WorldPoint position) {
-        ClientThread clientThread = mock(ClientThread.class);
         when(clientThread.runOnClientThreadOptional(any())).thenReturn(Optional.empty());
         BlockingEventManager blocking = mock(BlockingEventManager.class);
         try (MockedStatic<Microbot> microbot = mockStatic(Microbot.class, CALLS_REAL_METHODS);

@@ -137,19 +137,19 @@ public class RewardsFriendsChallengeTest
 		assertEquals(30, RewardsPanel.challengeHeight(state(available(), null, null), 225));
 		assertEquals("3 of 7 days done", CelebrationText.challengeProgress(seven.challenge.active));
 		String tip = RewardsPanel.challengeTooltip(seven);
-		assertTrue(tip, tip.contains("Meet your goal today to count it") && tip.contains("Paused 1 day so far") && tip.contains("+100 Prisms when you finish"));
+		assertTrue(tip, tip.contains("Meet your goal today to count it") && tip.contains("Paused 1 day so far") && tip.contains("+100 Ichor when you finish"));
 		assertFalse("the cancel window has closed by serverNow", tip.contains("full refund"));
-		assertTrue(RewardsPanel.challengeTooltip(state(available(), null, null)).contains("Put in 50 Prisms, meet your goal on 7 days and get 100 Prisms back."));
+		assertTrue(RewardsPanel.challengeTooltip(state(available(), null, null)).contains("Put in 50 Ichor, meet your goal on 7 days and get 100 Ichor back."));
 	}
 
 	@Test
 	public void everyEndedChallengeHasItsOwnLine()
 	{
 		assertEquals("Streak Challenge complete", CelebrationText.challengeLastTitle(state(last("completed", 7, 100), null, null).challenge.last));
-		assertEquals("7 of 7 days · +100 Prisms", CelebrationText.challengeLastSub(state(last("completed", 7, 100), null, null).challenge.last));
+		assertEquals("7 of 7 days · +100 Ichor", CelebrationText.challengeLastSub(state(last("completed", 7, 100), null, null).challenge.last));
 		assertEquals("Streak Challenge ended", CelebrationText.challengeLastTitle(state(last("failed", 4, 0), null, null).challenge.last));
-		assertEquals("A missed day ended it after 4 of 7 days. The 50 Prisms were not returned.", CelebrationText.challengeLastSub(state(last("failed", 4, 0), null, null).challenge.last));
-		assertEquals("Cancelled · 50 Prisms returned", CelebrationText.challengeLastSub(state(last("cancelled", 1, 50), null, null).challenge.last));
+		assertEquals("A missed day ended it after 4 of 7 days. The 50 Ichor was not returned.", CelebrationText.challengeLastSub(state(last("failed", 4, 0), null, null).challenge.last));
+		assertEquals("Cancelled · 50 Ichor returned", CelebrationText.challengeLastSub(state(last("cancelled", 1, 50), null, null).challenge.last));
 		assertEquals("Stopped after 2 of 7 days", CelebrationText.challengeLastSub(state(last("stopped", 2, 0), null, null).challenge.last));
 		assertEquals("Ended by the Microbot team", CelebrationText.challengeLastSub(state(last("ended_admin", 2, 50), null, null).challenge.last));
 		assertEquals("Streak Challenge complete", CelebrationText.reason("challenge"));
@@ -228,7 +228,7 @@ public class RewardsFriendsChallengeTest
 		ImageIO.write(CasinoFramesTest.render(toast, 765, 503, 1500, 1), "png", out().resolve("toast-prism_rain-challenge.png").toFile());
 		assertEquals(CasinoScene.Size.MINOR, toast.size);
 		assertTrue(toast.titleLines >= 1);
-		assertEquals("7 of 7 days · +100 Prisms", CelebrationText.challengeDoneSub(c));
+		assertEquals("7 of 7 days · +100 Ichor", CelebrationText.challengeDoneSub(c));
 	}
 
 	@Test
