@@ -155,6 +155,8 @@ public class MicrobotPlugin extends Plugin
 	@Inject
 	private MicrobotOverlay microbotOverlay;
 	@Inject
+	private InputPauseOverlay inputPauseOverlay;
+	@Inject
 	private GembagOverlay gembagOverlay;
 	@Inject
 	private PouchOverlay pouchOverlay;
@@ -291,6 +293,7 @@ public class MicrobotPlugin extends Plugin
 		if (overlayManager != null)
 		{
 			overlayManager.add(microbotOverlay);
+			overlayManager.add(inputPauseOverlay);
 			overlayManager.add(gembagOverlay);
 			overlayManager.add(pouchOverlay);
 		}
@@ -302,6 +305,7 @@ public class MicrobotPlugin extends Plugin
 		if (inputSelector != null) inputSelector.shutDown();
 		CanvasInputListener.detach();
 		overlayManager.remove(microbotOverlay);
+		overlayManager.remove(inputPauseOverlay);
 		overlayManager.remove(gembagOverlay);
 		overlayManager.remove(pouchOverlay);
 		clientToolbar.removeNavigation(navButton);
