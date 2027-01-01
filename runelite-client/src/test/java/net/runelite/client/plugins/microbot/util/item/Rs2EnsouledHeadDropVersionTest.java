@@ -123,7 +123,7 @@ public class Rs2EnsouledHeadDropVersionTest {
         try (MockedStatic<Rs2Player> player = Mockito.mockStatic(Rs2Player.class);
              MockedStatic<Rs2GroundItem> ground = Mockito.mockStatic(Rs2GroundItem.class);
              MockedStatic<Rs2Inventory> inv = Mockito.mockStatic(Rs2Inventory.class)) {
-            player.when(Rs2Player::getWorldLocation).thenReturn(new WorldPoint(3200, 3200, 0));
+            player.when(Rs2Player::getRawWorldLocation).thenReturn(new WorldPoint(3200, 3200, 0));
             ground.when(Rs2GroundItem::getGroundItems).thenReturn(table);
             ground.when(() -> Rs2GroundItem.runWhilePaused(any()))
                     .thenAnswer(i -> i.<BooleanSupplier>getArgument(0).getAsBoolean());
@@ -158,7 +158,7 @@ public class Rs2EnsouledHeadDropVersionTest {
              MockedStatic<Rs2Inventory> inv = Mockito.mockStatic(Rs2Inventory.class)) {
             microbot.when(Microbot::getClientThread).thenReturn(clientThread);
             microbot.when(Microbot::getItemManager).thenReturn(itemManager);
-            player.when(Rs2Player::getWorldLocation).thenReturn(new WorldPoint(3200, 3200, 0));
+            player.when(Rs2Player::getRawWorldLocation).thenReturn(new WorldPoint(3200, 3200, 0));
             ground.when(Rs2GroundItem::getGroundItems).thenReturn(table);
             ground.when(() -> Rs2GroundItem.runWhilePaused(any()))
                     .thenAnswer(i -> i.<BooleanSupplier>getArgument(0).getAsBoolean());

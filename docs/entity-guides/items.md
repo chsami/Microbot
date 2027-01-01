@@ -415,3 +415,13 @@ The locked inventory slots are a bitmask in varbit `BANK_SIDE_SLOT_OVERVIEW` (54
 **Where this applies:** `GrandExchangeWidget.getCollectButtons` and any code looping over `getChildren()`.
 
 **Defensive check:** Run `GrandExchangeWidgetNullSlotTest` and `Rs2GrandExchangeCollectOfferTest`.
+
+## 32. Compare ground item locations with the raw player location
+
+`GroundItem.getLocation()` and `Tile.getWorldLocation()` are raw scene coordinates. In an instance `Rs2Player.getWorldLocation()` returns the template tile, so a distance or line of sight between the two is meaningless. Use `Rs2Player.getRawWorldLocation()` for these comparisons. Do not convert the item location: the pickup click and the `collectedGroundItems` keys need the raw one.
+
+**Why this matters:** The loot range filter rejected every drop inside instances, so Vorkath stood next to its loot without picking it up.
+
+**Where this applies:** `Rs2GroundItem.baseRangeAndOwnershipFilter`, `Rs2GroundItem.hasLineOfSight` and `Rs2LootEngine`.
+
+**Defensive check:** Run `Rs2GroundItemInstanceRangeTest`.

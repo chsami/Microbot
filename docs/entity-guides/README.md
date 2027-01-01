@@ -21,6 +21,8 @@ Equip with the verb the item exposes (`Equip` on the cattleprod): [items gotcha 
 
 Ground-item pickup: [propagate dispatch failures](items.md#11-propagate-ground-item-dispatch-failures) and [preserve explicit Take](items.md#12-preserve-an-explicit-ground-item-take-when-a-widget-is-selected).
 
+Ground item range checks use the raw player location in instances: [items gotcha 32](items.md#32-compare-ground-item-locations-with-the-raw-player-location).
+
 Membership reads as 0 until the server sends it: [world gotcha 3](worlds.md#3-membership-reads-as-0-until-the-server-sends-it).
 
 Run-orb energy, geometry, and pending-click semantics: [movement gotcha 21](movement.md#21-apply-the-shared-energy-policy-before-clicking-the-run-orb).

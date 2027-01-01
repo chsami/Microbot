@@ -191,7 +191,7 @@ public class Rs2GroundItem {
 
         RS2Item rs2Item = null;
         for (int i = 0; i < items.length; i++) {
-            if (hasLineOfSight(items[i].getTile()) && prices[i] >= value) {
+            if (prices[i] >= value && hasLineOfSight(items[i].getTile())) {
                 rs2Item = items[i];
                 break;
             }
@@ -255,7 +255,7 @@ public class Rs2GroundItem {
 
 
     private static Predicate<GroundItem> baseRangeAndOwnershipFilter(LootingParameters params) {
-        final WorldPoint me = Rs2Player.getWorldLocation();
+        final WorldPoint me = Rs2Player.getRawWorldLocation();
         if (me == null) return gi -> false;
         final boolean anti = params.isAntiLureProtection();
         return gi ->
@@ -495,8 +495,10 @@ public class Rs2GroundItem {
 
     public static boolean hasLineOfSight(Tile tile) {
         if (tile == null) return false;
+        final WorldPoint me = Rs2Player.getRawWorldLocation();
+        if (me == null) return false;
         return tile.getWorldLocation().toWorldArea()
-                .hasLineOfSightTo(Microbot.getClient().getTopLevelWorldView(), Rs2Player.getWorldLocation().toWorldArea());
+                .hasLineOfSightTo(Microbot.getClient().getTopLevelWorldView(), me.toWorldArea());
     }
 
     /**
