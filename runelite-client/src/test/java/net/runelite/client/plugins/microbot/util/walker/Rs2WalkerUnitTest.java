@@ -5,22 +5,23 @@ import net.runelite.client.plugins.microbot.util.walker.obstacle.Rs2ObstacleHand
 import net.runelite.client.plugins.microbot.util.walker.recovery.RouteRecovery;
 import net.runelite.client.plugins.microbot.util.walker.door.Rs2DoorGeometry;
 
-import net.runelite.api.Client;
 import net.runelite.api.WallObject;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.widgets.Widget;
-import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.shortestpath.Transport;
 import net.runelite.client.plugins.microbot.shortestpath.TransportExecutionRegistry;
 import net.runelite.client.plugins.microbot.shortestpath.TransportType;
+import net.runelite.client.plugins.microbot.util.Global;
 import net.runelite.client.plugins.microbot.util.dialogues.Rs2Dialogue;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.MockedStatic;
+import org.slf4j.helpers.MessageFormatter;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -29,6 +30,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
@@ -40,6 +43,7 @@ import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -230,7 +234,8 @@ public class Rs2WalkerUnitTest {
         for (Transport row : rows) {
             if (row.getType() == TransportType.SHIP) {
                 assertEquals(new WorldPoint(3362, 3445, 0), row.getDestination());
-                assertEquals("Travel", row.getDisplayInfo());
+                assertEquals("The Mainland", row.getDisplayInfo());
+                assertEquals("Travel", Rs2WalkerTransports.rowboatOptionText(row));
                 continue;
             }
             assertEquals(Character.getNumericValue(row.getDisplayInfo().charAt(0)),
@@ -250,10 +255,34 @@ public class Rs2WalkerUnitTest {
 
     @Test
     public void mainlandRowboatRowChoosesTheTravelOption() {
-        Transport mainland = rowboat(TransportType.SHIP, new WorldPoint(3362, 3445, 0), "Travel");
+        Transport mainland = rowboat(TransportType.SHIP, new WorldPoint(3362, 3445, 0), "The Mainland");
 
         assertRowboatChoice(mainland, 3, "A", "Row to the north of the island.", "Travel to C", "Row out to sea.");
-        assertRowboatChoice(mainland, 0, "A", "Row to the north of the island.");
+        assertEquals(List.of("Could not choose the option for \"The Mainland\" on the rowboat. "
+                        + "Choose it yourself in the boat menu to continue. Options shown: A, Row to the north of the island."),
+                assertRowboatChoice(mainland, 0, "A", "Row to the north of the island."));
+        assertEquals(List.of("Could not read the rowboat menu. "
+                        + "Use the rowboat yourself and choose \"The Mainland\" to continue."),
+                assertRowboatChoice(mainland, 0));
+    }
+
+    @Test
+    public void rowboatMenuNumberChoiceWarnsWhenItDoesNotLand() {
+        Transport north = rowboat(TransportType.BOAT, new WorldPoint(3734, 3893, 0), "2. North of Island");
+
+        List<String> warnings = rowboatWarnings(north, 2, false, new WorldPoint(3362, 3445, 0), false, "A", "B", "C");
+
+        assertEquals("The rowboat may have gone to the wrong place: picked \"B\" for \"North of Island\". "
+                + "Use the rowboat yourself to reach \"North of Island\".", warnings.get(warnings.size() - 1));
+    }
+
+    @Test
+    public void slowRowboatMenuIsReportedAsSlow() {
+        Transport north = rowboat(TransportType.BOAT, new WorldPoint(3734, 3893, 0), "2. North of Island");
+
+        assertEquals(List.of("The rowboat menu did not load in time for \"North of Island\". "
+                        + "Choose that destination yourself when the menu appears to continue."),
+                rowboatWarnings(north, 0, false, north.getDestination(), true, "Please wait..."));
     }
 
     @Test
@@ -283,18 +312,37 @@ public class Rs2WalkerUnitTest {
         }).collect(Collectors.toList());
     }
 
-    private static void assertRowboatChoice(Transport transport, int expectedPosition, String... texts) {
+    private static List<String> assertRowboatChoice(Transport transport, int expectedPosition, String... texts) {
+        return rowboatWarnings(transport, expectedPosition, expectedPosition > 0, transport.getDestination(), false, texts);
+    }
+
+    private static List<String> rowboatWarnings(Transport transport, int expectedPosition, boolean expectedResult,
+                                                WorldPoint landing, boolean pending, String... texts) {
+        List<String> warnings = new ArrayList<>();
+        AtomicReference<WorldPoint> location = new AtomicReference<>(transport.getOrigin());
         List<Widget> options = optionWidgets(texts);
-        Client client = mock(Client.class);
-        try (MockedStatic<Microbot> microbot = mockStatic(Microbot.class);
+        try (MockedStatic<Global> global = mockStatic(Global.class);
+             MockedStatic<WebWalkLog> walkLog = mockStatic(WebWalkLog.class);
              MockedStatic<Rs2Player> player = mockStatic(Rs2Player.class);
              MockedStatic<Rs2Dialogue> dialogue = mockStatic(Rs2Dialogue.class)) {
-            microbot.when(Microbot::getClient).thenReturn(client);
+            global.when(() -> Global.sleepUntil(any(BooleanSupplier.class), anyInt()))
+                    .thenAnswer(call -> call.<BooleanSupplier>getArgument(0).getAsBoolean());
+            walkLog.when(() -> WebWalkLog.spWarn(anyString(), any(Object[].class))).thenAnswer(call -> {
+                Object[] arguments = call.getArguments();
+                warnings.add(MessageFormatter.arrayFormat((String) arguments[0],
+                        Arrays.copyOfRange(arguments, 1, arguments.length)).getMessage());
+                return null;
+            });
+            player.when(Rs2Player::getWorldLocation).thenAnswer(call -> location.get());
+            dialogue.when(Rs2Dialogue::isOptionSelectionPending).thenReturn(pending);
             dialogue.when(Rs2Dialogue::hasSelectAnOption).thenReturn(true);
             dialogue.when(Rs2Dialogue::getDialogueOptions).thenReturn(options);
-            dialogue.when(() -> Rs2Dialogue.keyPressForDialogueOption(anyInt())).thenReturn(true);
+            dialogue.when(() -> Rs2Dialogue.keyPressForDialogueOption(anyInt())).thenAnswer(call -> {
+                location.set(landing);
+                return true;
+            });
 
-            assertEquals(expectedPosition > 0, Rs2WalkerTransports.selectTerminalTravelDialogueDestination(
+            assertEquals(expectedResult, Rs2WalkerTransports.selectTerminalTravelDialogueDestination(
                     transport, Rs2TerminalTravelMode.DIALOGUE_DESTINATION, Collections.emptyList(), 0));
 
             dialogue.verify(() -> Rs2Dialogue.clickOption(anyString()), never());
@@ -304,6 +352,7 @@ public class Rs2WalkerUnitTest {
                 dialogue.verify(() -> Rs2Dialogue.keyPressForDialogueOption(anyInt()), never());
             }
         }
+        return warnings;
     }
 
     /**

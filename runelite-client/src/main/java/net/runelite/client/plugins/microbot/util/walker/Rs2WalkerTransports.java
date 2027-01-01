@@ -1690,7 +1690,7 @@ final class Rs2WalkerTransports {
             return true;
         }
         if (TransportExecutionRegistry.isRowboatDestinationMenu(transport)) {
-            return selectRowboatDestination(transport);
+            return selectRowboatDestination(transport, path, destinationIndex);
         }
         final String destinationOption = terminalTravelDialogueOption(transport.getDisplayInfo());
         if (Rs2Dialogue.clickOption(destinationOption)) {
@@ -1716,29 +1716,41 @@ final class Rs2WalkerTransports {
         return false;
     }
 
-    private static boolean selectRowboatDestination(Transport transport) {
+    private static boolean selectRowboatDestination(Transport transport, List<WorldPoint> path, int destinationIndex) {
         boolean optionsLoaded = sleepUntil(() -> !Rs2Dialogue.isOptionSelectionPending(), 3000);
         List<String> options = visibleRowboatOptions();
         String destination = terminalTravelDialogueOption(transport.getDisplayInfo());
-        int position = rowboatOptionByText(options, transport.getDisplayInfo());
+        int position = rowboatOptionByText(options, rowboatOptionText(transport));
+        boolean chosenByMenuNumber = false;
         if (position == 0 && optionsLoaded) {
             position = rowboatOptionByMenuNumber(options, transport.getDisplayInfo());
-            if (position > 0) {
+            chosenByMenuNumber = position > 0;
+            if (chosenByMenuNumber) {
                 WebWalkLog.spInfo(
                         "No rowboat option is named \"{}\"; choosing option {}, \"{}\", instead. Options shown: {}",
                         destination, position, options.get(position - 1), String.join(", ", options));
             }
         }
         if (position > 0 && Rs2Dialogue.keyPressForDialogueOption(position)) {
-            return true;
-        }
-        if (options.isEmpty()) {
+            if (!chosenByMenuNumber || awaitTerminalTravelLanding(transport, path, destinationIndex)) {
+                return true;
+            }
             WebWalkLog.spWarn(
-                    "Could not read the rowboat menu for \"{}\". Use the rowboat yourself and choose that destination to continue.",
+                    "The rowboat may have gone to the wrong place: picked \"{}\" for \"{}\". Use the rowboat yourself to reach \"{}\".",
+                    options.get(position - 1), destination, destination);
+            return false;
+        }
+        if (!optionsLoaded) {
+            WebWalkLog.spWarn(
+                    "The rowboat menu did not load in time for \"{}\". Choose that destination yourself when the menu appears to continue.",
+                    destination);
+        } else if (options.isEmpty()) {
+            WebWalkLog.spWarn(
+                    "Could not read the rowboat menu. Use the rowboat yourself and choose \"{}\" to continue.",
                     destination);
         } else {
             WebWalkLog.spWarn(
-                    "Could not choose \"{}\" on the rowboat. Choose it yourself in the boat menu to continue. Options shown: {}",
+                    "Could not choose the option for \"{}\" on the rowboat. Choose it yourself in the boat menu to continue. Options shown: {}",
                     destination, String.join(", ", options));
         }
         return false;
@@ -1746,7 +1758,11 @@ final class Rs2WalkerTransports {
 
     static boolean isRowboatDestinationListed(Transport transport) {
         return TransportExecutionRegistry.isRowboatDestinationMenu(transport)
-                && rowboatOptionByText(visibleRowboatOptions(), transport.getDisplayInfo()) > 0;
+                && rowboatOptionByText(visibleRowboatOptions(), rowboatOptionText(transport)) > 0;
+    }
+
+    static String rowboatOptionText(Transport transport) {
+        return transport.getType() == TransportType.SHIP ? "Travel" : transport.getDisplayInfo();
     }
 
     private static List<String> visibleRowboatOptions() {
@@ -1756,8 +1772,8 @@ final class Rs2WalkerTransports {
                 .collect(Collectors.toList());
     }
 
-    static int rowboatOptionByText(List<String> options, String displayInfo) {
-        String destination = normalizeRowboatOption(terminalTravelDialogueOption(displayInfo));
+    static int rowboatOptionByText(List<String> options, String optionText) {
+        String destination = normalizeRowboatOption(terminalTravelDialogueOption(optionText));
         if (destination.isEmpty()) {
             return 0;
         }
