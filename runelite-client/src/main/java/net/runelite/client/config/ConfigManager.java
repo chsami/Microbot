@@ -1432,7 +1432,12 @@ public class ConfigManager
 			ParameterizedType parameterizedType = (ParameterizedType) type;
 			if (parameterizedType.getRawType() == Set.class)
 			{
-				return gson.fromJson(str, parameterizedType);
+				Set<?> set = gson.fromJson(str, parameterizedType);
+				if (set != null)
+				{
+					set.removeIf(Objects::isNull);
+				}
+				return set;
 			}
 		}
 		if(type == InventorySetup.class)
