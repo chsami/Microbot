@@ -66,7 +66,7 @@ public class Rs2LootEngineNullPlayerLocationTest {
 
     @Test
     public void nullPlayerLocationCollectsNothing() {
-        rs2Player.when(Rs2Player::getWorldLocation).thenReturn(null);
+        rs2Player.when(Rs2Player::getRawWorldLocation).thenReturn(null);
 
         lootByValue();
 
@@ -75,7 +75,7 @@ public class Rs2LootEngineNullPlayerLocationTest {
 
     @Test
     public void knownPlayerLocationLootsItemInRange() {
-        rs2Player.when(Rs2Player::getWorldLocation).thenReturn(PLAYER);
+        rs2Player.when(Rs2Player::getRawWorldLocation).thenReturn(PLAYER);
 
         lootByValue();
 

@@ -143,7 +143,7 @@ public final class Rs2LootEngine {
 
         /** Final combined looting pass. */
         public boolean loot() {
-            final WorldPoint me = Rs2Player.getWorldLocation();
+            final WorldPoint me = Rs2Player.getRawWorldLocation();
 
             final Map<String, GroundItem> unique = new LinkedHashMap<>();
             for (List<GroundItem> list : candidateBuckets.values()) {
@@ -153,7 +153,7 @@ public final class Rs2LootEngine {
             }
 
             final List<GroundItem> toLoot = new ArrayList<>(unique.values());
-            toLoot.sort(Comparator.comparingInt(gi -> gi.getLocation().distanceTo(me)));
+            if (me != null) toLoot.sort(Comparator.comparingInt(gi -> gi.getLocation().distanceTo(me)));
 
             final Set<String> targetKeys = unique.keySet();
             return runWhilePaused(() -> {
@@ -207,7 +207,7 @@ public final class Rs2LootEngine {
     // ------------------ shared helpers (same logic as before) ------------------
 
     private static Predicate<GroundItem> baseRangeAndOwnershipFilter(LootingParameters params) {
-        final WorldPoint me = Rs2Player.getWorldLocation();
+        final WorldPoint me = Rs2Player.getRawWorldLocation();
         if (me == null) return gi -> false;
         final boolean anti = params.isAntiLureProtection();
         return gi ->

@@ -1164,6 +1164,13 @@ public class Rs2Player {
 		return Microbot.getRs2PlayerStateCache().getLocalPlayerPosition();
 	}
 
+	public static WorldPoint getRawWorldLocation() {
+		return Microbot.getClientThread().runOnClientThreadOptional(() -> {
+			Player player = Microbot.getClient().getLocalPlayer();
+			return player == null ? null : player.getWorldLocation();
+		}).orElse(null);
+	}
+
 	/**
 	 * Retrieves the player's current {@link WorldView}.
 	 *
@@ -1640,7 +1647,7 @@ public class Rs2Player {
      * @return {@code true} if there are any ground items at the player's current location, {@code false} otherwise.
      */
     public static boolean isStandingOnGroundItem() {
-        WorldPoint playerPoint = getWorldLocation();
+        WorldPoint playerPoint = getRawWorldLocation();
         return Rs2GroundItem.getGroundItems().values().stream().anyMatch(x -> x.getLocation().equals(playerPoint));
     }
 
