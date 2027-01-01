@@ -285,7 +285,7 @@ public final class TransportExecutionRegistry
 			&& ("Captain Shanks".equalsIgnoreCase(target) || "Pirate Pete".equalsIgnoreCase(target));
 	}
 
-	private static boolean isRowboatDestinationMenu(Transport transport)
+	public static boolean isRowboatDestinationMenu(Transport transport)
 	{
 		return transport.getType() == TransportType.BOAT
 			&& "Travel".equalsIgnoreCase(transport.getAction())

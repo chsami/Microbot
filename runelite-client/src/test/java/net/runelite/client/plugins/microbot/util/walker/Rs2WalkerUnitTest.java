@@ -9,6 +9,7 @@ import net.runelite.api.WallObject;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.client.plugins.microbot.shortestpath.Transport;
+import net.runelite.client.plugins.microbot.shortestpath.TransportExecutionRegistry;
 import net.runelite.client.plugins.microbot.shortestpath.TransportType;
 import org.junit.After;
 import org.junit.Before;
@@ -23,6 +24,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -181,6 +183,45 @@ public class Rs2WalkerUnitTest {
                 Rs2WalkerTransports.terminalTravelDialogueOption("The Shayzien Outpost"));
         assertEquals("3.", Rs2WalkerTransports.terminalTravelDialogueOption("3."));
         assertEquals("", Rs2WalkerTransports.terminalTravelDialogueOption(null));
+    }
+
+    @Test
+    public void rowboatDestinationMatchesWithoutTheArticle() {
+        List<String> options = Arrays.asList("Travel to the mainland", "Row to the <col=ff0000>north</col> of the island",
+                "Row to the camp", "Row out to sea");
+
+        assertEquals(2, Rs2WalkerTransports.rowboatOptionByText(options, "2. North of Island"));
+        assertEquals(3, Rs2WalkerTransports.rowboatOptionByText(options, "2. The Camp"));
+        assertEquals(4, Rs2WalkerTransports.rowboatOptionByText(options, "3. To Sea"));
+        assertEquals(0, Rs2WalkerTransports.rowboatOptionByText(options, "2. Lithkren"));
+        assertEquals(0, Rs2WalkerTransports.rowboatOptionByText(options, null));
+        assertEquals(0, Rs2WalkerTransports.rowboatOptionByText(Collections.emptyList(), "2. The Camp"));
+    }
+
+    @Test
+    public void rowboatMenuNumberMustExistInTheOptionList() {
+        List<String> options = Arrays.asList("A", "B", "C");
+
+        assertEquals(2, Rs2WalkerTransports.rowboatOptionByMenuNumber(options, "2. North of Island"));
+        assertEquals(0, Rs2WalkerTransports.rowboatOptionByMenuNumber(options, "4. To Sea"));
+        assertEquals(0, Rs2WalkerTransports.rowboatOptionByMenuNumber(options, "To Sea"));
+        assertEquals(0, Rs2WalkerTransports.rowboatOptionByMenuNumber(options, null));
+        assertEquals(0, Rs2WalkerTransports.rowboatOptionByMenuNumber(Collections.emptyList(), "2. North of Island"));
+    }
+
+    @Test
+    public void everyFossilIslandRowboatRowCarriesAMenuNumber() {
+        List<String> fourOptions = Arrays.asList("A", "B", "C", "D");
+        List<Transport> rows = Transport.loadAllFromResources().values().stream()
+                .flatMap(Set::stream)
+                .filter(TransportExecutionRegistry::isRowboatDestinationMenu)
+                .collect(Collectors.toList());
+
+        assertEquals(6, rows.size());
+        for (Transport row : rows) {
+            assertEquals(Character.getNumericValue(row.getDisplayInfo().charAt(0)),
+                    Rs2WalkerTransports.rowboatOptionByMenuNumber(fourOptions, row.getDisplayInfo()));
+        }
     }
 
     /**

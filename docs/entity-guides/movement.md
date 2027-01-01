@@ -773,3 +773,13 @@ In an instance, `Rs2Player.getWorldLocation()` returns the template tile, but sc
 **Where this applies:** every helper that reads `Microbot.cantReachTarget` before its click, and `MicrobotPlugin.onChatMessage` / `onMenuOptionClicked`.
 
 **Defensive check:** `CantReachTargetRecoveryTest.aCantReachBelongsToTheTargetClickedLast`, `walkAndInterfaceClicksKeepTheTargetButOtherWorldClicksReplaceIt`, `aSecondCantReachDuringARecoveryKeepsTheFirstTarget`, `aClickOnAnotherTargetDropsAScriptClickThatNeverWentOut`, `aClickWhilePausedRecordsNoTarget`, `Rs2TileObjectModelClickRecoveryTest.aCantReachForAnotherObjectDoesNotHijackTheClick`, `theClickRecordsItsObjectForTheNextCantReach` and `MicrobotPluginCantReachLogoutTest.cantReachMessageBelongsToTheLastClickedTarget`.
+
+## 42. Choose a rowboat destination by text, then by menu number, never through a generic opener
+
+The Fossil Island rowboats open their destination list directly. `Rs2WalkerTransports.selectRowboatDestination` matches the catalogue name while ignoring case, tags and the word "the", and uses the catalogue menu number only when the option list is loaded and has that many options. `TERMINAL_TRAVEL_MENU_OPENERS` is for NPCs that ask a question before they show the list.
+
+**Why this matters:** In 2.6.80, "North of Island" matched no option on the live menu. The walker then tried the openers, the bare word "Travel" matched a different destination, and the player was taken to the mainland.
+
+**Where this applies:** every `boats.tsv` row accepted by `TransportExecutionRegistry.isRowboatDestinationMenu`.
+
+**Defensive check:** `Rs2WalkerUnitTest.rowboatDestinationMatchesWithoutTheArticle`, `rowboatMenuNumberMustExistInTheOptionList` and `everyFossilIslandRowboatRowCarriesAMenuNumber`.
